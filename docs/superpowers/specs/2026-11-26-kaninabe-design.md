@@ -184,6 +184,10 @@ name on the left and the number of waiting sessions on the right.
   `n start a session  ·  A add a project`.
 - On a terminal narrower than 100 columns the preview box is hidden and the
   sessions box takes the full width.
+- A tab strip sits between the header and the panels, reading `1 home   2
+  dashboard` with the current tab highlighted and `h l switch tabs` on the
+  right. `h` and `l` move between tabs and the digits jump to one. More tabs
+  are expected, so the keys are not tied to a particular screen.
 - Both screens sit under a boxed header in the style of k9s, titled
   `kaninabe <version>`. It shows the session and project count, the
   non-zero status counts, the total cost and any active filter on the left,
@@ -192,9 +196,8 @@ name on the left and the number of waiting sessions on the right.
 
 ### Dashboard
 
-`d` swaps the whole screen for a boxed, full-width table of every session, and
-`d` again returns home. The box title shows the session count and the sort
-order. Waiting sessions sort first by default. `o` cycles the sort order
+The dashboard is the second tab, a boxed, full-width table of every session.
+The box title shows the session count and the sort order. Waiting sessions sort first by default. `o` cycles the sort order
 (status, project, last active). A totals strip sits at the top of the box.
 
 ```
@@ -248,7 +251,7 @@ row. Exact palette is the builder's call.
 | Key | Where | Action |
 |---|---|---|
 | `j` `k` and arrows | lists | move |
-| `enter` or `l` | session | attach (resumes first if paused) |
+| `enter` | session | attach (resumes first if paused) |
 | `tab` | group heading or session | collapse or expand the group |
 | `ctrl-q` | inside a session | detach back to kaninabe |
 | `n` | on a project or its sessions | new project session |
@@ -263,7 +266,8 @@ row. Exact palette is the builder's call.
 | `p` | session | pause or resume |
 | `ctrl-d` | session | kill (with confirm) |
 | `ctrl-d` | project heading | remove the project, only when it has no sessions |
-| `d` | anywhere | toggle the dashboard |
+| `h` `l` | anywhere | previous or next tab (wraps) |
+| `1` `2` | anywhere | jump to the home or dashboard tab |
 | `o` | dashboard | cycle sort order |
 | `?` | anywhere | help |
 | `q` | anywhere | quit (sessions keep running) |

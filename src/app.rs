@@ -21,6 +21,8 @@ pub enum Screen {
 	Dashboard,
 }
 
+pub const TABS: [(Screen, &str); 2] = [(Screen::Home, "home"), (Screen::Dashboard, "dashboard")];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Selection {
 	Session(Uuid),
@@ -202,6 +204,14 @@ impl App {
 
 	pub fn open_kill_confirm(&mut self, id: Uuid, plan: KillPlan) {
 		self.dialog = Some(Dialog::ConfirmKill { id, plan });
+	}
+
+	fn shift_tab(&mut self, by: usize) {
+		let i = TABS
+			.iter()
+			.position(|(s, _)| *s == self.screen)
+			.unwrap_or(0);
+		self.screen = TABS[(i + by) % TABS.len()].0;
 	}
 
 	pub fn picker_matches(&self, query: &str) -> Vec<String> {
@@ -388,7 +398,7 @@ impl App {
 			_ if ctrl => {}
 			KeyCode::Char('j') | KeyCode::Down => self.move_cursor(1),
 			KeyCode::Char('k') | KeyCode::Up => self.move_cursor(-1),
-			KeyCode::Enter | KeyCode::Char('l') => {
+			KeyCode::Enter => {
 				if let Some(s) = &session {
 					if s.paused {
 						out.push(Effect::Resume(s.id));
@@ -464,12 +474,12 @@ impl App {
 				Some(s) => out.push(Effect::Diff(s.id)),
 				None => {}
 			},
-			KeyCode::Char('d') => {
-				self.screen = if home {
-					Screen::Dashboard
-				} else {
-					Screen::Home
-				};
+			KeyCode::Char('h') => self.shift_tab(TABS.len() - 1),
+			KeyCode::Char('l') => self.shift_tab(1),
+			KeyCode::Char(c @ '1'..='9') => {
+				if let Some((screen, _)) = TABS.get(c as usize - '1' as usize) {
+					self.screen = *screen;
+				}
 			}
 			KeyCode::Char('o') if !home => self.sort = self.sort.next(),
 			KeyCode::Char('/') => {
@@ -621,7 +631,7 @@ mod tests {
 		));
 		let mut a = app();
 		select(&mut a, "vet partner");
-		a.on_key(ch('d'));
+		a.on_key(ch('2'));
 		a.on_key(ch('n'));
 		assert!(matches!(
 			&a.dialog,
@@ -788,13 +798,11 @@ mod tests {
 	}
 
 	#[test]
-	fn l_attaches_like_enter() {
+	fn l_switches_tabs_instead_of_attaching() {
 		let mut a = app();
 		select(&mut a, "vet partner");
-		let v = id(&a, "vet partner");
-		assert_eq!(a.on_key(ch('l')), [Effect::Attach(v)]);
-		a.selection = Some(Selection::Heading(proj("/r/consultation")));
 		assert!(a.on_key(ch('l')).is_empty());
+		assert_eq!(a.screen, Screen::Dashboard);
 	}
 
 	#[test]
@@ -976,25 +984,31 @@ mod tests {
 	}
 
 	#[test]
-	fn d_toggles_screen_and_o_sorts() {
+	fn tabs_switch_with_h_l_and_digits() {
 		let mut a = app();
 		select(&mut a, "squad clone");
-		a.on_key(ch('d'));
+		a.on_key(ch('l'));
 		assert_eq!(a.screen, Screen::Dashboard);
 		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
 		a.on_key(ch('o'));
 		assert_eq!(a.sort, SortBy::Project);
-		a.on_key(ch('d'));
+		a.on_key(ch('l'));
+		assert_eq!(a.screen, Screen::Home);
+		a.on_key(ch('h'));
+		assert_eq!(a.screen, Screen::Dashboard);
+		a.on_key(ch('1'));
 		assert_eq!(a.screen, Screen::Home);
 		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
-		a.on_key(ch('o'));
-		assert_eq!(a.sort, SortBy::Project);
+		a.on_key(ch('2'));
+		assert_eq!(a.screen, Screen::Dashboard);
+		a.on_key(ch('2'));
+		assert_eq!(a.screen, Screen::Dashboard);
 	}
 
 	#[test]
 	fn dashboard_from_heading_selects_a_session() {
 		let mut a = app();
-		a.on_key(ch('d'));
+		a.on_key(ch('2'));
 		assert!(a.selected_session().is_some());
 	}
 
@@ -1014,7 +1028,7 @@ mod tests {
 				resume_id: None,
 			},
 		);
-		a.on_key(ch('d'));
+		a.on_key(ch('2'));
 		a.on_key(ch('k'));
 		a.on_key(ch('k'));
 		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));

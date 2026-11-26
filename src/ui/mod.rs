@@ -13,7 +13,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use crate::app::{App, Screen};
+use crate::app::{App, Screen, TABS};
 use crate::format::{now, truncate};
 use crate::rows::{self, Glyph};
 use crate::state::Session;
@@ -118,6 +118,7 @@ pub fn diff_spans(stats: Option<&(u32, u32)>) -> Vec<Span<'static>> {
 
 struct Areas {
 	top: Rect,
+	tabs: Rect,
 	body: Rect,
 	footer: Rect,
 }
@@ -135,7 +136,8 @@ fn areas(size: Rect) -> Areas {
 	let top = header_height(size).min(size.height);
 	Areas {
 		top: row(0, top),
-		body: row(top, size.height.saturating_sub(top + 1)),
+		tabs: row(top, 1.min(size.height.saturating_sub(top))),
+		body: row(top + 1, size.height.saturating_sub(top + 2)),
 		footer: row(size.height.saturating_sub(1), 1.min(size.height)),
 	}
 }
@@ -183,6 +185,30 @@ fn top_line(app: &App, width: u16) -> Line<'static> {
 	right_aligned(left, right, width)
 }
 
+fn tab_strip(app: &App, width: u16) -> Line<'static> {
+	let mut left = vec![Span::raw(" ")];
+	for (i, (screen, label)) in TABS.iter().enumerate() {
+		if i > 0 {
+			left.push(Span::raw("  "));
+		}
+		let n = format!(" {} ", i + 1);
+		if *screen == app.screen {
+			left.push(Span::styled(
+				format!("{n}{label} "),
+				highlight().add_modifier(Modifier::BOLD),
+			));
+		} else {
+			left.push(Span::styled(n, key()));
+			left.push(Span::raw(format!("{label} ")));
+		}
+	}
+	let right = vec![
+		Span::styled("h l", key()),
+		Span::styled(" switch tabs ", dim()),
+	];
+	right_aligned(left, right, width)
+}
+
 pub fn key_hints(pairs: &[(&str, &str)]) -> Line<'static> {
 	let mut spans = vec![Span::raw("  ")];
 	for (i, (k, d)) in pairs.iter().enumerate() {
@@ -211,13 +237,11 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
 				("enter", "attach"),
 				("n", "new"),
 				("r", "rename"),
-				("d", "dashboard"),
 				("/", "filter"),
 				("?", "help"),
 			]),
 			Screen::Dashboard => key_hints(&[
 				("enter", "attach"),
-				("d", "back"),
 				("/", "filter"),
 				("o", "sort"),
 				("?", "help"),
@@ -248,6 +272,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>) {
 	} else {
 		f.render_widget(Paragraph::new(top_line(app, size.width)), a.top);
 	}
+	f.render_widget(Paragraph::new(tab_strip(app, size.width)), a.tabs);
 	match app.screen {
 		Screen::Home => home::draw(f, app, labels, a.body, preview_area(size)),
 		Screen::Dashboard => dashboard::draw(f, app, labels, a.body),

@@ -153,9 +153,8 @@ fn screen(lines: &[String]) -> String {
 	lines.join("\n")
 }
 
-const HOME_FOOTER: &str =
-	"enter attach  ·  n new  ·  r rename  ·  d dashboard  ·  / filter  ·  ? help";
-const DASH_FOOTER: &str = "enter attach  ·  d back  ·  / filter  ·  o sort  ·  ? help";
+const HOME_FOOTER: &str = "enter attach  ·  n new  ·  r rename  ·  / filter  ·  ? help";
+const DASH_FOOTER: &str = "enter attach  ·  / filter  ·  o sort  ·  ? help";
 
 #[test]
 fn home_shows_groups_and_footer() {
@@ -235,9 +234,9 @@ fn dashboard_waiting_first() {
 	app.sync_selection();
 	let lines = render(&app, 160, 30);
 	assert!(
-		lines[6].contains("dashboard [7] · sort status"),
+		lines[7].contains("sessions [7] · sort status"),
 		"{}",
-		lines[6]
+		lines[7]
 	);
 	assert!(!lines[0].contains("dashboard"), "{}", lines[0]);
 	let header = lines
@@ -367,7 +366,7 @@ fn dialogs_render() {
 	app.dialog = Some(Dialog::Help);
 	let s = screen(&render(&app, 120, 40));
 	assert!(s.contains("ctrl-q"), "{s}");
-	assert!(s.contains("toggle the dashboard"), "{s}");
+	assert!(s.contains("switch tabs"), "{s}");
 	app.dialog = Some(Dialog::NewSession {
 		group: proj("/r/consultation"),
 		input: LineInput::new("new idea"),
@@ -484,14 +483,14 @@ fn dashboard_palette_follows_the_mockups() {
 #[test]
 fn home_draws_two_boxes() {
 	let lines = render(&fixture(), 120, 30);
-	assert!(lines[6].starts_with("┌ sessions [7] "), "{}", lines[6]);
-	let right: Vec<usize> = lines[6]
+	assert!(lines[7].starts_with("┌ sessions [7] "), "{}", lines[7]);
+	let right: Vec<usize> = lines[7]
 		.chars()
 		.enumerate()
 		.filter(|(_, c)| *c == '┌')
 		.map(|(i, _)| i)
 		.collect();
-	assert_eq!(right, [0, 36], "{}", lines[6]);
+	assert_eq!(right, [0, 36], "{}", lines[7]);
 	assert!(lines[28].starts_with('└'), "{}", lines[28]);
 }
 
@@ -515,11 +514,11 @@ fn preview_title_carries_details() {
 	app.usage.insert(id, usage(Some("Opus 5.5"), Some(6), 0));
 	let lines = render(&app, 140, 30);
 	assert!(
-		lines[6].contains(
+		lines[7].contains(
 			"vet partner ─ elim/vet-partner ─ +214 −37 ─ !961 ─ Opus 5.5 ─ 6% ctx ─ $1.80"
 		),
 		"{}",
-		lines[6]
+		lines[7]
 	);
 }
 
@@ -527,7 +526,7 @@ fn preview_title_carries_details() {
 fn preview_area_is_inside_box() {
 	assert_eq!(
 		preview_area(Rect::new(0, 0, 120, 30)),
-		Some(Rect::new(38, 7, 80, 21))
+		Some(Rect::new(38, 8, 80, 20))
 	);
 	assert_eq!(preview_area(Rect::new(0, 0, 90, 30)), None);
 }
@@ -613,7 +612,7 @@ fn help_has_sections() {
 	for section in ["Navigate", "Sessions", "Projects", "General", "Status"] {
 		assert!(s.contains(section), "{s}");
 	}
-	assert!(s.contains("enter l"), "{s}");
+	assert!(s.contains("jump to a tab"), "{s}");
 	assert!(
 		lines
 			.iter()
@@ -699,7 +698,7 @@ fn short_terminal_keeps_a_one_line_top() {
 	let lines = render(&fixture(), 120, 16);
 	assert!(lines[0].starts_with(" kaninabe"), "{}", lines[0]);
 	assert!(lines[0].contains("◆ 2 waiting"), "{}", lines[0]);
-	assert!(lines[1].starts_with("┌ sessions"), "{}", lines[1]);
+	assert!(lines[2].starts_with("┌ sessions"), "{}", lines[2]);
 }
 
 #[test]
@@ -804,4 +803,25 @@ fn header_shows_the_latest_limits() {
 	let header = screen(&render(&app, 140, 30)[..6]);
 	assert!(header.contains("5h 4% (resets in 2h)"), "{header}");
 	assert!(header.contains("7d 12%"), "{header}");
+}
+
+#[test]
+fn tab_strip_labels_and_highlights_the_current_tab() {
+	use ratatui::style::Color;
+	let mut app = fixture();
+	let lines = render(&app, 120, 30);
+	assert!(lines[6].contains("1 home"), "{}", lines[6]);
+	assert!(lines[6].contains("2 dashboard"), "{}", lines[6]);
+	assert_eq!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
+	assert_ne!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	assert_eq!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
+	assert_ne!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
+}
+
+#[test]
+fn short_terminal_keeps_the_tab_strip() {
+	let lines = render(&fixture(), 120, 16);
+	assert!(lines[1].contains("1 home"), "{}", lines[1]);
 }

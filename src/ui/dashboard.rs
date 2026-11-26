@@ -61,7 +61,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
 	}
 	let rows = app.visible_rows();
 	let title = Line::from(Span::styled(
-		format!(" dashboard [{}] · sort {} ", rows.len(), app.sort.label()),
+		format!(" sessions [{}] · sort {} ", rows.len(), app.sort.label()),
 		heading(),
 	));
 	let block = panel(title);
