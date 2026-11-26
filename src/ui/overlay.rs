@@ -41,6 +41,7 @@ const LEFT: [Section; 2] = [
 			("p", "pause or resume"),
 			("ctrl-d", "kill"),
 			("ctrl-q", "detach (inside a session)"),
+			("shift ↑ ↓", "scroll (inside a session)"),
 		],
 	),
 ];
@@ -74,7 +75,7 @@ const RIGHT: [Section; 3] = [
 	),
 ];
 
-const KEY_W: usize = 9;
+const KEY_W: usize = 10;
 const DESC_W: usize = 26;
 
 fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {

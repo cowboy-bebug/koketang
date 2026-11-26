@@ -732,3 +732,11 @@ fn help_section_labels_stand_out() {
 		);
 	}
 }
+
+#[test]
+fn help_mentions_scrolling() {
+	let mut app = fixture();
+	app.dialog = Some(Dialog::Help);
+	let s = screen(&render(&app, 120, 40));
+	assert!(s.contains("shift ↑ ↓"), "{s}");
+}

@@ -8,7 +8,7 @@ set -g status-position top
 set -g status-style \"bg=default,fg=default\"
 set -g status-left-length 120
 set -g status-left \"#[fg=black,bg=yellow,bold] kaninabe #[default] #{@kn_label}#{?#{==:#{window_index},1}, · shell,} \"
-set -g status-right \"#[fg=brightblack]ctrl-q detach \"
+set -g status-right \"#[fg=brightblack]shift-↑ scroll · ctrl-q detach \"
 set -g window-status-format \"\"
 set -g window-status-current-format \"\"
 set -g prefix None
@@ -20,6 +20,11 @@ set -g history-limit 50000
 set -g window-size latest
 set -g default-terminal \"tmux-256color\"
 set -g remain-on-exit off
+set -g mouse on
+bind -n S-Up copy-mode -e \\; send-keys -X scroll-up
+bind -n S-PageUp copy-mode -eu
+bind -n S-Down if -F '#{pane_in_mode}' 'send-keys -X scroll-down' 'send-keys S-Down'
+bind -n S-PageDown if -F '#{pane_in_mode}' 'send-keys -X page-down' 'send-keys S-PageDown'
 ";
 
 #[derive(Debug, Clone)]

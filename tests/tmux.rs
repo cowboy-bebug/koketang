@@ -71,6 +71,8 @@ fn conf_has_exact_lines() {
 	assert!(text.contains("set -g status on\n"));
 	assert!(text.contains("set -g status-position top\n"));
 	assert!(text.contains("ctrl-q detach"));
+	assert!(text.contains("set -g mouse on\n"));
+	assert!(text.contains("shift-↑ scroll"));
 }
 
 #[test]
@@ -279,4 +281,33 @@ fn reload_conf_updates_a_running_server() {
 fn reload_conf_without_a_server_is_fine() {
 	let g = setup();
 	g.tmux.reload_conf().unwrap();
+}
+
+#[test]
+fn shift_arrows_scroll_back() {
+	let g = setup();
+	g.tmux.new_session("kn-hhhh", &g.cwd, "sleep 30").unwrap();
+	let keys = |key: &str| {
+		let out = std::process::Command::new("tmux")
+			.args(["-L", &g.tmux.socket, "list-keys", "-T", "root", key])
+			.output()
+			.unwrap();
+		String::from_utf8_lossy(&out.stdout).into_owned()
+	};
+	assert!(keys("S-Up").contains("copy-mode -e"), "{}", keys("S-Up"));
+	assert!(
+		keys("S-PageUp").contains("copy-mode -eu"),
+		"{}",
+		keys("S-PageUp")
+	);
+	assert!(
+		keys("S-Down").contains("pane_in_mode"),
+		"{}",
+		keys("S-Down")
+	);
+	assert!(
+		keys("S-PageDown").contains("pane_in_mode"),
+		"{}",
+		keys("S-PageDown")
+	);
 }
