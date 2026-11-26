@@ -101,6 +101,11 @@ impl App {
 			home,
 			cursor: 0,
 		};
+		let rows = app.visible_rows();
+		if let Some(i) = rows.iter().position(|r| matches!(r, Row::Session(_))) {
+			app.cursor = i;
+			app.selection = row_selection(&rows[i]);
+		}
 		app.sync_selection();
 		app
 	}
@@ -496,10 +501,8 @@ mod tests {
 	}
 
 	#[test]
-	fn starts_on_first_row_and_moves() {
+	fn starts_on_first_session_and_moves() {
 		let mut a = app();
-		assert_eq!(a.selection, Some(Selection::Heading(Group::Global)));
-		a.on_key(ch('j'));
 		assert_eq!(selected_name(&a).as_deref(), Some("confluence"));
 		a.on_key(key(KeyCode::Down));
 		a.on_key(ch('j'));
@@ -509,6 +512,18 @@ mod tests {
 		a.on_key(ch('k'));
 		a.on_key(ch('k'));
 		assert_eq!(a.selection, Some(Selection::Heading(Group::Global)));
+	}
+
+	#[test]
+	fn starts_on_first_heading_without_sessions() {
+		let state = State {
+			projects: vec![Project {
+				path: "/r/empty".into(),
+			}],
+			sessions: vec![],
+		};
+		let a = App::new(state, "/h".into(), "/h".into());
+		assert_eq!(a.selection, Some(Selection::Heading(proj("/r/empty"))));
 	}
 
 	#[test]
@@ -742,7 +757,7 @@ mod tests {
 		a.on_key(ch('/'));
 		type_text(&mut a, "squad");
 		assert_eq!(a.filter.as_ref().unwrap().text, "squad");
-		assert_eq!(selected_name(&a).as_deref(), None);
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
 		a.on_key(key(KeyCode::Enter));
 		assert!(!a.filter_editing);
 		assert_eq!(a.filter.as_ref().unwrap().text, "squad");
@@ -836,8 +851,8 @@ mod tests {
 			},
 		);
 		a.on_key(ch('d'));
-		a.selection = None;
-		a.sync_selection();
+		a.on_key(ch('k'));
+		a.on_key(ch('k'));
 		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
 		a.on_key(ch('j'));
 		assert_eq!(selected_name(&a).as_deref(), Some("confluence"));

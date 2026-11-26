@@ -133,6 +133,22 @@ fn render(app: &App, w: u16, h: u16) -> Vec<String> {
 		.collect()
 }
 
+fn style_of(app: &App, w: u16, h: u16, needle: &str) -> ratatui::style::Style {
+	let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+	let labels = app.labels();
+	t.draw(|f| draw(f, app, &labels)).unwrap();
+	let buf = t.backend().buffer().clone();
+	for y in 0..h {
+		let line: Vec<String> = (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect();
+		let joined = line.concat();
+		if let Some(byte) = joined.find(needle) {
+			let col = joined[..byte].chars().count() as u16;
+			return buf[(col, y)].style();
+		}
+	}
+	panic!("{needle:?} not on screen");
+}
+
 fn screen(lines: &[String]) -> String {
 	lines.join("\n")
 }
@@ -390,4 +406,51 @@ fn tiny_terminal_does_not_panic() {
 			}
 		}
 	}
+}
+
+#[test]
+fn heading_selected_shows_group_summary() {
+	let mut app = fixture();
+	app.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
+	app.sync_selection();
+	let out = screen(&render(&app, 120, 30));
+	let right: String = render(&app, 120, 30)
+		.iter()
+		.map(|l| l.chars().skip(32).collect::<String>())
+		.collect::<Vec<_>>()
+		.join("\n");
+	assert!(right.contains("consultation"), "{out}");
+	assert!(right.contains("4 sessions"), "{out}");
+	assert!(right.contains("enter collapse"), "{out}");
+	assert!(right.contains("n new session"), "{out}");
+}
+
+#[test]
+fn palette_follows_the_mockups() {
+	use ratatui::style::Color;
+	let app = fixture();
+	assert_eq!(style_of(&app, 120, 30, "kaninabe").fg, Some(Color::Yellow));
+	assert_eq!(
+		style_of(&app, 120, 30, "consultation").fg,
+		Some(Color::Cyan)
+	);
+	assert_eq!(style_of(&app, 120, 30, "squad clone").fg, Some(Color::Blue));
+	let sel = style_of(&app, 120, 30, "◆  vet partner");
+	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
+	assert_eq!(style_of(&app, 120, 30, "enter").fg, Some(Color::Blue));
+	assert_eq!(style_of(&app, 120, 30, "attach").fg, Some(Color::Reset));
+	assert_eq!(style_of(&app, 120, 30, "○").fg, Some(Color::Reset));
+}
+
+#[test]
+fn dashboard_palette_follows_the_mockups() {
+	use ratatui::style::Color;
+	let mut app = fixture();
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	assert_eq!(style_of(&app, 160, 30, "NAME").fg, Some(Color::Reset));
+	assert_eq!(style_of(&app, 160, 30, "squad clone").fg, Some(Color::Blue));
+	assert_eq!(style_of(&app, 160, 30, "consult-ds").fg, Some(Color::Cyan));
+	let sel = style_of(&app, 160, 30, "vet partner");
+	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
 }

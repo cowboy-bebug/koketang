@@ -3,11 +3,11 @@ use std::path::PathBuf;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::{WAITING, bold, dim, glyph_style, pad, session_glyph};
+use super::{WAITING, bold, dim, glyph_style, highlight, name, pad, repo, session_glyph};
 use crate::app::App;
 use crate::format::{ago, now};
 use crate::lifecycle::worktree_missing;
@@ -50,10 +50,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
 		let line = session_line(app, labels, s, last_w);
 		if Some(i) == selected {
 			let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-			lines.push(Line::styled(
-				pad(&text, width),
-				Style::new().add_modifier(Modifier::REVERSED),
-			));
+			lines.push(Line::styled(pad(&text, width), highlight()));
 		} else {
 			lines.push(line);
 		}
@@ -104,7 +101,7 @@ fn header() -> Line<'static> {
 		text.push_str(&pad(name, w));
 	}
 	text.push_str("LAST");
-	Line::styled(text, bold().fg(Color::DarkGray))
+	Line::styled(text, bold())
 }
 
 fn session_line(
@@ -140,8 +137,8 @@ fn session_line(
 		Span::raw(" "),
 		Span::styled(glyph, gstyle),
 		Span::raw("  "),
-		Span::raw(cell(&s.name, 0)),
-		Span::styled(cell(&rows::group_label(&s.group, labels), 1), dim()),
+		Span::styled(cell(&s.name, 0), name()),
+		Span::styled(cell(&rows::group_label(&s.group, labels), 1), repo()),
 		Span::styled(cell(s.branch.as_deref().unwrap_or(""), 2), dim()),
 		Span::raw(cell(&diff, 3)),
 		Span::styled(

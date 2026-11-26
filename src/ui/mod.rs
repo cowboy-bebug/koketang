@@ -21,7 +21,7 @@ pub const LIST_WIDTH: u16 = 30;
 pub const PREVIEW_MIN_WIDTH: u16 = 100;
 pub const FLASH_SECS: i64 = 5;
 
-pub const WAITING: Color = Color::Rgb(255, 165, 0);
+pub const WAITING: Color = Color::Yellow;
 
 pub fn dim() -> Style {
 	Style::new().fg(Color::DarkGray)
@@ -31,11 +31,39 @@ pub fn bold() -> Style {
 	Style::new().add_modifier(Modifier::BOLD)
 }
 
+pub fn logo() -> Style {
+	bold().fg(Color::Yellow)
+}
+
+pub fn heading() -> Style {
+	bold().fg(Color::Cyan)
+}
+
+pub fn name() -> Style {
+	Style::new().fg(Color::Blue)
+}
+
+pub fn repo() -> Style {
+	Style::new().fg(Color::Cyan)
+}
+
+pub fn key() -> Style {
+	bold().fg(Color::Blue)
+}
+
+pub fn waiting_style() -> Style {
+	bold().fg(WAITING)
+}
+
+pub fn highlight() -> Style {
+	Style::new().fg(Color::Black).bg(Color::Cyan)
+}
+
 pub fn glyph_style(g: Glyph) -> Style {
 	match g {
 		Glyph::Running => Style::new().fg(Color::Green),
-		Glyph::Waiting => Style::new().fg(WAITING),
-		Glyph::Idle => Style::new().fg(Color::Gray),
+		Glyph::Waiting => waiting_style(),
+		Glyph::Idle => Style::new(),
 		Glyph::Paused => Style::new().fg(Color::DarkGray),
 	}
 }
@@ -111,7 +139,7 @@ fn right_aligned(left: Vec<Span<'static>>, right: Vec<Span<'static>>, width: u16
 }
 
 fn top_line(app: &App, width: u16) -> Line<'static> {
-	let mut left = vec![Span::styled(" kaninabe", bold())];
+	let mut left = vec![Span::styled(" kaninabe", logo())];
 	if app.screen == Screen::Dashboard {
 		left.push(Span::styled(
 			format!("  dashboard · sort {}", app.sort.label()),
@@ -127,7 +155,7 @@ fn top_line(app: &App, width: u16) -> Line<'static> {
 	let right = if waiting > 0 {
 		vec![Span::styled(
 			format!("◆ {waiting} waiting "),
-			Style::new().fg(WAITING),
+			waiting_style(),
 		)]
 	} else {
 		vec![]
@@ -141,8 +169,8 @@ pub fn key_hints(pairs: &[(&str, &str)]) -> Line<'static> {
 		if i > 0 {
 			spans.push(Span::styled("  ·  ", dim()));
 		}
-		spans.push(Span::styled(k.to_string(), bold()));
-		spans.push(Span::styled(format!(" {d}"), dim()));
+		spans.push(Span::styled(k.to_string(), key()));
+		spans.push(Span::raw(format!(" {d}")));
 	}
 	Line::from(spans)
 }
@@ -150,7 +178,7 @@ pub fn key_hints(pairs: &[(&str, &str)]) -> Line<'static> {
 fn footer(f: &mut Frame, app: &App, area: Rect) {
 	let line = if app.filter_editing {
 		Line::from(vec![
-			Span::styled("  /", bold()),
+			Span::styled("  /", key()),
 			Span::raw(app.filter_text().to_string()),
 		])
 	} else if let Some((msg, at)) = &app.message

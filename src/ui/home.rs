@@ -4,22 +4,26 @@ use std::path::PathBuf;
 use ansi_to_tui::IntoText;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
-use super::{LIST_WIDTH, WAITING, bold, diff_spans, dim, pad, pad_left, session_glyph};
-use crate::app::App;
+use super::{
+	LIST_WIDTH, WAITING, diff_spans, dim, heading, highlight, key, name, pad, pad_left,
+	session_glyph,
+};
+use crate::app::{App, Selection};
 use crate::format::{ago, now};
 use crate::lifecycle::worktree_missing;
 use crate::rows::{self, Row};
+use crate::state::Group;
 
 const AGO_WIDTH: usize = 4;
 
 pub fn draw(
 	f: &mut Frame,
 	app: &App,
-	_labels: &HashMap<PathBuf, String>,
+	labels: &HashMap<PathBuf, String>,
 	body: Rect,
 	preview: Option<Rect>,
 ) {
@@ -42,7 +46,7 @@ pub fn draw(
 			Paragraph::new(sep),
 			Rect::new(sep_x, body.y, 1, body.height),
 		);
-		draw_preview(f, app, body, content);
+		draw_preview(f, app, labels, body, content);
 	}
 }
 
@@ -61,10 +65,7 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
 			let line = row_line(app, row, width);
 			if Some(i) == selected {
 				let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-				Line::styled(
-					pad(&text, width),
-					Style::new().add_modifier(Modifier::REVERSED),
-				)
+				Line::styled(pad(&text, width), highlight())
 			} else {
 				line
 			}
@@ -84,7 +85,7 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
 			} else {
 				format!("  {label}")
 			};
-			Line::styled(pad(&text, width), bold())
+			Line::styled(pad(&text, width), heading())
 		}
 		Row::Session(id) => {
 			let Some(s) = app.state.session(*id) else {
@@ -101,7 +102,7 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
 				Span::raw("    "),
 				Span::styled(glyph, gstyle),
 				Span::raw("  "),
-				Span::raw(pad(&s.name, name_w)),
+				Span::styled(pad(&s.name, name_w), name()),
 				Span::raw(" "),
 				Span::styled(pad_left(&age, AGO_WIDTH), age_style),
 			])
@@ -109,11 +110,63 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
 	}
 }
 
-fn draw_preview(f: &mut Frame, app: &App, body: Rect, content: Rect) {
+fn draw_heading_preview(
+	f: &mut Frame,
+	app: &App,
+	labels: &HashMap<PathBuf, String>,
+	group: &Group,
+	body: Rect,
+	content: Rect,
+) {
+	let header = Rect::new(content.x, body.y, content.width, 1);
+	let label = rows::group_label(group, labels);
+	f.render_widget(Paragraph::new(Span::styled(label, heading())), header);
+	let n = app.state.sessions_in(group).count();
+	let count = if n == 1 {
+		"1 session".to_string()
+	} else {
+		format!("{n} sessions")
+	};
+	let toggle = if app.collapsed.contains(group) {
+		"expand"
+	} else {
+		"collapse"
+	};
+	let mut hints = vec![("enter", toggle), ("n", "new session")];
+	if matches!(group, Group::Project(_)) {
+		hints.push(("J/K", "move"));
+	}
+	let mut keys = Vec::new();
+	for (i, (k, d)) in hints.into_iter().enumerate() {
+		if i > 0 {
+			keys.push(Span::styled("  ·  ", dim()));
+		}
+		keys.push(Span::styled(k, key()));
+		keys.push(Span::raw(format!(" {d}")));
+	}
+	let lines = vec![
+		Line::styled(count, dim()),
+		Line::default(),
+		Line::from(keys),
+	];
+	f.render_widget(Paragraph::new(lines), content);
+}
+
+fn draw_preview(
+	f: &mut Frame,
+	app: &App,
+	labels: &HashMap<PathBuf, String>,
+	body: Rect,
+	content: Rect,
+) {
+	if let Some(Selection::Heading(g)) = &app.selection {
+		draw_heading_preview(f, app, labels, g, body, content);
+		return;
+	}
 	let Some(s) = app.selected_session() else {
 		return;
 	};
-	let mut header = vec![Span::styled(s.name.clone(), bold())];
+	let mut header = vec![Span::styled(s.name.clone(), heading())];
 	if let Some(b) = &s.branch {
 		header.push(Span::raw("  "));
 		header.push(Span::styled(b.clone(), dim()));

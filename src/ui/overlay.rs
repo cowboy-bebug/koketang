@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{WAITING, bold, dim, key_hints, pad};
+use super::{WAITING, dim, heading, key, key_hints, pad};
 use crate::app::{App, Dialog};
 use crate::input::LineInput;
 use crate::rows::group_label;
@@ -48,7 +48,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
 				.iter()
 				.map(|(k, d)| {
 					Line::from(vec![
-						Span::styled(pad(k, 10), bold()),
+						Span::styled(pad(k, 10), key()),
 						Span::styled(d.to_string(), dim()),
 					])
 				})
@@ -160,7 +160,7 @@ fn boxed(f: &mut Frame, size: Rect, title: &str, lines: Vec<Line<'static>>, curs
 	let block = Block::default()
 		.borders(Borders::ALL)
 		.border_style(dim())
-		.title(Span::styled(title.to_string(), bold()));
+		.title(Span::styled(title.to_string(), heading()));
 	let inner = block.inner(area);
 	f.render_widget(Paragraph::new(lines).block(block), area);
 	if let Some(col) = cursor {
