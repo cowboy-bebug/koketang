@@ -8,8 +8,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{
-    WAITING, bold, context_style, cursor_line, dim, heading, model, name, pad, panel, pr, repo,
-    session_glyph,
+    WAITING, bold, branch, context_style, cursor_line, dim, faint, model, name, pad, panel, pr,
+    repo, session_glyph, titled,
 };
 use crate::app::App;
 use crate::cost;
@@ -60,10 +60,10 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
         return;
     }
     let rows = app.visible_rows();
-    let title = Line::from(Span::styled(
-        format!(" sessions [{}] · sort {} ", rows.len(), app.sort.label()),
-        heading(),
-    ));
+    let mut title = titled("sessions", Some(&rows.len().to_string()));
+    title
+        .spans
+        .push(Span::styled(format!("· sort {} ", app.sort.label()), dim()));
     let block = panel(title);
     let inner = block.inner(body);
     f.render_widget(block, body);
@@ -147,7 +147,7 @@ fn cells(app: &App, labels: &HashMap<PathBuf, String>, s: &Session) -> Cells {
     let (active, active_style) = if worktree_missing(s) {
         ("gone".to_string(), Style::new().fg(WAITING))
     } else {
-        (ago(t - rows::active_at(s, &app.statuses)), dim())
+        (ago(t - rows::active_at(s, &app.statuses)), faint())
     };
     let mut last = if app.creating.contains(&s.id) {
         "starting".to_string()
@@ -230,7 +230,8 @@ fn session_line(
             Col::Ctx => c.ctx_style,
             Col::Diff => Style::new(),
             Col::Cost => dim(),
-            Col::Branch | Col::Age => dim(),
+            Col::Branch => branch(),
+            Col::Age => faint(),
         };
         spans.push(Span::styled(text, style));
     }

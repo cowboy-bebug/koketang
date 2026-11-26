@@ -476,7 +476,7 @@ fn palette_follows_the_mockups() {
     let app = fixture();
     assert_eq!(style_of(&app, 120, 30, "kaninabe").fg, Some(Color::Yellow));
     let heading = style_of(&app, 120, 30, "consultation");
-    assert_eq!(heading.fg, Some(Color::Reset));
+    assert_eq!(heading.fg, Some(Color::Cyan));
     assert!(
         heading
             .add_modifier
@@ -750,7 +750,7 @@ fn help_section_labels_stand_out() {
     app.dialog = Some(Dialog::Help);
     for label in ["Navigate", "Projects", "General"] {
         let st = style_of(&app, 120, 40, label);
-        assert_eq!(st.fg, Some(Color::Reset), "{label}");
+        assert_eq!(st.fg, Some(Color::Cyan), "{label}");
         assert!(
             st.add_modifier
                 .contains(Modifier::BOLD | Modifier::UNDERLINED),
@@ -874,7 +874,7 @@ fn short_terminal_keeps_the_tab_strip() {
 }
 
 #[test]
-fn cyan_only_marks_the_cursor() {
+fn the_cursor_row_has_no_cyan_background() {
     use ratatui::style::Color;
     let app = fixture();
     let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
@@ -884,29 +884,87 @@ fn cyan_only_marks_the_cursor() {
     for y in 0..30 {
         for x in 0..120 {
             let c = &buf[(x, y)];
-            if c.fg == Color::Cyan {
-                assert_eq!(c.symbol(), "▌", "cyan text at {x},{y}");
-            }
             assert_ne!(c.bg, Color::Cyan, "cyan background at {x},{y}");
         }
     }
 }
 
 #[test]
-fn panel_titles_use_the_text_colour_not_the_border_colour() {
-    use ratatui::style::Color;
+fn panel_titles_are_bold_cyan_with_yellow_counts() {
+    use ratatui::style::{Color, Modifier};
     let mut app = fixture();
     for needle in ["sessions [7]", "vet partner ─"] {
-        assert_eq!(
-            style_of(&app, 120, 30, needle).fg,
-            Some(Color::Reset),
-            "{needle}"
-        );
+        let st = style_of(&app, 120, 30, needle);
+        assert_eq!(st.fg, Some(Color::Cyan), "{needle}");
+        assert!(st.add_modifier.contains(Modifier::BOLD), "{needle}");
     }
+    assert_eq!(style_of(&app, 120, 30, "[7]").fg, Some(Color::Yellow));
     let id = app.selected_session().unwrap().id;
     app.costs.insert(id, 1.8);
     app.dialog = Some(Dialog::Help);
-    assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Reset));
+    assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Cyan));
+}
+
+#[test]
+fn labels_are_bold_yellow() {
+    use ratatui::style::{Color, Modifier};
+    let mut app = fixture();
+    let id = app.selected_session().unwrap().id;
+    app.costs.insert(id, 1.8);
+    for needle in ["project  consultation", "branch   elim", "cost $"] {
+        let st = style_of(&app, 120, 40, needle);
+        assert_eq!(st.fg, Some(Color::Yellow), "{needle}");
+        assert!(st.add_modifier.contains(Modifier::BOLD), "{needle}");
+    }
+    assert_eq!(
+        style_of(&app, 120, 40, "elim/vet-partner").fg,
+        Some(Color::Cyan)
+    );
+}
+
+#[test]
+fn limits_are_coloured_by_how_close_they_are() {
+    use ratatui::style::Color;
+    let mut app = fixture();
+    let id = app.selected_session().unwrap().id;
+    let now = format::now();
+    let mut u = usage(None, None, now);
+    u.five_hour = Some(crate::usage::Limit {
+        used_pct: 14,
+        resets_at: now + 3600,
+    });
+    u.seven_day = Some(crate::usage::Limit {
+        used_pct: 63,
+        resets_at: now + 86_400,
+    });
+    app.usage.insert(id, u.clone());
+    assert_eq!(style_of(&app, 140, 30, "14%").fg, Some(Color::Green));
+    assert_eq!(style_of(&app, 140, 30, "63%").fg, Some(Color::Yellow));
+    u.seven_day = Some(crate::usage::Limit {
+        used_pct: 91,
+        resets_at: now + 86_400,
+    });
+    app.usage.insert(id, u);
+    assert_eq!(style_of(&app, 140, 30, "91%").fg, Some(Color::Red));
+}
+
+#[test]
+fn session_ages_are_faint() {
+    use ratatui::style::Modifier;
+    let app = fixture();
+    let lines = render(&app, 120, 30);
+    let (y, row) = lines
+        .iter()
+        .enumerate()
+        .find(|(_, l)| l.contains("vet radar dive"))
+        .unwrap();
+    let byte = row.rfind("1d").unwrap();
+    let col = row[..byte].chars().count() as u16;
+    let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, &app, &labels)).unwrap();
+    let st = t.backend().buffer()[(col, y as u16)].style();
+    assert!(st.add_modifier.contains(Modifier::DIM));
 }
 
 fn animated(frame: u64) -> App {

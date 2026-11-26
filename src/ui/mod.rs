@@ -44,6 +44,39 @@ pub fn heading() -> Style {
     bold().fg(Color::Reset)
 }
 
+pub fn title() -> Style {
+    bold().fg(Color::Cyan)
+}
+
+pub fn label() -> Style {
+    bold().fg(Color::Yellow)
+}
+
+pub fn branch() -> Style {
+    Style::new().fg(Color::Cyan)
+}
+
+pub fn faint() -> Style {
+    Style::new().add_modifier(Modifier::DIM)
+}
+
+pub fn titled(name: &str, count: Option<&str>) -> Line<'static> {
+    let mut spans = vec![Span::styled(format!(" {name} "), title())];
+    if let Some(c) = count {
+        spans.push(Span::styled(format!("[{c}] "), bold().fg(Color::Yellow)));
+    }
+    Line::from(spans)
+}
+
+pub fn limit_style(pct: u8) -> Style {
+    let c = match pct {
+        0..50 => Color::Green,
+        50..80 => Color::Yellow,
+        _ => Color::Red,
+    };
+    Style::new().fg(c)
+}
+
 pub fn pr() -> Style {
     Style::new().fg(Color::Blue)
 }

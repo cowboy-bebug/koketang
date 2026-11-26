@@ -9,8 +9,8 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
-    GUTTER, WAITING, context_style, cursor_line, diff_spans, dim, heading, key, list_width, model,
-    name, pad, pad_left, panel, pr, session_glyph,
+    GUTTER, WAITING, branch, context_style, cursor_line, diff_spans, dim, faint, heading, key,
+    list_width, model, name, pad, pad_left, panel, pr, session_glyph, title, titled,
 };
 use crate::app::{App, Selection};
 use crate::cost;
@@ -57,11 +57,8 @@ pub fn draw(
         wanted
     };
     let list = Rect::new(body.x, body.y, list_w, list_h);
-    let title = Line::from(Span::styled(
-        format!(" sessions [{}] ", app.state.sessions.len()),
-        heading(),
-    ));
-    let block = panel(title);
+    let n = app.state.sessions.len().to_string();
+    let block = panel(titled("sessions", Some(&n)));
     let inner = block.inner(list);
     f.render_widget(block, list);
     draw_list(f, app, inner);
@@ -84,7 +81,7 @@ const DETAILS_MIN: u16 = 8;
 const LABEL_W: usize = 9;
 
 fn fact(label: &str, value: Vec<Span<'static>>) -> Line<'static> {
-    let mut spans = vec![Span::styled(pad(label, LABEL_W), dim())];
+    let mut spans = vec![Span::styled(pad(label, LABEL_W), super::label())];
     spans.extend(value);
     Line::from(spans)
 }
@@ -125,7 +122,7 @@ fn draw_details(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, are
         }
         None => (String::new(), vec![]),
     };
-    let block = panel(Line::from(Span::styled(format!(" {title} "), heading())));
+    let block = panel(titled(&title, None));
     let inner = block.inner(area);
     f.render_widget(block, area);
     let inner = Rect::new(
@@ -149,7 +146,10 @@ fn session_facts(
         vec![Span::raw(rows::group_label(&s.group, labels))],
     )];
     if let Some(b) = &s.branch {
-        lines.push(fact("branch", vec![Span::raw(truncate(b, room))]));
+        lines.push(fact(
+            "branch",
+            vec![Span::styled(truncate(b, room), branch())],
+        ));
     }
     let diff = diff_spans(app.stats.get(&s.id));
     if !diff.is_empty() {
@@ -181,7 +181,7 @@ fn session_facts(
         "age",
         vec![
             Span::raw(ago(t - s.created_at)),
-            Span::styled("  active ", dim()),
+            Span::styled("  active ", super::label()),
             Span::raw(ago(t - rows::active_at(s, &app.statuses))),
         ],
     ));
@@ -228,7 +228,7 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
             label, collapsed, ..
         } => {
             let chevron = if *collapsed { '▸' } else { '▾' };
-            Line::styled(pad(&format!(" {chevron} {label}"), width), heading())
+            Line::styled(pad(&format!(" {chevron} {label}"), width), title())
         }
         Row::Session(id) => {
             let Some(s) = app.state.session(*id) else {
@@ -239,7 +239,7 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
             let (age, age_style) = if worktree_missing(s) {
                 ("gone".to_string(), Style::new().fg(WAITING))
             } else {
-                (ago(now() - rows::active_at(s, &app.statuses)), dim())
+                (ago(now() - rows::active_at(s, &app.statuses)), faint())
             };
             let cost = app
                 .costs
@@ -314,7 +314,7 @@ fn draw_preview(
     if let Some(Selection::Heading(g)) = &app.selection {
         let title = title_line(vec![vec![Span::styled(
             rows::group_label(g, labels),
-            heading(),
+            title(),
         )]]);
         f.render_widget(panel(title), outer);
         draw_heading_preview(f, app, g, content);
@@ -339,7 +339,7 @@ fn draw_preview(
         tab("preview", !git_open),
         tab("git", git_open),
         Span::styled("─ ", dim()),
-        Span::styled(s.name.clone(), heading()),
+        Span::styled(s.name.clone(), title()),
         Span::raw(" "),
     ]);
     f.render_widget(panel(title), outer);
@@ -375,14 +375,14 @@ fn git_row(app: &App, status: &GitStatus, row: &GitRow) -> Line<'static> {
                 .map(|c| c.subject.clone())
                 .unwrap_or_default();
             Line::from(vec![
-                Span::styled("Head:  ", dim()),
-                Span::styled(status.branch.clone(), heading()),
+                Span::styled("Head:  ", super::label()),
+                Span::styled(status.branch.clone(), branch().add_modifier(Modifier::BOLD)),
                 Span::raw(format!("  {subject}")),
             ])
         }
         GitRow::Base => Line::from(vec![
-            Span::styled("Base:  ", dim()),
-            Span::raw(status.base.clone()),
+            Span::styled("Base:  ", super::label()),
+            Span::styled(status.base.clone(), branch()),
             Span::styled(format!("  {} ahead", status.ahead), dim()),
         ]),
         GitRow::Blank => Line::default(),
@@ -396,7 +396,7 @@ fn git_row(app: &App, status: &GitStatus, row: &GitRow) -> Line<'static> {
                 Section::Changes => "Changes",
                 Section::Commits => "Recent commits",
             };
-            Line::styled(format!("{chevron} {label} ({n})"), heading())
+            Line::styled(format!("{chevron} {label} ({n})"), title())
         }
         GitRow::Untracked(p) => Line::raw(format!("    {p}")),
         GitRow::Change(c) => Line::from(vec![

@@ -3,12 +3,12 @@ use std::path::PathBuf;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{WAITING, dim, heading, key, key_hints, pad};
+use super::{WAITING, dim, key, key_hints, pad, title};
 use crate::app::{App, Dialog, PICKER_ROWS};
 use crate::input::LineInput;
 use crate::picker;
@@ -85,7 +85,7 @@ fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {
         }
         lines.push(Line::from(Span::styled(
             title.to_string(),
-            heading().add_modifier(Modifier::UNDERLINED),
+            super::title().add_modifier(Modifier::UNDERLINED),
         )));
         for (k, d) in keys.iter() {
             lines.push(Line::from(vec![
@@ -132,9 +132,9 @@ fn draw_help(f: &mut Frame, size: Rect) {
     f.render_widget(Clear, area);
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(dim())
+        .border_style(Style::new().fg(Color::Cyan))
         .padding(Padding::uniform(1))
-        .title(Span::styled(" help ", heading()));
+        .title(Span::styled(" help ", title()));
     f.render_widget(Paragraph::new(lines).block(block), area);
 }
 
@@ -309,7 +309,7 @@ fn boxed(f: &mut Frame, size: Rect, title: &str, lines: Vec<Line<'static>>, curs
         .borders(Borders::ALL)
         .border_style(dim())
         .padding(Padding::horizontal(1))
-        .title(Span::styled(title.to_string(), heading()));
+        .title(Span::styled(title.to_string(), super::title()));
     let inner = block.inner(area);
     f.render_widget(Paragraph::new(lines).block(block), area);
     if let Some(col) = cursor {
