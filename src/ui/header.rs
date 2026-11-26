@@ -19,14 +19,14 @@ const LOGO: [&str; 4] = [
 ];
 
 const ICON: [&str; 8] = [
-	".RR............RR.",
-	"R..R..........R..R",
-	".RR...RRRRRR...RR.",
-	"...R.RRKRRKRR.R...",
-	"PPPPPPPPPPPPPPPPPP",
-	".PPPPPPPPPPPPPPPP.",
-	"..PPPPPPPPPPPPPP..",
-	"...PPPPPPPPPPPP...",
+	"..RR............RR..",
+	".R..R..........R..R.",
+	"..RRR...RRRR...RRR..",
+	"....RR.RKRRKR.RR....",
+	".TTTTTTTTTTTTTTTTTT.",
+	"BBBBBBBBBBBBBBBBBBBB",
+	".BBBBBBBBBBBBBBBBBB.",
+	"...BBBBBBBBBBBBBB...",
 ];
 const ICON_W: u16 = ICON[0].len() as u16;
 
@@ -34,7 +34,8 @@ fn pixel(c: u8) -> Option<Color> {
 	match c {
 		b'R' => Some(Color::Red),
 		b'K' => Some(Color::Black),
-		b'P' => Some(Color::DarkGray),
+		b'T' => Some(Color::Indexed(180)),
+		b'B' => Some(Color::Indexed(94)),
 		_ => None,
 	}
 }
