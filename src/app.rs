@@ -51,6 +51,7 @@ pub enum Effect {
 pub struct App {
 	pub state: State,
 	pub statuses: HashMap<Uuid, Status>,
+	pub costs: HashMap<Uuid, f64>,
 	pub stats: HashMap<Uuid, (u32, u32)>,
 	pub prs: HashMap<Uuid, String>,
 	pub previews: HashMap<Uuid, String>,
@@ -85,6 +86,7 @@ impl App {
 		let mut app = App {
 			state,
 			statuses: HashMap::new(),
+			costs: HashMap::new(),
 			stats: HashMap::new(),
 			prs: HashMap::new(),
 			previews: HashMap::new(),
@@ -182,6 +184,7 @@ impl App {
 	pub fn forget(&mut self, id: Uuid) {
 		self.state.remove_session(id);
 		self.statuses.remove(&id);
+		self.costs.remove(&id);
 		self.stats.remove(&id);
 		self.prs.remove(&id);
 		self.previews.remove(&id);
@@ -944,9 +947,11 @@ mod tests {
 		a.stats.insert(v, (1, 0));
 		a.prs.insert(v, "#1".into());
 		a.previews.insert(v, "x".into());
+		a.costs.insert(v, 1.5);
 		a.forget(v);
 		assert!(a.state.session(v).is_none());
 		assert!(a.stats.is_empty() && a.prs.is_empty() && a.previews.is_empty());
+		assert!(a.costs.is_empty());
 	}
 
 	#[test]

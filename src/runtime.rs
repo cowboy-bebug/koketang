@@ -21,7 +21,7 @@ use crate::lifecycle::{self, Created, Ctx, KillPlan};
 use crate::pr::{self, Forge};
 use crate::state::{Group, Session, State};
 use crate::status::{self, Status};
-use crate::{format, git, ui};
+use crate::{cost, format, git, ui};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
@@ -80,6 +80,7 @@ pub fn next_due(now_ms: u64, last: &Timers) -> Vec<Job> {
 
 pub enum Msg {
 	Statuses(HashMap<Uuid, Status>),
+	Costs(HashMap<Uuid, f64>),
 	Live(Vec<String>),
 	Preview(Uuid, String),
 	Stats(Uuid, (u32, u32)),
@@ -164,6 +165,15 @@ fn poller(ctx: Arc<Ctx>, targets: Arc<Mutex<PollTargets>>, tx: Sender<Msg>) {
 						})
 						.collect();
 					if tx.send(Msg::Statuses(map)).is_err() {
+						return;
+					}
+					let costs = sessions
+						.iter()
+						.filter_map(|s| {
+							Some((s.id, cost::total(&ctx.paths.status_dir, &s.id.to_string())?))
+						})
+						.collect();
+					if tx.send(Msg::Costs(costs)).is_err() {
 						return;
 					}
 					match ctx.tmux.live_sessions() {
@@ -465,6 +475,7 @@ impl Runtime {
 	fn message(&mut self, terminal: &mut DefaultTerminal, msg: Msg) -> Result<()> {
 		match msg {
 			Msg::Statuses(map) => self.app.statuses = map,
+			Msg::Costs(map) => self.app.costs = map,
 			Msg::Live(live) => {
 				if lifecycle::reconcile(&mut self.app.state, &live, &self.app.creating) {
 					self.save();
@@ -526,6 +537,7 @@ impl Runtime {
 						let _ = std::fs::remove_file(
 							self.ctx.paths.status_dir.join(format!("{id}.json")),
 						);
+						cost::remove(&self.ctx.paths.status_dir, &id.to_string());
 						self.save();
 						if !plan.warnings.is_empty() {
 							self.app.flash(plan.warnings.join("; "));
