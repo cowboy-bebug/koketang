@@ -103,10 +103,10 @@ pub fn pad_left(s: &str, width: usize) -> String {
 	format!("{}{t}", " ".repeat(width.saturating_sub(w)))
 }
 
-const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const SPINNER: [&str; 4] = ["◐", "◓", "◑", "◒"];
 
 pub fn spinner(app: &App) -> &'static str {
-	SPINNER[(app.frame % SPINNER.len() as u64) as usize]
+	SPINNER[((app.frame / 2) % SPINNER.len() as u64) as usize]
 }
 
 pub fn session_glyph(app: &App, s: &Session) -> (String, Style) {

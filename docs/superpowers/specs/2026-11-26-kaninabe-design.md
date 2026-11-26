@@ -287,10 +287,10 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 - On load the crab rises out of the pot, snaps its claws twice and settles.
 - While any session runs, bubbles rise beside the crab; while one is waiting
   on the user, its claws snap open and shut; otherwise it sits still.
-- Running sessions show a braille spinner instead of `●`, and starting or
-  stopping sessions show it dimmed instead of `…`.
+- Running sessions show a turning half-filled circle (`◐ ◓ ◑ ◒`) instead of `●`,
+  and starting or stopping sessions show it dimmed instead of `…`.
 - Waiting sessions pulse between bold and normal.
-- The add-project picker shows `⠋ scanning…` until the repo scan lands.
+- The add-project picker shows `◐ scanning…` until the repo scan lands.
 
 ## Keys
 

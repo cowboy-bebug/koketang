@@ -926,9 +926,9 @@ fn icon_rows(app: &App) -> String {
 #[test]
 fn running_sessions_spin() {
 	let a = screen(&render(&animated(INTRO_FRAMES), 120, 30));
-	let b = screen(&render(&animated(INTRO_FRAMES + 1), 120, 30));
-	assert!(a.contains("⠋ squad clone"), "{a}");
-	assert!(b.contains("⠙ squad clone"), "{b}");
+	let b = screen(&render(&animated(INTRO_FRAMES + 2), 120, 30));
+	assert!(a.contains("◓ squad clone"), "{a}");
+	assert!(b.contains("◑ squad clone"), "{b}");
 	assert!(!a.contains("● squad clone"));
 	let still = screen(&render(&fixture(), 120, 30));
 	assert!(still.contains("● squad clone"), "{still}");
@@ -940,7 +940,7 @@ fn starting_sessions_spin() {
 	let id = app.state.sessions[4].id;
 	app.creating.insert(id);
 	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("⠋ vet radar dive"), "{s}");
+	assert!(s.contains("◓ vet radar dive"), "{s}");
 }
 
 #[test]
@@ -1012,7 +1012,7 @@ fn picker_says_scanning_until_repos_arrive() {
 		selected: 0,
 	});
 	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("⠋ scanning…"), "{s}");
+	assert!(s.contains("◓ scanning…"), "{s}");
 	app.scanning = false;
 	let s = screen(&render(&app, 120, 30));
 	assert!(s.contains("no matching repos"), "{s}");
