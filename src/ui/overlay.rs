@@ -18,304 +18,304 @@ use crate::state::Group;
 type Section = (&'static str, &'static [(&'static str, &'static str)]);
 
 const LEFT: [Section; 2] = [
-	(
-		"Navigate",
-		&[
-			("j k ↑ ↓", "move (k at top: tabs)"),
-			("enter l", "attach"),
-			("tab", "collapse or expand a group"),
-			("/", "filter sessions"),
-			("h l", "switch tabs, on the tabs"),
-			("1 2", "jump to a tab"),
-			("o", "cycle dashboard sort"),
-			("esc", "close dialog, clear filter"),
-		],
-	),
-	(
-		"Sessions",
-		&[
-			("n", "new session"),
-			("r", "rename"),
-			("M-jk M-↑↓", "move up or down"),
-			("s", "shell in its folder"),
-			("v", "full diff against the base"),
-			("p", "pause or resume"),
-			("x", "kill"),
-			("ctrl-q", "detach (inside a session)"),
-			("shift ↑ ↓", "scroll (inside a session)"),
-		],
-	),
+    (
+        "Navigate",
+        &[
+            ("j k ↑ ↓", "move (k at top: tabs)"),
+            ("enter l", "attach"),
+            ("tab", "collapse or expand a group"),
+            ("/", "filter sessions"),
+            ("h l", "switch tabs, on the tabs"),
+            ("1 2", "jump to a tab"),
+            ("o", "cycle dashboard sort"),
+            ("esc", "close dialog, clear filter"),
+        ],
+    ),
+    (
+        "Sessions",
+        &[
+            ("n", "new session"),
+            ("r", "rename"),
+            ("M-jk M-↑↓", "move up or down"),
+            ("s", "shell in its folder"),
+            ("v", "full diff against the base"),
+            ("p", "pause or resume"),
+            ("x", "kill"),
+            ("ctrl-q", "detach (inside a session)"),
+            ("shift ↑ ↓", "scroll (inside a session)"),
+        ],
+    ),
 ];
 
 const RIGHT: [Section; 3] = [
-	(
-		"Projects",
-		&[
-			("A", "add a project"),
-			("M-jk M-↑↓", "move a project"),
-			("D", "remove an empty project"),
-		],
-	),
-	(
-		"Git view",
-		&[
-			("g", "open or close it"),
-			("J K", "scroll the detail"),
-			("enter", "open in your pager"),
-		],
-	),
-	(
-		"General",
-		&[
-			("?", "this help"),
-			("Q", "quit (sessions keep going)"),
-			("ctrl-c", "quit right away"),
-		],
-	),
+    (
+        "Projects",
+        &[
+            ("A", "add a project"),
+            ("M-jk M-↑↓", "move a project"),
+            ("D", "remove an empty project"),
+        ],
+    ),
+    (
+        "Git view",
+        &[
+            ("g", "open or close it"),
+            ("J K", "scroll the detail"),
+            ("enter", "open in your pager"),
+        ],
+    ),
+    (
+        "General",
+        &[
+            ("?", "this help"),
+            ("Q", "quit (sessions keep going)"),
+            ("ctrl-c", "quit right away"),
+        ],
+    ),
 ];
 
 const KEY_W: usize = 10;
 const DESC_W: usize = 26;
 
 fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {
-	let mut lines = Vec::new();
-	for (i, (title, keys)) in sections.iter().enumerate() {
-		if i > 0 {
-			lines.push(Line::default());
-		}
-		lines.push(Line::from(Span::styled(
-			title.to_string(),
-			heading().add_modifier(Modifier::UNDERLINED),
-		)));
-		for (k, d) in keys.iter() {
-			lines.push(Line::from(vec![
-				Span::styled(pad(k, KEY_W), key()),
-				Span::raw(pad(d, DESC_W)),
-			]));
-		}
-	}
-	lines
+    let mut lines = Vec::new();
+    for (i, (title, keys)) in sections.iter().enumerate() {
+        if i > 0 {
+            lines.push(Line::default());
+        }
+        lines.push(Line::from(Span::styled(
+            title.to_string(),
+            heading().add_modifier(Modifier::UNDERLINED),
+        )));
+        for (k, d) in keys.iter() {
+            lines.push(Line::from(vec![
+                Span::styled(pad(k, KEY_W), key()),
+                Span::raw(pad(d, DESC_W)),
+            ]));
+        }
+    }
+    lines
 }
 
 fn draw_help(f: &mut Frame, size: Rect) {
-	let col_w = KEY_W + DESC_W;
-	let left = section_lines(&LEFT);
-	let right = section_lines(&RIGHT);
-	let two = size.width as usize >= col_w * 2 + 3 + 4;
-	let lines: Vec<Line<'static>> = if two {
-		(0..left.len().max(right.len()))
-			.map(|i| {
-				let mut spans = left.get(i).cloned().unwrap_or_default().spans;
-				let w: usize = spans.iter().map(|s| s.width()).sum();
-				spans.push(Span::raw(" ".repeat(col_w + 3 - w)));
-				spans.extend(right.get(i).cloned().unwrap_or_default().spans);
-				Line::from(spans)
-			})
-			.collect()
-	} else {
-		left.into_iter()
-			.chain([Line::default()])
-			.chain(right)
-			.collect()
-	};
-	let w = (lines.iter().map(Line::width).max().unwrap_or(0) as u16 + 4).min(size.width);
-	let h = (lines.len() as u16 + 4).min(size.height);
-	if w < 3 || h < 3 {
-		return;
-	}
-	let area = Rect::new(
-		size.x + (size.width - w) / 2,
-		size.y + (size.height - h) / 2,
-		w,
-		h,
-	);
-	f.render_widget(Clear, area);
-	let block = Block::default()
-		.borders(Borders::ALL)
-		.border_style(dim())
-		.padding(Padding::uniform(1))
-		.title(Span::styled(" help ", heading()));
-	f.render_widget(Paragraph::new(lines).block(block), area);
+    let col_w = KEY_W + DESC_W;
+    let left = section_lines(&LEFT);
+    let right = section_lines(&RIGHT);
+    let two = size.width as usize >= col_w * 2 + 3 + 4;
+    let lines: Vec<Line<'static>> = if two {
+        (0..left.len().max(right.len()))
+            .map(|i| {
+                let mut spans = left.get(i).cloned().unwrap_or_default().spans;
+                let w: usize = spans.iter().map(|s| s.width()).sum();
+                spans.push(Span::raw(" ".repeat(col_w + 3 - w)));
+                spans.extend(right.get(i).cloned().unwrap_or_default().spans);
+                Line::from(spans)
+            })
+            .collect()
+    } else {
+        left.into_iter()
+            .chain([Line::default()])
+            .chain(right)
+            .collect()
+    };
+    let w = (lines.iter().map(Line::width).max().unwrap_or(0) as u16 + 4).min(size.width);
+    let h = (lines.len() as u16 + 4).min(size.height);
+    if w < 3 || h < 3 {
+        return;
+    }
+    let area = Rect::new(
+        size.x + (size.width - w) / 2,
+        size.y + (size.height - h) / 2,
+        w,
+        h,
+    );
+    f.render_widget(Clear, area);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(dim())
+        .padding(Padding::uniform(1))
+        .title(Span::styled(" help ", heading()));
+    f.render_widget(Paragraph::new(lines).block(block), area);
 }
 
 pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: Rect) {
-	let Some(dialog) = &app.dialog else {
-		return;
-	};
-	match dialog {
-		Dialog::Help => draw_help(f, size),
-		Dialog::NewSession { group, input } => {
-			let title = match group {
-				Group::Global => " new global session ".to_string(),
-				g => format!(" new session in {} ", group_label(g, labels)),
-			};
-			input_box(
-				f,
-				size,
-				&title,
-				input,
-				&[("enter", "create"), ("esc", "cancel")],
-			);
-		}
-		Dialog::Rename { input, .. } => {
-			input_box(
-				f,
-				size,
-				" rename ",
-				input,
-				&[("enter", "rename"), ("esc", "cancel")],
-			);
-		}
-		Dialog::AddProject { input, selected } => {
-			draw_picker(f, app, size, input, *selected);
-		}
-		Dialog::ConfirmKill { id, plan } => {
-			let Some(s) = app.state.session(*id) else {
-				return;
-			};
-			let mut lines = vec![];
-			match (&s.group, &s.branch) {
-				(Group::Project(_), Some(branch)) => {
-					lines.push(Line::raw("Stops Claude and removes the worktree."));
-					if plan.uncommitted.is_empty() {
-						lines.push(Line::styled("No uncommitted changes.", dim()));
-					} else {
-						lines.push(Line::styled(
-							format!("{} uncommitted files will be lost", plan.uncommitted.len()),
-							Style::new().fg(WAITING),
-						));
-						for path in plan.uncommitted.iter().take(6) {
-							lines.push(Line::raw(format!("  {path}")));
-						}
-						if plan.uncommitted.len() > 6 {
-							lines.push(Line::styled(
-								format!("  and {} more", plan.uncommitted.len() - 6),
-								dim(),
-							));
-						}
-					}
-					lines.push(Line::raw(if plan.keep_branch {
-						format!("Branch {branch} is kept (it has unpushed commits).")
-					} else {
-						format!("Branch {branch} is deleted.")
-					}));
-				}
-				_ => lines.push(Line::raw("Stops Claude. The transcript stays.")),
-			}
-			for w in &plan.warnings {
-				lines.push(Line::styled(w.clone(), Style::new().fg(WAITING)));
-			}
-			lines.push(Line::raw(""));
-			lines.push(key_hints(&[("y", "kill"), ("n", "cancel")]));
-			boxed(f, size, &format!(" kill {}? ", s.name), lines, None);
-		}
-	}
+    let Some(dialog) = &app.dialog else {
+        return;
+    };
+    match dialog {
+        Dialog::Help => draw_help(f, size),
+        Dialog::NewSession { group, input } => {
+            let title = match group {
+                Group::Global => " new global session ".to_string(),
+                g => format!(" new session in {} ", group_label(g, labels)),
+            };
+            input_box(
+                f,
+                size,
+                &title,
+                input,
+                &[("enter", "create"), ("esc", "cancel")],
+            );
+        }
+        Dialog::Rename { input, .. } => {
+            input_box(
+                f,
+                size,
+                " rename ",
+                input,
+                &[("enter", "rename"), ("esc", "cancel")],
+            );
+        }
+        Dialog::AddProject { input, selected } => {
+            draw_picker(f, app, size, input, *selected);
+        }
+        Dialog::ConfirmKill { id, plan } => {
+            let Some(s) = app.state.session(*id) else {
+                return;
+            };
+            let mut lines = vec![];
+            match (&s.group, &s.branch) {
+                (Group::Project(_), Some(branch)) => {
+                    lines.push(Line::raw("Stops Claude and removes the worktree."));
+                    if plan.uncommitted.is_empty() {
+                        lines.push(Line::styled("No uncommitted changes.", dim()));
+                    } else {
+                        lines.push(Line::styled(
+                            format!("{} uncommitted files will be lost", plan.uncommitted.len()),
+                            Style::new().fg(WAITING),
+                        ));
+                        for path in plan.uncommitted.iter().take(6) {
+                            lines.push(Line::raw(format!("  {path}")));
+                        }
+                        if plan.uncommitted.len() > 6 {
+                            lines.push(Line::styled(
+                                format!("  and {} more", plan.uncommitted.len() - 6),
+                                dim(),
+                            ));
+                        }
+                    }
+                    lines.push(Line::raw(if plan.keep_branch {
+                        format!("Branch {branch} is kept (it has unpushed commits).")
+                    } else {
+                        format!("Branch {branch} is deleted.")
+                    }));
+                }
+                _ => lines.push(Line::raw("Stops Claude. The transcript stays.")),
+            }
+            for w in &plan.warnings {
+                lines.push(Line::styled(w.clone(), Style::new().fg(WAITING)));
+            }
+            lines.push(Line::raw(""));
+            lines.push(key_hints(&[("y", "kill"), ("n", "cancel")]));
+            boxed(f, size, &format!(" kill {}? ", s.name), lines, None);
+        }
+    }
 }
 
 const INPUT_WIDTH: usize = 56;
 
 fn input_box(f: &mut Frame, size: Rect, title: &str, input: &LineInput, hints: &[(&str, &str)]) {
-	let room = INPUT_WIDTH.min((size.width as usize).saturating_sub(4));
-	let (shown, col) = input.visible(room);
-	let lines = vec![Line::raw(shown), Line::raw(""), key_hints(hints)];
-	boxed(f, size, title, lines, Some(col));
+    let room = INPUT_WIDTH.min((size.width as usize).saturating_sub(4));
+    let (shown, col) = input.visible(room);
+    let lines = vec![Line::raw(shown), Line::raw(""), key_hints(hints)];
+    boxed(f, size, title, lines, Some(col));
 }
 
 const PICKER_WIDTH: usize = 64;
 
 fn keep_end(s: &str, width: usize) -> (String, usize) {
-	let chars: Vec<char> = s.chars().collect();
-	if chars.len() <= width || width == 0 {
-		return (s.to_string(), 0);
-	}
-	let skipped = chars.len() - (width - 1);
-	(
-		format!("…{}", chars[skipped..].iter().collect::<String>()),
-		skipped,
-	)
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() <= width || width == 0 {
+        return (s.to_string(), 0);
+    }
+    let skipped = chars.len() - (width - 1);
+    (
+        format!("…{}", chars[skipped..].iter().collect::<String>()),
+        skipped,
+    )
 }
 
 fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected: usize) {
-	let room = PICKER_WIDTH.min((size.width as usize).saturating_sub(4));
-	let (shown, col) = input.visible(room);
-	let matches = app.picker_matches(&input.text);
-	let mut lines = vec![Line::raw(pad(&shown, room)), Line::default()];
-	if matches.is_empty() {
-		let note = if app.scanning {
-			format!("{} scanning…", super::spinner(app))
-		} else {
-			"no matching repos, enter adds the typed path".to_string()
-		};
-		lines.push(Line::styled(pad(&note, room), dim()));
-	}
-	for (i, m) in matches.iter().enumerate() {
-		let (shown, skipped) = keep_end(m, room.saturating_sub(2));
-		let text = pad(&format!("  {shown}"), room);
-		if i == selected {
-			lines.push(super::cursor_line(Line::raw(text)));
-			continue;
-		}
-		let hits = picker::score(input.text.trim(), m)
-			.map(|(_, p)| p)
-			.unwrap_or_default();
-		let original = |j: usize| match (j.checked_sub(2), skipped) {
-			(Some(k), 0) => Some(k),
-			(Some(k), n) if k > 0 => Some(n + k - 1),
-			_ => None,
-		};
-		let spans = text
-			.chars()
-			.enumerate()
-			.map(|(j, c)| {
-				let hit = original(j).is_some_and(|k| hits.contains(&k));
-				Span::styled(c.to_string(), if hit { key() } else { Style::new() })
-			})
-			.collect::<Vec<_>>();
-		lines.push(Line::from(spans));
-	}
-	for _ in matches.len().max(1)..PICKER_ROWS {
-		lines.push(Line::default());
-	}
-	lines.push(Line::default());
-	lines.push(key_hints(&[
-		("C-j C-k", "select"),
-		("tab", "copy"),
-		("enter", "add"),
-		("esc", "cancel"),
-	]));
-	boxed(f, size, " add project ", lines, Some(col));
+    let room = PICKER_WIDTH.min((size.width as usize).saturating_sub(4));
+    let (shown, col) = input.visible(room);
+    let matches = app.picker_matches(&input.text);
+    let mut lines = vec![Line::raw(pad(&shown, room)), Line::default()];
+    if matches.is_empty() {
+        let note = if app.scanning {
+            format!("{} scanning…", super::spinner(app))
+        } else {
+            "no matching repos, enter adds the typed path".to_string()
+        };
+        lines.push(Line::styled(pad(&note, room), dim()));
+    }
+    for (i, m) in matches.iter().enumerate() {
+        let (shown, skipped) = keep_end(m, room.saturating_sub(2));
+        let text = pad(&format!("  {shown}"), room);
+        if i == selected {
+            lines.push(super::cursor_line(Line::raw(text)));
+            continue;
+        }
+        let hits = picker::score(input.text.trim(), m)
+            .map(|(_, p)| p)
+            .unwrap_or_default();
+        let original = |j: usize| match (j.checked_sub(2), skipped) {
+            (Some(k), 0) => Some(k),
+            (Some(k), n) if k > 0 => Some(n + k - 1),
+            _ => None,
+        };
+        let spans = text
+            .chars()
+            .enumerate()
+            .map(|(j, c)| {
+                let hit = original(j).is_some_and(|k| hits.contains(&k));
+                Span::styled(c.to_string(), if hit { key() } else { Style::new() })
+            })
+            .collect::<Vec<_>>();
+        lines.push(Line::from(spans));
+    }
+    for _ in matches.len().max(1)..PICKER_ROWS {
+        lines.push(Line::default());
+    }
+    lines.push(Line::default());
+    lines.push(key_hints(&[
+        ("C-j C-k", "select"),
+        ("tab", "copy"),
+        ("enter", "add"),
+        ("esc", "cancel"),
+    ]));
+    boxed(f, size, " add project ", lines, Some(col));
 }
 
 fn boxed(f: &mut Frame, size: Rect, title: &str, lines: Vec<Line<'static>>, cursor: Option<usize>) {
-	let content_w = lines
-		.iter()
-		.map(Line::width)
-		.max()
-		.unwrap_or(0)
-		.max(title.width());
-	let w = (content_w as u16 + 4).clamp(44, 72).min(size.width);
-	let h = (lines.len() as u16 + 2).min(size.height);
-	if w < 3 || h < 3 {
-		return;
-	}
-	let area = Rect::new(
-		size.x + (size.width - w) / 2,
-		size.y + (size.height - h) / 2,
-		w,
-		h,
-	);
-	f.render_widget(Clear, area);
-	let block = Block::default()
-		.borders(Borders::ALL)
-		.border_style(dim())
-		.padding(Padding::horizontal(1))
-		.title(Span::styled(title.to_string(), heading()));
-	let inner = block.inner(area);
-	f.render_widget(Paragraph::new(lines).block(block), area);
-	if let Some(col) = cursor {
-		let x = inner.x + col as u16;
-		if x < inner.right() && inner.height > 0 {
-			f.set_cursor_position((x, inner.y));
-		}
-	}
+    let content_w = lines
+        .iter()
+        .map(Line::width)
+        .max()
+        .unwrap_or(0)
+        .max(title.width());
+    let w = (content_w as u16 + 4).clamp(44, 72).min(size.width);
+    let h = (lines.len() as u16 + 2).min(size.height);
+    if w < 3 || h < 3 {
+        return;
+    }
+    let area = Rect::new(
+        size.x + (size.width - w) / 2,
+        size.y + (size.height - h) / 2,
+        w,
+        h,
+    );
+    f.render_widget(Clear, area);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(dim())
+        .padding(Padding::horizontal(1))
+        .title(Span::styled(title.to_string(), heading()));
+    let inner = block.inner(area);
+    f.render_widget(Paragraph::new(lines).block(block), area);
+    if let Some(col) = cursor {
+        let x = inner.x + col as u16;
+        if x < inner.right() && inner.height > 0 {
+            f.set_cursor_position((x, inner.y));
+        }
+    }
 }

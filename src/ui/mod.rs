@@ -21,7 +21,7 @@ use crate::state::Session;
 pub const GUTTER: u16 = 1;
 
 pub fn list_width(total: u16) -> u16 {
-	(total * 3 / 10).clamp(36, 50)
+    (total * 3 / 10).clamp(36, 50)
 }
 pub const PREVIEW_MIN_WIDTH: u16 = 100;
 pub const FLASH_SECS: i64 = 5;
@@ -29,329 +29,329 @@ pub const FLASH_SECS: i64 = 5;
 pub const WAITING: Color = Color::Yellow;
 
 pub fn dim() -> Style {
-	Style::new().fg(Color::DarkGray)
+    Style::new().fg(Color::DarkGray)
 }
 
 pub fn bold() -> Style {
-	Style::new().add_modifier(Modifier::BOLD)
+    Style::new().add_modifier(Modifier::BOLD)
 }
 
 pub fn logo() -> Style {
-	bold().fg(Color::Yellow)
+    bold().fg(Color::Yellow)
 }
 
 pub fn heading() -> Style {
-	bold().fg(Color::Reset)
+    bold().fg(Color::Reset)
 }
 
 pub fn pr() -> Style {
-	Style::new().fg(Color::Blue)
+    Style::new().fg(Color::Blue)
 }
 
 pub fn name() -> Style {
-	Style::new()
+    Style::new()
 }
 
 pub fn repo() -> Style {
-	Style::new()
+    Style::new()
 }
 
 pub fn key() -> Style {
-	bold().fg(Color::Blue)
+    bold().fg(Color::Blue)
 }
 
 pub fn waiting_style() -> Style {
-	bold().fg(WAITING)
+    bold().fg(WAITING)
 }
 
 pub fn panel(title: Line<'static>) -> Block<'static> {
-	Block::bordered().border_style(dim()).title(title)
+    Block::bordered().border_style(dim()).title(title)
 }
 
 pub fn model() -> Style {
-	Style::new().fg(Color::Magenta)
+    Style::new().fg(Color::Magenta)
 }
 
 pub fn context_style(pct: u8) -> Style {
-	if pct >= 80 {
-		waiting_style()
-	} else {
-		Style::new()
-	}
+    if pct >= 80 {
+        waiting_style()
+    } else {
+        Style::new()
+    }
 }
 
 pub fn cursor_line(line: Line<'static>) -> Line<'static> {
-	let mut spans: Vec<Span<'static>> = line
-		.spans
-		.into_iter()
-		.map(|s| {
-			let style = s.style.add_modifier(Modifier::BOLD);
-			Span::styled(s.content, style)
-		})
-		.collect();
-	if let Some(first) = spans.first_mut()
-		&& first.content.starts_with(' ')
-	{
-		let rest: String = first.content.chars().skip(1).collect();
-		first.content = rest.into();
-	}
-	spans.insert(0, Span::styled("▌", Style::new().fg(Color::Cyan)));
-	Line::from(spans)
+    let mut spans: Vec<Span<'static>> = line
+        .spans
+        .into_iter()
+        .map(|s| {
+            let style = s.style.add_modifier(Modifier::BOLD);
+            Span::styled(s.content, style)
+        })
+        .collect();
+    if let Some(first) = spans.first_mut()
+        && first.content.starts_with(' ')
+    {
+        let rest: String = first.content.chars().skip(1).collect();
+        first.content = rest.into();
+    }
+    spans.insert(0, Span::styled("▌", Style::new().fg(Color::Cyan)));
+    Line::from(spans)
 }
 
 pub fn highlight() -> Style {
-	Style::new().fg(Color::Black).bg(Color::Cyan)
+    Style::new().fg(Color::Black).bg(Color::Cyan)
 }
 
 pub fn glyph_style(g: Glyph) -> Style {
-	match g {
-		Glyph::Running => Style::new().fg(Color::Green),
-		Glyph::Waiting => bold().fg(Color::Green),
-		Glyph::Idle => Style::new().fg(Color::Green),
-		Glyph::Paused => Style::new().fg(Color::Green),
-	}
+    match g {
+        Glyph::Running => Style::new().fg(Color::Green),
+        Glyph::Waiting => bold().fg(Color::Green),
+        Glyph::Idle => Style::new().fg(Color::Green),
+        Glyph::Paused => Style::new().fg(Color::Green),
+    }
 }
 
 pub fn pad(s: &str, width: usize) -> String {
-	let t = truncate(s, width);
-	let w = UnicodeWidthStr::width(t.as_str());
-	format!("{t}{}", " ".repeat(width.saturating_sub(w)))
+    let t = truncate(s, width);
+    let w = UnicodeWidthStr::width(t.as_str());
+    format!("{t}{}", " ".repeat(width.saturating_sub(w)))
 }
 
 pub fn pad_left(s: &str, width: usize) -> String {
-	let t = truncate(s, width);
-	let w = UnicodeWidthStr::width(t.as_str());
-	format!("{}{t}", " ".repeat(width.saturating_sub(w)))
+    let t = truncate(s, width);
+    let w = UnicodeWidthStr::width(t.as_str());
+    format!("{}{t}", " ".repeat(width.saturating_sub(w)))
 }
 
 const SPINNER: [&str; 4] = ["◐", "◓", "◑", "◒"];
 
 pub fn spinner(app: &App) -> &'static str {
-	SPINNER[((app.frame / 2) % SPINNER.len() as u64) as usize]
+    SPINNER[((app.frame / 2) % SPINNER.len() as u64) as usize]
 }
 
 pub fn session_glyph(app: &App, s: &Session) -> (String, Style) {
-	if app.creating.contains(&s.id) {
-		let c = if app.animations { spinner(app) } else { "…" };
-		return (c.into(), dim());
-	}
-	let g = rows::glyph(s, app.statuses.get(&s.id));
-	let style = glyph_style(g);
-	match g {
-		Glyph::Running if app.animations => (spinner(app).into(), style),
-		Glyph::Waiting if app.animations && (app.frame / 4) % 2 == 1 => {
-			(g.char().to_string(), style.remove_modifier(Modifier::BOLD))
-		}
-		_ => (g.char().to_string(), style),
-	}
+    if app.creating.contains(&s.id) {
+        let c = if app.animations { spinner(app) } else { "…" };
+        return (c.into(), dim());
+    }
+    let g = rows::glyph(s, app.statuses.get(&s.id));
+    let style = glyph_style(g);
+    match g {
+        Glyph::Running if app.animations => (spinner(app).into(), style),
+        Glyph::Waiting if app.animations && (app.frame / 4) % 2 == 1 => {
+            (g.char().to_string(), style.remove_modifier(Modifier::BOLD))
+        }
+        _ => (g.char().to_string(), style),
+    }
 }
 
 pub fn diff_spans(stats: Option<&(u32, u32)>) -> Vec<Span<'static>> {
-	match stats {
-		Some((a, d)) => vec![
-			Span::styled(format!("+{a}"), Style::new().fg(Color::Green)),
-			Span::raw(" "),
-			Span::styled(format!("−{d}"), Style::new().fg(Color::Red)),
-		],
-		None => vec![],
-	}
+    match stats {
+        Some((a, d)) => vec![
+            Span::styled(format!("+{a}"), Style::new().fg(Color::Green)),
+            Span::raw(" "),
+            Span::styled(format!("−{d}"), Style::new().fg(Color::Red)),
+        ],
+        None => vec![],
+    }
 }
 
 struct Areas {
-	top: Rect,
-	tabs: Rect,
-	body: Rect,
-	footer: Rect,
+    top: Rect,
+    tabs: Rect,
+    body: Rect,
+    footer: Rect,
 }
 
 fn header_height(size: Rect) -> u16 {
-	if size.height >= 20 && size.width >= 60 {
-		header::HEIGHT
-	} else {
-		1
-	}
+    if size.height >= 20 && size.width >= 60 {
+        header::HEIGHT
+    } else {
+        1
+    }
 }
 
 fn areas(size: Rect) -> Areas {
-	let row = |y: u16, h: u16| Rect::new(size.x, size.y + y, size.width, h).intersection(size);
-	let top = header_height(size).min(size.height);
-	let gap = u16::from(top == header::HEIGHT);
-	let body_y = top + 1 + gap;
-	Areas {
-		top: row(0, top),
-		tabs: row(top, 1.min(size.height.saturating_sub(top))),
-		body: row(body_y, size.height.saturating_sub(body_y + 1)),
-		footer: row(size.height.saturating_sub(1), 1.min(size.height)),
-	}
+    let row = |y: u16, h: u16| Rect::new(size.x, size.y + y, size.width, h).intersection(size);
+    let top = header_height(size).min(size.height);
+    let gap = u16::from(top == header::HEIGHT);
+    let body_y = top + 1 + gap;
+    Areas {
+        top: row(0, top),
+        tabs: row(top, 1.min(size.height.saturating_sub(top))),
+        body: row(body_y, size.height.saturating_sub(body_y + 1)),
+        footer: row(size.height.saturating_sub(1), 1.min(size.height)),
+    }
 }
 
 pub fn preview_area(size: Rect) -> Option<Rect> {
-	if size.width < PREVIEW_MIN_WIDTH {
-		return None;
-	}
-	let body = areas(size).body;
-	let r = Rect::new(
-		body.x + list_width(size.width) + GUTTER + 2,
-		body.y + 1,
-		body.width
-			.saturating_sub(list_width(size.width) + GUTTER + 4),
-		body.height.saturating_sub(2),
-	);
-	(r.width > 0 && r.height > 0).then_some(r)
+    if size.width < PREVIEW_MIN_WIDTH {
+        return None;
+    }
+    let body = areas(size).body;
+    let r = Rect::new(
+        body.x + list_width(size.width) + GUTTER + 2,
+        body.y + 1,
+        body.width
+            .saturating_sub(list_width(size.width) + GUTTER + 4),
+        body.height.saturating_sub(2),
+    );
+    (r.width > 0 && r.height > 0).then_some(r)
 }
 
 fn right_aligned(left: Vec<Span<'static>>, right: Vec<Span<'static>>, width: u16) -> Line<'static> {
-	let lw: usize = left.iter().map(|s| s.width()).sum();
-	let rw: usize = right.iter().map(|s| s.width()).sum();
-	let gap = (width as usize).saturating_sub(lw + rw).max(1);
-	let mut spans = left;
-	spans.push(Span::raw(" ".repeat(gap)));
-	spans.extend(right);
-	Line::from(spans)
+    let lw: usize = left.iter().map(|s| s.width()).sum();
+    let rw: usize = right.iter().map(|s| s.width()).sum();
+    let gap = (width as usize).saturating_sub(lw + rw).max(1);
+    let mut spans = left;
+    spans.push(Span::raw(" ".repeat(gap)));
+    spans.extend(right);
+    Line::from(spans)
 }
 
 fn top_line(app: &App, width: u16) -> Line<'static> {
-	let mut left = vec![Span::styled(" kaninabe", logo())];
-	if let Some(f) = &app.filter
-		&& !app.filter_editing
-	{
-		left.push(Span::styled(format!("  /{}", f.text), dim()));
-	}
-	let waiting = rows::waiting_count(&app.state, &app.statuses);
-	let right = if waiting > 0 {
-		vec![Span::styled(
-			format!("◎ {waiting} waiting "),
-			waiting_style(),
-		)]
-	} else {
-		vec![]
-	};
-	right_aligned(left, right, width)
+    let mut left = vec![Span::styled(" kaninabe", logo())];
+    if let Some(f) = &app.filter
+        && !app.filter_editing
+    {
+        left.push(Span::styled(format!("  /{}", f.text), dim()));
+    }
+    let waiting = rows::waiting_count(&app.state, &app.statuses);
+    let right = if waiting > 0 {
+        vec![Span::styled(
+            format!("◎ {waiting} waiting "),
+            waiting_style(),
+        )]
+    } else {
+        vec![]
+    };
+    right_aligned(left, right, width)
 }
 
 fn tab_strip(app: &App, width: u16) -> Line<'static> {
-	let mut left = vec![Span::raw(" ")];
-	for (i, (screen, label)) in TABS.iter().enumerate() {
-		if i > 0 {
-			left.push(Span::raw("  "));
-		}
-		let n = format!(" {} ", i + 1);
-		match (*screen == app.screen, app.tabs_focused) {
-			(true, true) => left.push(Span::styled(
-				format!("{n}{label} "),
-				highlight().add_modifier(Modifier::BOLD),
-			)),
-			(true, false) => left.push(Span::styled(
-				format!("{n}{label} "),
-				heading().add_modifier(Modifier::REVERSED),
-			)),
-			_ => {
-				left.push(Span::styled(n, key()));
-				left.push(Span::styled(format!("{label} "), dim()));
-			}
-		}
-	}
-	let right = if app.tabs_focused {
-		vec![
-			Span::styled("h l", key()),
-			Span::raw(" switch  ·  "),
-			Span::styled("j", key()),
-			Span::raw(" back "),
-		]
-	} else {
-		vec![]
-	};
-	right_aligned(left, right, width)
+    let mut left = vec![Span::raw(" ")];
+    for (i, (screen, label)) in TABS.iter().enumerate() {
+        if i > 0 {
+            left.push(Span::raw("  "));
+        }
+        let n = format!(" {} ", i + 1);
+        match (*screen == app.screen, app.tabs_focused) {
+            (true, true) => left.push(Span::styled(
+                format!("{n}{label} "),
+                highlight().add_modifier(Modifier::BOLD),
+            )),
+            (true, false) => left.push(Span::styled(
+                format!("{n}{label} "),
+                heading().add_modifier(Modifier::REVERSED),
+            )),
+            _ => {
+                left.push(Span::styled(n, key()));
+                left.push(Span::styled(format!("{label} "), dim()));
+            }
+        }
+    }
+    let right = if app.tabs_focused {
+        vec![
+            Span::styled("h l", key()),
+            Span::raw(" switch  ·  "),
+            Span::styled("j", key()),
+            Span::raw(" back "),
+        ]
+    } else {
+        vec![]
+    };
+    right_aligned(left, right, width)
 }
 
 pub fn key_hints(pairs: &[(&str, &str)]) -> Line<'static> {
-	let mut spans = vec![Span::raw("  ")];
-	for (i, (k, d)) in pairs.iter().enumerate() {
-		if i > 0 {
-			spans.push(Span::styled("  ·  ", dim()));
-		}
-		spans.push(Span::styled(k.to_string(), key()));
-		spans.push(Span::raw(format!(" {d}")));
-	}
-	Line::from(spans)
+    let mut spans = vec![Span::raw("  ")];
+    for (i, (k, d)) in pairs.iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::styled("  ·  ", dim()));
+        }
+        spans.push(Span::styled(k.to_string(), key()));
+        spans.push(Span::raw(format!(" {d}")));
+    }
+    Line::from(spans)
 }
 
 fn footer(f: &mut Frame, app: &App, area: Rect) {
-	let line = if app.filter_editing {
-		Line::from(vec![
-			Span::styled("  /", key()),
-			Span::raw(format!("{}   ", app.filter_text())),
-			Span::styled("C-j C-k", key()),
-			Span::raw(" move  "),
-			Span::styled("·", dim()),
-			Span::raw("  "),
-			Span::styled("enter", key()),
-			Span::raw(" done  "),
-			Span::styled("·", dim()),
-			Span::raw("  "),
-			Span::styled("esc", key()),
-			Span::raw(" clear"),
-		])
-	} else if let Some((msg, at)) = &app.message
-		&& now() - at < FLASH_SECS
-	{
-		Line::from(Span::styled(format!("  {msg}"), Style::new().fg(WAITING)))
-	} else if app.git.is_some() {
-		key_hints(&[
-			("j k", "move"),
-			("tab", "fold"),
-			("J K", "scroll"),
-			("enter", "open"),
-			("g", "back"),
-		])
-	} else {
-		match app.screen {
-			Screen::Home => key_hints(&[
-				("enter", "attach"),
-				("n", "new"),
-				("r", "rename"),
-				("/", "filter"),
-				("?", "help"),
-			]),
-			Screen::Dashboard => key_hints(&[
-				("enter", "attach"),
-				("/", "filter"),
-				("o", "sort"),
-				("?", "help"),
-			]),
-		}
-	};
-	f.render_widget(Paragraph::new(line), area);
-	if app.filter_editing
-		&& let Some(input) = &app.filter
-		&& app.dialog.is_none()
-	{
-		let before: String = input.text.chars().take(input.cursor).collect();
-		let x = area.x + 3 + UnicodeWidthStr::width(before.as_str()) as u16;
-		if x < area.right() {
-			f.set_cursor_position((x, area.y));
-		}
-	}
+    let line = if app.filter_editing {
+        Line::from(vec![
+            Span::styled("  /", key()),
+            Span::raw(format!("{}   ", app.filter_text())),
+            Span::styled("C-j C-k", key()),
+            Span::raw(" move  "),
+            Span::styled("·", dim()),
+            Span::raw("  "),
+            Span::styled("enter", key()),
+            Span::raw(" done  "),
+            Span::styled("·", dim()),
+            Span::raw("  "),
+            Span::styled("esc", key()),
+            Span::raw(" clear"),
+        ])
+    } else if let Some((msg, at)) = &app.message
+        && now() - at < FLASH_SECS
+    {
+        Line::from(Span::styled(format!("  {msg}"), Style::new().fg(WAITING)))
+    } else if app.git.is_some() {
+        key_hints(&[
+            ("j k", "move"),
+            ("tab", "fold"),
+            ("J K", "scroll"),
+            ("enter", "open"),
+            ("g", "back"),
+        ])
+    } else {
+        match app.screen {
+            Screen::Home => key_hints(&[
+                ("enter", "attach"),
+                ("n", "new"),
+                ("r", "rename"),
+                ("/", "filter"),
+                ("?", "help"),
+            ]),
+            Screen::Dashboard => key_hints(&[
+                ("enter", "attach"),
+                ("/", "filter"),
+                ("o", "sort"),
+                ("?", "help"),
+            ]),
+        }
+    };
+    f.render_widget(Paragraph::new(line), area);
+    if app.filter_editing
+        && let Some(input) = &app.filter
+        && app.dialog.is_none()
+    {
+        let before: String = input.text.chars().take(input.cursor).collect();
+        let x = area.x + 3 + UnicodeWidthStr::width(before.as_str()) as u16;
+        if x < area.right() {
+            f.set_cursor_position((x, area.y));
+        }
+    }
 }
 
 pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>) {
-	let size = f.area();
-	if size.width == 0 || size.height == 0 {
-		return;
-	}
-	let a = areas(size);
-	if a.top.height == header::HEIGHT {
-		header::draw(f, app, a.top);
-	} else {
-		f.render_widget(Paragraph::new(top_line(app, size.width)), a.top);
-	}
-	f.render_widget(Paragraph::new(tab_strip(app, size.width)), a.tabs);
-	match app.screen {
-		Screen::Home => home::draw(f, app, labels, a.body, preview_area(size)),
-		Screen::Dashboard => dashboard::draw(f, app, labels, a.body),
-	}
-	footer(f, app, a.footer);
-	overlay::draw(f, app, labels, size);
+    let size = f.area();
+    if size.width == 0 || size.height == 0 {
+        return;
+    }
+    let a = areas(size);
+    if a.top.height == header::HEIGHT {
+        header::draw(f, app, a.top);
+    } else {
+        f.render_widget(Paragraph::new(top_line(app, size.width)), a.top);
+    }
+    f.render_widget(Paragraph::new(tab_strip(app, size.width)), a.tabs);
+    match app.screen {
+        Screen::Home => home::draw(f, app, labels, a.body, preview_area(size)),
+        Screen::Dashboard => dashboard::draw(f, app, labels, a.body),
+    }
+    footer(f, app, a.footer);
+    overlay::draw(f, app, labels, size);
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@ use anyhow::Result;
 use crossterm::event::{self, Event};
 use crossterm::execute;
 use crossterm::terminal::{
-	EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
 use ratatui::DefaultTerminal;
 use ratatui::layout::Rect;
@@ -31,834 +31,834 @@ const GIT_LOG: usize = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
-	Statuses,
-	Capture,
-	Stats,
-	Prs,
+    Statuses,
+    Capture,
+    Stats,
+    Prs,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Timers {
-	pub statuses: Option<u64>,
-	pub capture: Option<u64>,
-	pub stats: Option<u64>,
-	pub prs: Option<u64>,
+    pub statuses: Option<u64>,
+    pub capture: Option<u64>,
+    pub stats: Option<u64>,
+    pub prs: Option<u64>,
 }
 
 const INTERVALS: [(Job, u64); 4] = [
-	(Job::Statuses, 250),
-	(Job::Capture, 500),
-	(Job::Stats, 5_000),
-	(Job::Prs, 60_000),
+    (Job::Statuses, 250),
+    (Job::Capture, 500),
+    (Job::Stats, 5_000),
+    (Job::Prs, 60_000),
 ];
 
 impl Timers {
-	fn get(&self, job: Job) -> Option<u64> {
-		match job {
-			Job::Statuses => self.statuses,
-			Job::Capture => self.capture,
-			Job::Stats => self.stats,
-			Job::Prs => self.prs,
-		}
-	}
+    fn get(&self, job: Job) -> Option<u64> {
+        match job {
+            Job::Statuses => self.statuses,
+            Job::Capture => self.capture,
+            Job::Stats => self.stats,
+            Job::Prs => self.prs,
+        }
+    }
 
-	fn set(&mut self, job: Job, at: u64) {
-		let slot = match job {
-			Job::Statuses => &mut self.statuses,
-			Job::Capture => &mut self.capture,
-			Job::Stats => &mut self.stats,
-			Job::Prs => &mut self.prs,
-		};
-		*slot = Some(at);
-	}
+    fn set(&mut self, job: Job, at: u64) {
+        let slot = match job {
+            Job::Statuses => &mut self.statuses,
+            Job::Capture => &mut self.capture,
+            Job::Stats => &mut self.stats,
+            Job::Prs => &mut self.prs,
+        };
+        *slot = Some(at);
+    }
 }
 
 pub fn next_due(now_ms: u64, last: &Timers) -> Vec<Job> {
-	INTERVALS
-		.iter()
-		.filter(|(job, every)| match last.get(*job) {
-			None => true,
-			Some(t) => now_ms < t || now_ms - t >= *every,
-		})
-		.map(|(job, _)| *job)
-		.collect()
+    INTERVALS
+        .iter()
+        .filter(|(job, every)| match last.get(*job) {
+            None => true,
+            Some(t) => now_ms < t || now_ms - t >= *every,
+        })
+        .map(|(job, _)| *job)
+        .collect()
 }
 
 pub enum Msg {
-	Statuses(HashMap<Uuid, Status>),
-	Costs(HashMap<Uuid, f64>),
-	Usage(HashMap<Uuid, usage::Usage>),
-	Repos(Vec<PathBuf>),
-	Git(Uuid, Result<git::GitStatus, String>),
-	GitDetail(Uuid, git::Item, String),
-	Live(Vec<String>),
-	Preview(Uuid, String),
-	Stats(Uuid, (u32, u32)),
-	Pr(Uuid, Option<String>),
-	Created(Uuid, Result<Created, String>),
-	KillPlan(Uuid, Result<KillPlan, String>),
-	Killed(Uuid, Result<KillPlan, String>),
-	Paused(Uuid, Result<(), String>),
-	Resumed(Uuid, Result<(), String>),
-	ProjectAdded(Result<PathBuf, String>),
+    Statuses(HashMap<Uuid, Status>),
+    Costs(HashMap<Uuid, f64>),
+    Usage(HashMap<Uuid, usage::Usage>),
+    Repos(Vec<PathBuf>),
+    Git(Uuid, Result<git::GitStatus, String>),
+    GitDetail(Uuid, git::Item, String),
+    Live(Vec<String>),
+    Preview(Uuid, String),
+    Stats(Uuid, (u32, u32)),
+    Pr(Uuid, Option<String>),
+    Created(Uuid, Result<Created, String>),
+    KillPlan(Uuid, Result<KillPlan, String>),
+    Killed(Uuid, Result<KillPlan, String>),
+    Paused(Uuid, Result<(), String>),
+    Resumed(Uuid, Result<(), String>),
+    ProjectAdded(Result<PathBuf, String>),
 }
 
 #[derive(Clone)]
 struct PollSession {
-	id: Uuid,
-	tmux_name: String,
-	paused: bool,
-	repo: Option<PathBuf>,
-	worktree: Option<PathBuf>,
-	branch: Option<String>,
-	base: Option<String>,
+    id: Uuid,
+    tmux_name: String,
+    paused: bool,
+    repo: Option<PathBuf>,
+    worktree: Option<PathBuf>,
+    branch: Option<String>,
+    base: Option<String>,
 }
 
 #[derive(Default)]
 struct PollTargets {
-	sessions: Vec<PollSession>,
-	selected: Option<Uuid>,
-	preview: Option<(u16, u16)>,
-	resize_epoch: u64,
+    sessions: Vec<PollSession>,
+    selected: Option<Uuid>,
+    preview: Option<(u16, u16)>,
+    resize_epoch: u64,
 }
 
 fn poll_sessions(state: &State, creating: &HashSet<Uuid>) -> Vec<PollSession> {
-	state
-		.sessions
-		.iter()
-		.filter(|s| !creating.contains(&s.id))
-		.map(|s| PollSession {
-			id: s.id,
-			tmux_name: s.tmux_name(),
-			paused: s.paused,
-			repo: match &s.group {
-				Group::Project(p) => Some(p.clone()),
-				Group::Global => None,
-			},
-			worktree: s.worktree.clone(),
-			branch: s.branch.clone(),
-			base: s.base.clone(),
-		})
-		.collect()
+    state
+        .sessions
+        .iter()
+        .filter(|s| !creating.contains(&s.id))
+        .map(|s| PollSession {
+            id: s.id,
+            tmux_name: s.tmux_name(),
+            paused: s.paused,
+            repo: match &s.group {
+                Group::Project(p) => Some(p.clone()),
+                Group::Global => None,
+            },
+            worktree: s.worktree.clone(),
+            branch: s.branch.clone(),
+            base: s.base.clone(),
+        })
+        .collect()
 }
 
 fn poller(ctx: Arc<Ctx>, targets: Arc<Mutex<PollTargets>>, tx: Sender<Msg>) {
-	let start = Instant::now();
-	let mut timers = Timers::default();
-	let mut last_capture: Option<(Uuid, String)> = None;
-	let mut last_resize: Option<(Uuid, (u16, u16), u64)> = None;
-	let stats_busy = Arc::new(AtomicBool::new(false));
-	let prs_busy = Arc::new(AtomicBool::new(false));
-	let mut forges: HashMap<PathBuf, Option<Forge>> = HashMap::new();
-	loop {
-		let (sessions, selected, preview, epoch) = {
-			let t = targets.lock().unwrap();
-			(t.sessions.clone(), t.selected, t.preview, t.resize_epoch)
-		};
-		let now_ms = start.elapsed().as_millis() as u64;
-		let mut due = next_due(now_ms, &timers);
-		let selection_changed = last_capture.as_ref().map(|(id, _)| *id) != selected;
-		if selection_changed && !due.contains(&Job::Capture) {
-			due.push(Job::Capture);
-		}
-		for job in due {
-			timers.set(job, now_ms);
-			match job {
-				Job::Statuses => {
-					let map = sessions
-						.iter()
-						.filter_map(|s| {
-							Some((
-								s.id,
-								status::read(&ctx.paths.status_dir, &s.id.to_string())?,
-							))
-						})
-						.collect();
-					if tx.send(Msg::Statuses(map)).is_err() {
-						return;
-					}
-					let costs = sessions
-						.iter()
-						.filter_map(|s| {
-							Some((s.id, cost::total(&ctx.paths.status_dir, &s.id.to_string())?))
-						})
-						.collect();
-					if tx.send(Msg::Costs(costs)).is_err() {
-						return;
-					}
-					let usage = sessions
-						.iter()
-						.filter_map(|s| {
-							Some((s.id, usage::read(&ctx.paths.status_dir, &s.id.to_string())?))
-						})
-						.collect();
-					if tx.send(Msg::Usage(usage)).is_err() {
-						return;
-					}
-					match ctx.tmux.live_sessions() {
-						Ok(live) => {
-							if tx.send(Msg::Live(live)).is_err() {
-								return;
-							}
-						}
-						Err(e) => log::warn!("listing tmux sessions: {e:#}"),
-					}
-				}
-				Job::Capture => {
-					let target =
-						selected.and_then(|id| sessions.iter().find(|s| s.id == id && !s.paused));
-					let (Some(s), Some(size)) = (target, preview) else {
-						last_capture = selected.map(|id| (id, String::new()));
-						continue;
-					};
-					if last_resize != Some((s.id, size, epoch)) {
-						if let Err(e) = ctx.tmux.resize(&s.tmux_name, size.0, size.1) {
-							log::debug!("resizing {}: {e:#}", s.tmux_name);
-						}
-						last_resize = Some((s.id, size, epoch));
-					}
-					let Ok(text) = ctx.tmux.capture(&s.tmux_name) else {
-						continue;
-					};
-					if last_capture.as_ref() != Some(&(s.id, text.clone())) {
-						last_capture = Some((s.id, text.clone()));
-						if tx.send(Msg::Preview(s.id, text)).is_err() {
-							return;
-						}
-					}
-				}
-				Job::Stats => {
-					if stats_busy.swap(true, Ordering::SeqCst) {
-						continue;
-					}
-					let (busy, tx, list) = (stats_busy.clone(), tx.clone(), sessions.clone());
-					std::thread::spawn(move || {
-						for s in list {
-							let (Some(wt), Some(base)) = (&s.worktree, &s.base) else {
-								continue;
-							};
-							if !wt.is_dir() {
-								continue;
-							}
-							if let Ok(st) = git::shortstat(wt, base) {
-								let _ = tx.send(Msg::Stats(s.id, st));
-							}
-						}
-						busy.store(false, Ordering::SeqCst);
-					});
-				}
-				Job::Prs => {
-					if prs_busy.swap(true, Ordering::SeqCst) {
-						continue;
-					}
-					let mut jobs = vec![];
-					for s in &sessions {
-						let (Some(repo), Some(wt), Some(branch)) =
-							(&s.repo, &s.worktree, &s.branch)
-						else {
-							continue;
-						};
-						let forge = *forges.entry(repo.clone()).or_insert_with(|| {
-							git::origin_url(repo).and_then(|u| pr::forge_for(&u))
-						});
-						if let Some(forge) = forge
-							&& wt.is_dir()
-						{
-							jobs.push((s.id, wt.clone(), branch.clone(), forge));
-						}
-					}
-					let (busy, tx) = (prs_busy.clone(), tx.clone());
-					std::thread::spawn(move || {
-						for (id, wt, branch, forge) in jobs {
-							let _ = tx.send(Msg::Pr(id, pr::lookup(&wt, &branch, forge)));
-						}
-						busy.store(false, Ordering::SeqCst);
-					});
-				}
-			}
-		}
-		std::thread::sleep(Duration::from_millis(250));
-	}
+    let start = Instant::now();
+    let mut timers = Timers::default();
+    let mut last_capture: Option<(Uuid, String)> = None;
+    let mut last_resize: Option<(Uuid, (u16, u16), u64)> = None;
+    let stats_busy = Arc::new(AtomicBool::new(false));
+    let prs_busy = Arc::new(AtomicBool::new(false));
+    let mut forges: HashMap<PathBuf, Option<Forge>> = HashMap::new();
+    loop {
+        let (sessions, selected, preview, epoch) = {
+            let t = targets.lock().unwrap();
+            (t.sessions.clone(), t.selected, t.preview, t.resize_epoch)
+        };
+        let now_ms = start.elapsed().as_millis() as u64;
+        let mut due = next_due(now_ms, &timers);
+        let selection_changed = last_capture.as_ref().map(|(id, _)| *id) != selected;
+        if selection_changed && !due.contains(&Job::Capture) {
+            due.push(Job::Capture);
+        }
+        for job in due {
+            timers.set(job, now_ms);
+            match job {
+                Job::Statuses => {
+                    let map = sessions
+                        .iter()
+                        .filter_map(|s| {
+                            Some((
+                                s.id,
+                                status::read(&ctx.paths.status_dir, &s.id.to_string())?,
+                            ))
+                        })
+                        .collect();
+                    if tx.send(Msg::Statuses(map)).is_err() {
+                        return;
+                    }
+                    let costs = sessions
+                        .iter()
+                        .filter_map(|s| {
+                            Some((s.id, cost::total(&ctx.paths.status_dir, &s.id.to_string())?))
+                        })
+                        .collect();
+                    if tx.send(Msg::Costs(costs)).is_err() {
+                        return;
+                    }
+                    let usage = sessions
+                        .iter()
+                        .filter_map(|s| {
+                            Some((s.id, usage::read(&ctx.paths.status_dir, &s.id.to_string())?))
+                        })
+                        .collect();
+                    if tx.send(Msg::Usage(usage)).is_err() {
+                        return;
+                    }
+                    match ctx.tmux.live_sessions() {
+                        Ok(live) => {
+                            if tx.send(Msg::Live(live)).is_err() {
+                                return;
+                            }
+                        }
+                        Err(e) => log::warn!("listing tmux sessions: {e:#}"),
+                    }
+                }
+                Job::Capture => {
+                    let target =
+                        selected.and_then(|id| sessions.iter().find(|s| s.id == id && !s.paused));
+                    let (Some(s), Some(size)) = (target, preview) else {
+                        last_capture = selected.map(|id| (id, String::new()));
+                        continue;
+                    };
+                    if last_resize != Some((s.id, size, epoch)) {
+                        if let Err(e) = ctx.tmux.resize(&s.tmux_name, size.0, size.1) {
+                            log::debug!("resizing {}: {e:#}", s.tmux_name);
+                        }
+                        last_resize = Some((s.id, size, epoch));
+                    }
+                    let Ok(text) = ctx.tmux.capture(&s.tmux_name) else {
+                        continue;
+                    };
+                    if last_capture.as_ref() != Some(&(s.id, text.clone())) {
+                        last_capture = Some((s.id, text.clone()));
+                        if tx.send(Msg::Preview(s.id, text)).is_err() {
+                            return;
+                        }
+                    }
+                }
+                Job::Stats => {
+                    if stats_busy.swap(true, Ordering::SeqCst) {
+                        continue;
+                    }
+                    let (busy, tx, list) = (stats_busy.clone(), tx.clone(), sessions.clone());
+                    std::thread::spawn(move || {
+                        for s in list {
+                            let (Some(wt), Some(base)) = (&s.worktree, &s.base) else {
+                                continue;
+                            };
+                            if !wt.is_dir() {
+                                continue;
+                            }
+                            if let Ok(st) = git::shortstat(wt, base) {
+                                let _ = tx.send(Msg::Stats(s.id, st));
+                            }
+                        }
+                        busy.store(false, Ordering::SeqCst);
+                    });
+                }
+                Job::Prs => {
+                    if prs_busy.swap(true, Ordering::SeqCst) {
+                        continue;
+                    }
+                    let mut jobs = vec![];
+                    for s in &sessions {
+                        let (Some(repo), Some(wt), Some(branch)) =
+                            (&s.repo, &s.worktree, &s.branch)
+                        else {
+                            continue;
+                        };
+                        let forge = *forges.entry(repo.clone()).or_insert_with(|| {
+                            git::origin_url(repo).and_then(|u| pr::forge_for(&u))
+                        });
+                        if let Some(forge) = forge
+                            && wt.is_dir()
+                        {
+                            jobs.push((s.id, wt.clone(), branch.clone(), forge));
+                        }
+                    }
+                    let (busy, tx) = (prs_busy.clone(), tx.clone());
+                    std::thread::spawn(move || {
+                        for (id, wt, branch, forge) in jobs {
+                            let _ = tx.send(Msg::Pr(id, pr::lookup(&wt, &branch, forge)));
+                        }
+                        busy.store(false, Ordering::SeqCst);
+                    });
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
 }
 
 pub fn less_without_quit(current: Option<&str>) -> String {
-	let Some(current) = current else {
-		return "R".into();
-	};
-	current
-		.split_whitespace()
-		.filter_map(|tok| {
-			if tok == "--quit-if-one-screen" || tok == "--no-init" {
-				None
-			} else if tok.starts_with("--") {
-				Some(tok.to_string())
-			} else {
-				let t = tok.replace(['F', 'X'], "");
-				(!t.is_empty() && t != "-").then_some(t)
-			}
-		})
-		.collect::<Vec<_>>()
-		.join(" ")
+    let Some(current) = current else {
+        return "R".into();
+    };
+    current
+        .split_whitespace()
+        .filter_map(|tok| {
+            if tok == "--quit-if-one-screen" || tok == "--no-init" {
+                None
+            } else if tok.starts_with("--") {
+                Some(tok.to_string())
+            } else {
+                let t = tok.replace(['F', 'X'], "");
+                (!t.is_empty() && t != "-").then_some(t)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn scan_repos(tx: &Sender<Msg>, home: PathBuf) {
-	spawn(tx, move || {
-		Msg::Repos(picker::scan(&home, SCAN_DEPTH, SCAN_BUDGET))
-	});
+    spawn(tx, move || {
+        Msg::Repos(picker::scan(&home, SCAN_DEPTH, SCAN_BUDGET))
+    });
 }
 
 fn spawn<F>(tx: &Sender<Msg>, f: F)
 where
-	F: FnOnce() -> Msg + Send + 'static,
+    F: FnOnce() -> Msg + Send + 'static,
 {
-	let tx = tx.clone();
-	std::thread::spawn(move || {
-		let _ = tx.send(f());
-	});
+    let tx = tx.clone();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
 }
 
 fn err(e: anyhow::Error) -> String {
-	format!("{e:#}")
+    format!("{e:#}")
 }
 
 fn suspend(terminal: &mut DefaultTerminal, mut cmd: Command) -> Result<()> {
-	suspend_then(terminal, &mut cmd, false)
+    suspend_then(terminal, &mut cmd, false)
 }
 
 fn suspend_then(terminal: &mut DefaultTerminal, cmd: &mut Command, erase_line: bool) -> Result<()> {
-	disable_raw_mode()?;
-	execute!(std::io::stdout(), LeaveAlternateScreen)?;
-	let result = cmd.status();
-	if erase_line {
-		execute!(
-			std::io::stdout(),
-			crossterm::cursor::MoveToPreviousLine(1),
-			crossterm::terminal::Clear(crossterm::terminal::ClearType::CurrentLine)
-		)?;
-	}
-	enable_raw_mode()?;
-	execute!(std::io::stdout(), EnterAlternateScreen)?;
-	terminal.clear()?;
-	result?;
-	Ok(())
+    disable_raw_mode()?;
+    execute!(std::io::stdout(), LeaveAlternateScreen)?;
+    let result = cmd.status();
+    if erase_line {
+        execute!(
+            std::io::stdout(),
+            crossterm::cursor::MoveToPreviousLine(1),
+            crossterm::terminal::Clear(crossterm::terminal::ClearType::CurrentLine)
+        )?;
+    }
+    enable_raw_mode()?;
+    execute!(std::io::stdout(), EnterAlternateScreen)?;
+    terminal.clear()?;
+    result?;
+    Ok(())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Window {
-	Claude,
-	Shell,
+    Claude,
+    Shell,
 }
 
 struct Runtime {
-	ctx: Arc<Ctx>,
-	tx: Sender<Msg>,
-	app: App,
-	targets: Arc<Mutex<PollTargets>>,
-	pending: Option<(Uuid, Window)>,
-	placeholders: HashSet<Uuid>,
-	quit: bool,
+    ctx: Arc<Ctx>,
+    tx: Sender<Msg>,
+    app: App,
+    targets: Arc<Mutex<PollTargets>>,
+    pending: Option<(Uuid, Window)>,
+    placeholders: HashSet<Uuid>,
+    quit: bool,
 }
 
 impl Runtime {
-	fn save(&mut self) {
-		let mut state = self.app.state.clone();
-		state
-			.sessions
-			.retain(|s| !self.placeholders.contains(&s.id));
-		if let Err(e) = state.save(&self.ctx.paths.state_file) {
-			log::error!("saving state: {e:#}");
-			self.app.flash(format!("could not save state: {e:#}"));
-		}
-	}
+    fn save(&mut self) {
+        let mut state = self.app.state.clone();
+        state
+            .sessions
+            .retain(|s| !self.placeholders.contains(&s.id));
+        if let Err(e) = state.save(&self.ctx.paths.state_file) {
+            log::error!("saving state: {e:#}");
+            self.app.flash(format!("could not save state: {e:#}"));
+        }
+    }
 
-	fn session(&self, id: Uuid) -> Option<Session> {
-		self.app.state.session(id).cloned()
-	}
+    fn session(&self, id: Uuid) -> Option<Session> {
+        self.app.state.session(id).cloned()
+    }
 
-	fn bump_resize(&self) {
-		self.targets.lock().unwrap().resize_epoch += 1;
-	}
+    fn bump_resize(&self) {
+        self.targets.lock().unwrap().resize_epoch += 1;
+    }
 
-	fn attach(&mut self, terminal: &mut DefaultTerminal, id: Uuid, window: Window) -> Result<()> {
-		let Some(s) = self.session(id) else {
-			return Ok(());
-		};
-		if self.placeholders.contains(&id) {
-			self.app.flash("still starting");
-			return Ok(());
-		}
-		if s.paused || self.app.creating.contains(&id) {
-			self.pending = Some((id, window));
-			return Ok(());
-		}
-		let name = s.tmux_name();
-		let index = match window {
-			Window::Claude => 0,
-			Window::Shell => {
-				let dir = s
-					.worktree
-					.clone()
-					.unwrap_or_else(|| self.ctx.paths.global_dir.clone());
-				if let Err(e) = self.ctx.tmux.ensure_shell_window(&name, &dir) {
-					self.app.flash(err(e));
-					return Ok(());
-				}
-				1
-			}
-		};
-		let label = format!(
-			"{} · {}",
-			s.name,
-			rows::group_label(&s.group, &self.app.labels())
-		);
-		suspend_then(
-			terminal,
-			&mut self.ctx.tmux.attach_command(&name, index, &label),
-			true,
-		)?;
-		self.bump_resize();
-		Ok(())
-	}
+    fn attach(&mut self, terminal: &mut DefaultTerminal, id: Uuid, window: Window) -> Result<()> {
+        let Some(s) = self.session(id) else {
+            return Ok(());
+        };
+        if self.placeholders.contains(&id) {
+            self.app.flash("still starting");
+            return Ok(());
+        }
+        if s.paused || self.app.creating.contains(&id) {
+            self.pending = Some((id, window));
+            return Ok(());
+        }
+        let name = s.tmux_name();
+        let index = match window {
+            Window::Claude => 0,
+            Window::Shell => {
+                let dir = s
+                    .worktree
+                    .clone()
+                    .unwrap_or_else(|| self.ctx.paths.global_dir.clone());
+                if let Err(e) = self.ctx.tmux.ensure_shell_window(&name, &dir) {
+                    self.app.flash(err(e));
+                    return Ok(());
+                }
+                1
+            }
+        };
+        let label = format!(
+            "{} · {}",
+            s.name,
+            rows::group_label(&s.group, &self.app.labels())
+        );
+        suspend_then(
+            terminal,
+            &mut self.ctx.tmux.attach_command(&name, index, &label),
+            true,
+        )?;
+        self.bump_resize();
+        Ok(())
+    }
 
-	fn git_target(&mut self, id: Uuid) -> Option<(PathBuf, String)> {
-		let s = self.session(id)?;
-		match (s.worktree, s.base) {
-			(Some(wt), Some(base)) if wt.is_dir() => Some((wt, base)),
-			_ => {
-				self.app.flash("worktree is missing");
-				self.app.git = None;
-				None
-			}
-		}
-	}
+    fn git_target(&mut self, id: Uuid) -> Option<(PathBuf, String)> {
+        let s = self.session(id)?;
+        match (s.worktree, s.base) {
+            (Some(wt), Some(base)) if wt.is_dir() => Some((wt, base)),
+            _ => {
+                self.app.flash("worktree is missing");
+                self.app.git = None;
+                None
+            }
+        }
+    }
 
-	fn diff(&mut self, terminal: &mut DefaultTerminal, id: Uuid) -> Result<()> {
-		let Some(s) = self.session(id) else {
-			return Ok(());
-		};
-		let (Some(wt), Some(base)) = (&s.worktree, &s.base) else {
-			return Ok(());
-		};
-		if !wt.is_dir() {
-			self.app.flash("worktree is missing");
-			return Ok(());
-		}
-		let mut cmd = match git::diff_command(wt, base) {
-			Ok(cmd) => cmd,
-			Err(e) => {
-				self.app.flash(err(e));
-				return Ok(());
-			}
-		};
-		cmd.env(
-			"LESS",
-			less_without_quit(std::env::var("LESS").ok().as_deref()),
-		);
-		suspend(terminal, cmd)
-	}
+    fn diff(&mut self, terminal: &mut DefaultTerminal, id: Uuid) -> Result<()> {
+        let Some(s) = self.session(id) else {
+            return Ok(());
+        };
+        let (Some(wt), Some(base)) = (&s.worktree, &s.base) else {
+            return Ok(());
+        };
+        if !wt.is_dir() {
+            self.app.flash("worktree is missing");
+            return Ok(());
+        }
+        let mut cmd = match git::diff_command(wt, base) {
+            Ok(cmd) => cmd,
+            Err(e) => {
+                self.app.flash(err(e));
+                return Ok(());
+            }
+        };
+        cmd.env(
+            "LESS",
+            less_without_quit(std::env::var("LESS").ok().as_deref()),
+        );
+        suspend(terminal, cmd)
+    }
 
-	fn effect(&mut self, terminal: &mut DefaultTerminal, e: Effect) -> Result<()> {
-		let ctx = self.ctx.clone();
-		match e {
-			Effect::Quit => self.quit = true,
-			Effect::Save => self.save(),
-			Effect::Attach(id) => self.attach(terminal, id, Window::Claude)?,
-			Effect::Shell(id) => self.attach(terminal, id, Window::Shell)?,
-			Effect::Diff(id) => self.diff(terminal, id)?,
-			Effect::Create { group, name } => {
-				let id = Uuid::new_v4();
-				self.app.state.sessions.push(Session {
-					id,
-					name: name.clone(),
-					group: group.clone(),
-					branch: None,
-					base: None,
-					worktree: None,
-					created_at: format::now(),
-					paused: false,
-				});
-				self.app.creating.insert(id);
-				self.placeholders.insert(id);
-				self.app.selection = Some(Selection::Session(id));
-				spawn(&self.tx, move || {
-					let r = match &group {
-						Group::Global => lifecycle::create_global_session(&ctx, id, &name),
-						Group::Project(repo) => {
-							lifecycle::create_project_session(&ctx, id, repo, &name)
-						}
-					};
-					Msg::Created(id, r.map_err(err))
-				});
-			}
-			Effect::ScanRepos => scan_repos(&self.tx, ctx.home.clone()),
-			Effect::LoadGit(id) => {
-				if let Some((wt, base)) = self.git_target(id) {
-					spawn(&self.tx, move || {
-						Msg::Git(id, git::status(&wt, &base, GIT_LOG).map_err(err))
-					});
-				}
-			}
-			Effect::GitDetail(id, item) => {
-				if let Some((wt, _)) = self.git_target(id) {
-					spawn(&self.tx, move || {
-						let text = git::detail(&wt, &item).unwrap_or_else(err);
-						Msg::GitDetail(id, item, text)
-					});
-				}
-			}
-			Effect::GitPager(id, item) => {
-				if let Some((wt, _)) = self.git_target(id) {
-					let mut cmd = git::item_command(&wt, &item);
-					cmd.env(
-						"LESS",
-						less_without_quit(std::env::var("LESS").ok().as_deref()),
-					);
-					suspend(terminal, cmd)?;
-				}
-			}
-			Effect::AddProject(path) => spawn(&self.tx, move || {
-				Msg::ProjectAdded(
-					git::toplevel(&path).map_err(|_| "not a git repository".to_string()),
-				)
-			}),
-			Effect::PrepareKill(id) => {
-				if let Some(s) = self.session(id) {
-					spawn(&self.tx, move || {
-						Msg::KillPlan(id, lifecycle::kill_plan(&ctx, &s).map_err(err))
-					});
-				}
-			}
-			Effect::Kill(id) => {
-				if let Some(s) = self.session(id) {
-					self.app.creating.insert(id);
-					spawn(&self.tx, move || {
-						Msg::Killed(id, lifecycle::kill(&ctx, &s).map_err(err))
-					});
-				}
-			}
-			Effect::Pause(id) => {
-				if let Some(s) = self.session(id) {
-					spawn(&self.tx, move || {
-						Msg::Paused(id, lifecycle::pause(&ctx, &s).map_err(err))
-					});
-				}
-			}
-			Effect::Resume(id) => {
-				if let Some(s) = self.session(id) {
-					self.app.creating.insert(id);
-					spawn(&self.tx, move || {
-						Msg::Resumed(id, lifecycle::start(&ctx, &s).map_err(err))
-					});
-				}
-			}
-		}
-		Ok(())
-	}
+    fn effect(&mut self, terminal: &mut DefaultTerminal, e: Effect) -> Result<()> {
+        let ctx = self.ctx.clone();
+        match e {
+            Effect::Quit => self.quit = true,
+            Effect::Save => self.save(),
+            Effect::Attach(id) => self.attach(terminal, id, Window::Claude)?,
+            Effect::Shell(id) => self.attach(terminal, id, Window::Shell)?,
+            Effect::Diff(id) => self.diff(terminal, id)?,
+            Effect::Create { group, name } => {
+                let id = Uuid::new_v4();
+                self.app.state.sessions.push(Session {
+                    id,
+                    name: name.clone(),
+                    group: group.clone(),
+                    branch: None,
+                    base: None,
+                    worktree: None,
+                    created_at: format::now(),
+                    paused: false,
+                });
+                self.app.creating.insert(id);
+                self.placeholders.insert(id);
+                self.app.selection = Some(Selection::Session(id));
+                spawn(&self.tx, move || {
+                    let r = match &group {
+                        Group::Global => lifecycle::create_global_session(&ctx, id, &name),
+                        Group::Project(repo) => {
+                            lifecycle::create_project_session(&ctx, id, repo, &name)
+                        }
+                    };
+                    Msg::Created(id, r.map_err(err))
+                });
+            }
+            Effect::ScanRepos => scan_repos(&self.tx, ctx.home.clone()),
+            Effect::LoadGit(id) => {
+                if let Some((wt, base)) = self.git_target(id) {
+                    spawn(&self.tx, move || {
+                        Msg::Git(id, git::status(&wt, &base, GIT_LOG).map_err(err))
+                    });
+                }
+            }
+            Effect::GitDetail(id, item) => {
+                if let Some((wt, _)) = self.git_target(id) {
+                    spawn(&self.tx, move || {
+                        let text = git::detail(&wt, &item).unwrap_or_else(err);
+                        Msg::GitDetail(id, item, text)
+                    });
+                }
+            }
+            Effect::GitPager(id, item) => {
+                if let Some((wt, _)) = self.git_target(id) {
+                    let mut cmd = git::item_command(&wt, &item);
+                    cmd.env(
+                        "LESS",
+                        less_without_quit(std::env::var("LESS").ok().as_deref()),
+                    );
+                    suspend(terminal, cmd)?;
+                }
+            }
+            Effect::AddProject(path) => spawn(&self.tx, move || {
+                Msg::ProjectAdded(
+                    git::toplevel(&path).map_err(|_| "not a git repository".to_string()),
+                )
+            }),
+            Effect::PrepareKill(id) => {
+                if let Some(s) = self.session(id) {
+                    spawn(&self.tx, move || {
+                        Msg::KillPlan(id, lifecycle::kill_plan(&ctx, &s).map_err(err))
+                    });
+                }
+            }
+            Effect::Kill(id) => {
+                if let Some(s) = self.session(id) {
+                    self.app.creating.insert(id);
+                    spawn(&self.tx, move || {
+                        Msg::Killed(id, lifecycle::kill(&ctx, &s).map_err(err))
+                    });
+                }
+            }
+            Effect::Pause(id) => {
+                if let Some(s) = self.session(id) {
+                    spawn(&self.tx, move || {
+                        Msg::Paused(id, lifecycle::pause(&ctx, &s).map_err(err))
+                    });
+                }
+            }
+            Effect::Resume(id) => {
+                if let Some(s) = self.session(id) {
+                    self.app.creating.insert(id);
+                    spawn(&self.tx, move || {
+                        Msg::Resumed(id, lifecycle::start(&ctx, &s).map_err(err))
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
 
-	fn message(&mut self, terminal: &mut DefaultTerminal, msg: Msg) -> Result<()> {
-		match msg {
-			Msg::Statuses(map) => self.app.statuses = map,
-			Msg::Costs(map) => self.app.costs = map,
-			Msg::Usage(map) => self.app.usage = map,
-			Msg::Git(id, Ok(status)) => {
-				self.app.git_status.insert(id, status);
-				for e in self.app.git_loaded(id) {
-					self.effect(terminal, e)?;
-				}
-			}
-			Msg::Git(_, Err(e)) => self.app.flash(e),
-			Msg::GitDetail(id, item, text) => {
-				let current = self.app.git.as_ref().and_then(|g| {
-					let rows = self.app.git_rows();
-					(g.id == id)
-						.then(|| rows.get(g.cursor).and_then(crate::git_view::item))
-						.flatten()
-				});
-				if current.as_ref() == Some(&item) {
-					self.app.git_detail = Some((item, text));
-				}
-			}
-			Msg::Repos(repos) => {
-				self.app.repos = repos;
-				self.app.scanning = false;
-			}
-			Msg::Live(live) => {
-				if lifecycle::reconcile(&mut self.app.state, &live, &self.app.creating) {
-					self.save();
-				}
-			}
-			Msg::Preview(id, text) => {
-				self.app.previews.insert(id, text);
-			}
-			Msg::Stats(id, st) => {
-				self.app.stats.insert(id, st);
-			}
-			Msg::Pr(id, pr) => match pr {
-				Some(pr) => {
-					self.app.prs.insert(id, pr);
-				}
-				None => {
-					self.app.prs.remove(&id);
-				}
-			},
-			Msg::Created(id, result) => {
-				self.app.creating.remove(&id);
-				self.placeholders.remove(&id);
-				match result {
-					Ok(created) if self.app.state.session(id).is_none() => {
-						let ctx = self.ctx.clone();
-						let s = created.session;
-						spawn(&self.tx, move || {
-							Msg::Killed(s.id, lifecycle::kill(&ctx, &s).map_err(err))
-						});
-					}
-					Ok(created) => {
-						if let Some(s) = self.app.state.session_mut(id) {
-							let name = s.name.clone();
-							*s = created.session;
-							s.name = name;
-						}
-						self.save();
-						if !created.warnings.is_empty() {
-							self.app.flash(created.warnings.join("; "));
-						}
-					}
-					Err(e) => {
-						log::error!("creating session: {e}");
-						self.app.forget(id);
-						self.app.flash(e);
-					}
-				}
-			}
-			Msg::KillPlan(id, result) => match result {
-				Ok(plan) => self.app.open_kill_confirm(id, plan),
-				Err(e) => self.app.flash(e),
-			},
-			Msg::Killed(id, result) => {
-				self.app.creating.remove(&id);
-				match result {
-					Ok(plan) => {
-						let s = self.session(id);
-						self.app.forget(id);
-						let _ = std::fs::remove_file(
-							self.ctx.paths.status_dir.join(format!("{id}.json")),
-						);
-						cost::remove(&self.ctx.paths.status_dir, &id.to_string());
-						usage::remove(&self.ctx.paths.status_dir, &id.to_string());
-						self.save();
-						if !plan.warnings.is_empty() {
-							self.app.flash(plan.warnings.join("; "));
-						} else if let Some(b) =
-							s.and_then(|s| s.branch).filter(|_| plan.keep_branch)
-						{
-							self.app
-								.flash(format!("branch {b} kept, it has unpushed commits"));
-						} else {
-							self.app.flash("killed");
-						}
-					}
-					Err(e) => {
-						log::error!("killing session: {e}");
-						self.app.flash(e);
-					}
-				}
-			}
-			Msg::Paused(id, result) => match result {
-				Ok(()) => {
-					if let Some(s) = self.app.state.session_mut(id) {
-						s.paused = true;
-					}
-					self.save();
-				}
-				Err(e) => self.app.flash(e),
-			},
-			Msg::Resumed(id, result) => {
-				self.app.creating.remove(&id);
-				match result {
-					Ok(()) => {
-						if let Some(s) = self.app.state.session_mut(id) {
-							s.paused = false;
-						}
-						self.save();
-						if let Some((pid, window)) = self.pending.take() {
-							if pid == id {
-								self.attach(terminal, id, window)?;
-							} else {
-								self.pending = Some((pid, window));
-							}
-						}
-					}
-					Err(e) => {
-						if self.pending.is_some_and(|(pid, _)| pid == id) {
-							self.pending = None;
-						}
-						self.app.flash(e);
-					}
-				}
-			}
-			Msg::ProjectAdded(result) => match result {
-				Ok(path) => {
-					if self.app.state.add_project(path.clone()) {
-						self.save();
-					} else {
-						self.app.flash("project already added");
-					}
-					self.app.selection = Some(Selection::Heading(Group::Project(path)));
-				}
-				Err(e) => self.app.flash(e),
-			},
-		}
-		self.app.sync_selection();
-		Ok(())
-	}
+    fn message(&mut self, terminal: &mut DefaultTerminal, msg: Msg) -> Result<()> {
+        match msg {
+            Msg::Statuses(map) => self.app.statuses = map,
+            Msg::Costs(map) => self.app.costs = map,
+            Msg::Usage(map) => self.app.usage = map,
+            Msg::Git(id, Ok(status)) => {
+                self.app.git_status.insert(id, status);
+                for e in self.app.git_loaded(id) {
+                    self.effect(terminal, e)?;
+                }
+            }
+            Msg::Git(_, Err(e)) => self.app.flash(e),
+            Msg::GitDetail(id, item, text) => {
+                let current = self.app.git.as_ref().and_then(|g| {
+                    let rows = self.app.git_rows();
+                    (g.id == id)
+                        .then(|| rows.get(g.cursor).and_then(crate::git_view::item))
+                        .flatten()
+                });
+                if current.as_ref() == Some(&item) {
+                    self.app.git_detail = Some((item, text));
+                }
+            }
+            Msg::Repos(repos) => {
+                self.app.repos = repos;
+                self.app.scanning = false;
+            }
+            Msg::Live(live) => {
+                if lifecycle::reconcile(&mut self.app.state, &live, &self.app.creating) {
+                    self.save();
+                }
+            }
+            Msg::Preview(id, text) => {
+                self.app.previews.insert(id, text);
+            }
+            Msg::Stats(id, st) => {
+                self.app.stats.insert(id, st);
+            }
+            Msg::Pr(id, pr) => match pr {
+                Some(pr) => {
+                    self.app.prs.insert(id, pr);
+                }
+                None => {
+                    self.app.prs.remove(&id);
+                }
+            },
+            Msg::Created(id, result) => {
+                self.app.creating.remove(&id);
+                self.placeholders.remove(&id);
+                match result {
+                    Ok(created) if self.app.state.session(id).is_none() => {
+                        let ctx = self.ctx.clone();
+                        let s = created.session;
+                        spawn(&self.tx, move || {
+                            Msg::Killed(s.id, lifecycle::kill(&ctx, &s).map_err(err))
+                        });
+                    }
+                    Ok(created) => {
+                        if let Some(s) = self.app.state.session_mut(id) {
+                            let name = s.name.clone();
+                            *s = created.session;
+                            s.name = name;
+                        }
+                        self.save();
+                        if !created.warnings.is_empty() {
+                            self.app.flash(created.warnings.join("; "));
+                        }
+                    }
+                    Err(e) => {
+                        log::error!("creating session: {e}");
+                        self.app.forget(id);
+                        self.app.flash(e);
+                    }
+                }
+            }
+            Msg::KillPlan(id, result) => match result {
+                Ok(plan) => self.app.open_kill_confirm(id, plan),
+                Err(e) => self.app.flash(e),
+            },
+            Msg::Killed(id, result) => {
+                self.app.creating.remove(&id);
+                match result {
+                    Ok(plan) => {
+                        let s = self.session(id);
+                        self.app.forget(id);
+                        let _ = std::fs::remove_file(
+                            self.ctx.paths.status_dir.join(format!("{id}.json")),
+                        );
+                        cost::remove(&self.ctx.paths.status_dir, &id.to_string());
+                        usage::remove(&self.ctx.paths.status_dir, &id.to_string());
+                        self.save();
+                        if !plan.warnings.is_empty() {
+                            self.app.flash(plan.warnings.join("; "));
+                        } else if let Some(b) =
+                            s.and_then(|s| s.branch).filter(|_| plan.keep_branch)
+                        {
+                            self.app
+                                .flash(format!("branch {b} kept, it has unpushed commits"));
+                        } else {
+                            self.app.flash("killed");
+                        }
+                    }
+                    Err(e) => {
+                        log::error!("killing session: {e}");
+                        self.app.flash(e);
+                    }
+                }
+            }
+            Msg::Paused(id, result) => match result {
+                Ok(()) => {
+                    if let Some(s) = self.app.state.session_mut(id) {
+                        s.paused = true;
+                    }
+                    self.save();
+                }
+                Err(e) => self.app.flash(e),
+            },
+            Msg::Resumed(id, result) => {
+                self.app.creating.remove(&id);
+                match result {
+                    Ok(()) => {
+                        if let Some(s) = self.app.state.session_mut(id) {
+                            s.paused = false;
+                        }
+                        self.save();
+                        if let Some((pid, window)) = self.pending.take() {
+                            if pid == id {
+                                self.attach(terminal, id, window)?;
+                            } else {
+                                self.pending = Some((pid, window));
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        if self.pending.is_some_and(|(pid, _)| pid == id) {
+                            self.pending = None;
+                        }
+                        self.app.flash(e);
+                    }
+                }
+            }
+            Msg::ProjectAdded(result) => match result {
+                Ok(path) => {
+                    if self.app.state.add_project(path.clone()) {
+                        self.save();
+                    } else {
+                        self.app.flash("project already added");
+                    }
+                    self.app.selection = Some(Selection::Heading(Group::Project(path)));
+                }
+                Err(e) => self.app.flash(e),
+            },
+        }
+        self.app.sync_selection();
+        Ok(())
+    }
 
-	fn publish_targets(&self, size: Rect) {
-		let preview = match self.app.screen {
-			Screen::Home => ui::preview_area(size).map(|r| (r.width, r.height)),
-			Screen::Dashboard => None,
-		};
-		let mut t = self.targets.lock().unwrap();
-		t.sessions = poll_sessions(&self.app.state, &self.app.creating);
-		t.selected = self.app.selected_session().map(|s| s.id);
-		t.preview = preview;
-	}
+    fn publish_targets(&self, size: Rect) {
+        let preview = match self.app.screen {
+            Screen::Home => ui::preview_area(size).map(|r| (r.width, r.height)),
+            Screen::Dashboard => None,
+        };
+        let mut t = self.targets.lock().unwrap();
+        t.sessions = poll_sessions(&self.app.state, &self.app.creating);
+        t.selected = self.app.selected_session().map(|s| s.id);
+        t.preview = preview;
+    }
 }
 
 pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
-	let ctx = Arc::new(ctx);
-	let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
-	let targets = Arc::new(Mutex::new(PollTargets::default()));
-	let mut app = App::new(state, cwd, ctx.home.clone());
-	app.animations = ctx.config.animations;
-	app.scanning = true;
-	{
-		let mut t = targets.lock().unwrap();
-		t.sessions = poll_sessions(&app.state, &app.creating);
-	}
-	{
-		let (ctx, targets, tx) = (ctx.clone(), targets.clone(), tx.clone());
-		std::thread::spawn(move || poller(ctx, targets, tx));
-	}
-	scan_repos(&tx, ctx.home.clone());
-	let mut terminal = ratatui::init();
-	let mut rt = Runtime {
-		ctx,
-		tx,
-		app,
-		targets,
-		pending: None,
-		placeholders: HashSet::new(),
-		quit: false,
-	};
-	let result = event_loop(&mut terminal, &mut rt, &rx);
-	ratatui::restore();
-	result
+    let ctx = Arc::new(ctx);
+    let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
+    let targets = Arc::new(Mutex::new(PollTargets::default()));
+    let mut app = App::new(state, cwd, ctx.home.clone());
+    app.animations = ctx.config.animations;
+    app.scanning = true;
+    {
+        let mut t = targets.lock().unwrap();
+        t.sessions = poll_sessions(&app.state, &app.creating);
+    }
+    {
+        let (ctx, targets, tx) = (ctx.clone(), targets.clone(), tx.clone());
+        std::thread::spawn(move || poller(ctx, targets, tx));
+    }
+    scan_repos(&tx, ctx.home.clone());
+    let mut terminal = ratatui::init();
+    let mut rt = Runtime {
+        ctx,
+        tx,
+        app,
+        targets,
+        pending: None,
+        placeholders: HashSet::new(),
+        quit: false,
+    };
+    let result = event_loop(&mut terminal, &mut rt, &rx);
+    ratatui::restore();
+    result
 }
 
 fn event_loop(terminal: &mut DefaultTerminal, rt: &mut Runtime, rx: &Receiver<Msg>) -> Result<()> {
-	let mut last_draw = Instant::now() - Duration::from_secs(10);
-	let mut dirty = true;
-	let mut last_frame = Instant::now();
-	let mut last_git = Instant::now();
-	while !rt.quit {
-		if let Some(id) = rt.app.git.as_ref().map(|g| g.id)
-			&& last_git.elapsed() >= GIT_REFRESH
-		{
-			last_git = Instant::now();
-			rt.effect(terminal, Effect::LoadGit(id))?;
-		}
-		if rt.app.animating() && last_frame.elapsed() >= FRAME {
-			rt.app.frame += 1;
-			last_frame = Instant::now();
-			dirty = true;
-		}
-		let size = terminal.size()?;
-		let area = Rect::new(0, 0, size.width, size.height);
-		rt.publish_targets(area);
-		if dirty || last_draw.elapsed() >= Duration::from_secs(1) {
-			let labels = rt.app.labels();
-			terminal.draw(|f| ui::draw(f, &rt.app, &labels))?;
-			last_draw = Instant::now();
-			dirty = false;
-		}
-		while let Ok(msg) = rx.try_recv() {
-			rt.message(terminal, msg)?;
-			dirty = true;
-		}
-		let wait = if rt.app.animating() {
-			Duration::from_millis(30)
-		} else {
-			Duration::from_millis(100)
-		};
-		if event::poll(wait)? {
-			match event::read()? {
-				Event::Key(key) => {
-					for e in rt.app.on_key(key) {
-						rt.effect(terminal, e)?;
-					}
-					rt.app.sync_selection();
-				}
-				Event::Resize(..) => {}
-				_ => continue,
-			}
-			dirty = true;
-		}
-	}
-	Ok(())
+    let mut last_draw = Instant::now() - Duration::from_secs(10);
+    let mut dirty = true;
+    let mut last_frame = Instant::now();
+    let mut last_git = Instant::now();
+    while !rt.quit {
+        if let Some(id) = rt.app.git.as_ref().map(|g| g.id)
+            && last_git.elapsed() >= GIT_REFRESH
+        {
+            last_git = Instant::now();
+            rt.effect(terminal, Effect::LoadGit(id))?;
+        }
+        if rt.app.animating() && last_frame.elapsed() >= FRAME {
+            rt.app.frame += 1;
+            last_frame = Instant::now();
+            dirty = true;
+        }
+        let size = terminal.size()?;
+        let area = Rect::new(0, 0, size.width, size.height);
+        rt.publish_targets(area);
+        if dirty || last_draw.elapsed() >= Duration::from_secs(1) {
+            let labels = rt.app.labels();
+            terminal.draw(|f| ui::draw(f, &rt.app, &labels))?;
+            last_draw = Instant::now();
+            dirty = false;
+        }
+        while let Ok(msg) = rx.try_recv() {
+            rt.message(terminal, msg)?;
+            dirty = true;
+        }
+        let wait = if rt.app.animating() {
+            Duration::from_millis(30)
+        } else {
+            Duration::from_millis(100)
+        };
+        if event::poll(wait)? {
+            match event::read()? {
+                Event::Key(key) => {
+                    for e in rt.app.on_key(key) {
+                        rt.effect(terminal, e)?;
+                    }
+                    rt.app.sync_selection();
+                }
+                Event::Resize(..) => {}
+                _ => continue,
+            }
+            dirty = true;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-	use super::*;
+    use super::*;
 
-	fn ran(t: u64) -> Timers {
-		Timers {
-			statuses: Some(t),
-			capture: Some(t),
-			stats: Some(t),
-			prs: Some(t),
-		}
-	}
+    fn ran(t: u64) -> Timers {
+        Timers {
+            statuses: Some(t),
+            capture: Some(t),
+            stats: Some(t),
+            prs: Some(t),
+        }
+    }
 
-	#[test]
-	fn diff_pager_never_quits_early() {
-		assert_eq!(less_without_quit(None), "R");
-		assert_eq!(less_without_quit(Some("FRX")), "R");
-		assert_eq!(less_without_quit(Some("-X --no-init -R")), "-R");
-		assert_eq!(less_without_quit(Some("-F -R --mouse")), "-R --mouse");
-		assert_eq!(less_without_quit(Some("--quit-if-one-screen -R")), "-R");
-		assert_eq!(less_without_quit(Some("")), "");
-	}
+    #[test]
+    fn diff_pager_never_quits_early() {
+        assert_eq!(less_without_quit(None), "R");
+        assert_eq!(less_without_quit(Some("FRX")), "R");
+        assert_eq!(less_without_quit(Some("-X --no-init -R")), "-R");
+        assert_eq!(less_without_quit(Some("-F -R --mouse")), "-R --mouse");
+        assert_eq!(less_without_quit(Some("--quit-if-one-screen -R")), "-R");
+        assert_eq!(less_without_quit(Some("")), "");
+    }
 
-	#[test]
-	fn everything_due_at_start() {
-		assert_eq!(
-			next_due(0, &Timers::default()),
-			[Job::Statuses, Job::Capture, Job::Stats, Job::Prs]
-		);
-	}
+    #[test]
+    fn everything_due_at_start() {
+        assert_eq!(
+            next_due(0, &Timers::default()),
+            [Job::Statuses, Job::Capture, Job::Stats, Job::Prs]
+        );
+    }
 
-	#[test]
-	fn intervals() {
-		let t = ran(1000);
-		assert_eq!(next_due(1100, &t), []);
-		assert_eq!(next_due(1250, &t), [Job::Statuses]);
-		assert_eq!(next_due(1500, &t), [Job::Statuses, Job::Capture]);
-		assert_eq!(
-			next_due(6000, &t),
-			[Job::Statuses, Job::Capture, Job::Stats]
-		);
-		assert_eq!(
-			next_due(61_000, &t),
-			[Job::Statuses, Job::Capture, Job::Stats, Job::Prs]
-		);
-	}
+    #[test]
+    fn intervals() {
+        let t = ran(1000);
+        assert_eq!(next_due(1100, &t), []);
+        assert_eq!(next_due(1250, &t), [Job::Statuses]);
+        assert_eq!(next_due(1500, &t), [Job::Statuses, Job::Capture]);
+        assert_eq!(
+            next_due(6000, &t),
+            [Job::Statuses, Job::Capture, Job::Stats]
+        );
+        assert_eq!(
+            next_due(61_000, &t),
+            [Job::Statuses, Job::Capture, Job::Stats, Job::Prs]
+        );
+    }
 
-	#[test]
-	fn clock_going_backwards_is_due() {
-		assert_eq!(
-			next_due(10, &ran(1000)),
-			[Job::Statuses, Job::Capture, Job::Stats, Job::Prs]
-		);
-	}
+    #[test]
+    fn clock_going_backwards_is_due() {
+        assert_eq!(
+            next_due(10, &ran(1000)),
+            [Job::Statuses, Job::Capture, Job::Stats, Job::Prs]
+        );
+    }
 }

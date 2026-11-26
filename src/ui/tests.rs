@@ -13,168 +13,168 @@ use crate::state::{Group, Project, Session, State};
 use crate::status::{Activity, Status};
 
 fn sess(name: &str, group: Group, branch: Option<&str>) -> Session {
-	Session {
-		id: Uuid::new_v4(),
-		name: name.into(),
-		group,
-		branch: branch.map(String::from),
-		base: Some("origin/main".into()),
-		worktree: None,
-		created_at: format::now() - 86_400,
-		paused: false,
-	}
+    Session {
+        id: Uuid::new_v4(),
+        name: name.into(),
+        group,
+        branch: branch.map(String::from),
+        base: Some("origin/main".into()),
+        worktree: None,
+        created_at: format::now() - 86_400,
+        paused: false,
+    }
 }
 
 use crate::format;
 
 fn status(activity: Activity, ago: i64, detail: Option<&str>, last: Option<&str>) -> Status {
-	Status {
-		activity,
-		at: format::now() - ago,
-		detail: detail.map(String::from),
-		pending_tool: None,
-		last_message: last.map(String::from),
-		prompted: true,
-		resume_id: None,
-	}
+    Status {
+        activity,
+        at: format::now() - ago,
+        detail: detail.map(String::from),
+        pending_tool: None,
+        last_message: last.map(String::from),
+        prompted: true,
+        resume_id: None,
+    }
 }
 
 fn proj(p: &str) -> Group {
-	Group::Project(PathBuf::from(p))
+    Group::Project(PathBuf::from(p))
 }
 
 fn fixture() -> App {
-	let c = "/r/consultation";
-	let mut sessions = vec![
-		sess("confluence", Group::Global, None),
-		sess("squad clone", proj(c), Some("elim/squad-clone")),
-		sess("vet partner", proj(c), Some("elim/vet-partner")),
-		sess("procedure flags", proj(c), Some("el/proc-flags")),
-		sess("vet radar dive", proj(c), Some("elim/vet-radar")),
-		sess(
-			"wording followup",
-			proj("/r/consult-ds"),
-			Some("elim/wording"),
-		),
-		sess(
-			"ezyvet-deepdive",
-			proj("/r/docker-env"),
-			Some("elim/ezyvet-deep"),
-		),
-	];
-	sessions[6].paused = true;
-	let state = State {
-		projects: ["consultation", "consult-ds", "org", "docker-env"]
-			.iter()
-			.map(|n| Project {
-				path: PathBuf::from(format!("/r/{n}")),
-			})
-			.collect(),
-		sessions,
-	};
-	let ids: Vec<Uuid> = state.sessions.iter().map(|s| s.id).collect();
-	let mut app = App::new(state, "/h".into(), "/h".into());
-	app.statuses.insert(
-		ids[0],
-		status(Activity::Idle, 2 * 86_400, None, Some("found the runbook")),
-	);
-	app.statuses.insert(
-		ids[1],
-		status(Activity::Running, 12, Some("Write gen_layout.py"), None),
-	);
-	app.statuses.insert(
-		ids[2],
-		status(
-			Activity::Waiting,
-			180,
-			Some("needs permission: Edit ReferralSummary.tsx"),
-			None,
-		),
-	);
-	app.statuses.insert(
-		ids[3],
-		status(Activity::Running, 1, Some("Bash(pnpm test)"), None),
-	);
-	app.statuses.insert(
-		ids[4],
-		status(
-			Activity::Idle,
-			86_400,
-			None,
-			Some("summarised how vet radar reads notes"),
-		),
-	);
-	app.statuses.insert(
-		ids[5],
-		status(
-			Activity::Waiting,
-			1200,
-			Some("Should I open a PR against main?"),
-			None,
-		),
-	);
-	app.stats.insert(ids[2], (214, 37));
-	app.prs.insert(ids[2], "!961".into());
-	app.selection = Some(crate::app::Selection::Session(ids[2]));
-	app.sync_selection();
-	app
+    let c = "/r/consultation";
+    let mut sessions = vec![
+        sess("confluence", Group::Global, None),
+        sess("squad clone", proj(c), Some("elim/squad-clone")),
+        sess("vet partner", proj(c), Some("elim/vet-partner")),
+        sess("procedure flags", proj(c), Some("el/proc-flags")),
+        sess("vet radar dive", proj(c), Some("elim/vet-radar")),
+        sess(
+            "wording followup",
+            proj("/r/consult-ds"),
+            Some("elim/wording"),
+        ),
+        sess(
+            "ezyvet-deepdive",
+            proj("/r/docker-env"),
+            Some("elim/ezyvet-deep"),
+        ),
+    ];
+    sessions[6].paused = true;
+    let state = State {
+        projects: ["consultation", "consult-ds", "org", "docker-env"]
+            .iter()
+            .map(|n| Project {
+                path: PathBuf::from(format!("/r/{n}")),
+            })
+            .collect(),
+        sessions,
+    };
+    let ids: Vec<Uuid> = state.sessions.iter().map(|s| s.id).collect();
+    let mut app = App::new(state, "/h".into(), "/h".into());
+    app.statuses.insert(
+        ids[0],
+        status(Activity::Idle, 2 * 86_400, None, Some("found the runbook")),
+    );
+    app.statuses.insert(
+        ids[1],
+        status(Activity::Running, 12, Some("Write gen_layout.py"), None),
+    );
+    app.statuses.insert(
+        ids[2],
+        status(
+            Activity::Waiting,
+            180,
+            Some("needs permission: Edit ReferralSummary.tsx"),
+            None,
+        ),
+    );
+    app.statuses.insert(
+        ids[3],
+        status(Activity::Running, 1, Some("Bash(pnpm test)"), None),
+    );
+    app.statuses.insert(
+        ids[4],
+        status(
+            Activity::Idle,
+            86_400,
+            None,
+            Some("summarised how vet radar reads notes"),
+        ),
+    );
+    app.statuses.insert(
+        ids[5],
+        status(
+            Activity::Waiting,
+            1200,
+            Some("Should I open a PR against main?"),
+            None,
+        ),
+    );
+    app.stats.insert(ids[2], (214, 37));
+    app.prs.insert(ids[2], "!961".into());
+    app.selection = Some(crate::app::Selection::Session(ids[2]));
+    app.sync_selection();
+    app
 }
 
 fn render(app: &App, w: u16, h: u16) -> Vec<String> {
-	let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
-	let labels = app.labels();
-	t.draw(|f| draw(f, app, &labels)).unwrap();
-	let buf = t.backend().buffer().clone();
-	(0..h)
-		.map(|y| {
-			(0..w)
-				.map(|x| buf[(x, y)].symbol().to_string())
-				.collect::<String>()
-		})
-		.collect()
+    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, app, &labels)).unwrap();
+    let buf = t.backend().buffer().clone();
+    (0..h)
+        .map(|y| {
+            (0..w)
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect::<String>()
+        })
+        .collect()
 }
 
 fn style_of(app: &App, w: u16, h: u16, needle: &str) -> ratatui::style::Style {
-	let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
-	let labels = app.labels();
-	t.draw(|f| draw(f, app, &labels)).unwrap();
-	let buf = t.backend().buffer().clone();
-	for y in 0..h {
-		let line: Vec<String> = (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect();
-		let joined = line.concat();
-		if let Some(byte) = joined.find(needle) {
-			let col = joined[..byte].chars().count() as u16;
-			return buf[(col, y)].style();
-		}
-	}
-	panic!("{needle:?} not on screen");
+    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, app, &labels)).unwrap();
+    let buf = t.backend().buffer().clone();
+    for y in 0..h {
+        let line: Vec<String> = (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect();
+        let joined = line.concat();
+        if let Some(byte) = joined.find(needle) {
+            let col = joined[..byte].chars().count() as u16;
+            return buf[(col, y)].style();
+        }
+    }
+    panic!("{needle:?} not on screen");
 }
 
 fn marked(app: &App, w: u16, h: u16, needle: &str) -> bool {
-	use ratatui::style::{Color, Modifier};
-	let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
-	let labels = app.labels();
-	t.draw(|f| draw(f, app, &labels)).unwrap();
-	let buf = t.backend().buffer().clone();
-	for y in 0..h {
-		let cells: Vec<String> = (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect();
-		let joined = cells.concat();
-		let Some(byte) = joined.find(needle) else {
-			continue;
-		};
-		let col = joined[..byte].chars().count() as u16;
-		let at = &buf[(col, y)];
-		let marker = (0..col).any(|x| {
-			let c = &buf[(x, y)];
-			c.symbol() == "▌" && c.fg == Color::Cyan
-		});
-		return marker && at.modifier.contains(Modifier::BOLD) && at.bg != Color::Cyan;
-	}
-	false
+    use ratatui::style::{Color, Modifier};
+    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, app, &labels)).unwrap();
+    let buf = t.backend().buffer().clone();
+    for y in 0..h {
+        let cells: Vec<String> = (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect();
+        let joined = cells.concat();
+        let Some(byte) = joined.find(needle) else {
+            continue;
+        };
+        let col = joined[..byte].chars().count() as u16;
+        let at = &buf[(col, y)];
+        let marker = (0..col).any(|x| {
+            let c = &buf[(x, y)];
+            c.symbol() == "▌" && c.fg == Color::Cyan
+        });
+        return marker && at.modifier.contains(Modifier::BOLD) && at.bg != Color::Cyan;
+    }
+    false
 }
 
 fn screen(lines: &[String]) -> String {
-	lines.join("\n")
+    lines.join("\n")
 }
 
 const HOME_FOOTER: &str = "enter attach  ·  n new  ·  r rename  ·  / filter  ·  ? help";
@@ -182,1186 +182,1186 @@ const DASH_FOOTER: &str = "enter attach  ·  / filter  ·  o sort  ·  ? help";
 
 #[test]
 fn home_shows_groups_and_footer() {
-	let lines = render(&fixture(), 120, 30);
-	let s = screen(&lines);
-	assert!(s.contains("consultation"), "{s}");
-	assert!(s.contains("◎ vet partner"), "{s}");
-	assert!(s.contains("◎ 2 waiting"), "{s}");
-	assert!(lines[0].starts_with("┌ kaninabe "), "{}", lines[0]);
-	assert!(lines[29].contains(HOME_FOOTER), "{}", lines[29]);
-	let global = lines.iter().position(|l| l.contains("global")).unwrap();
-	let consult = lines
-		.iter()
-		.position(|l| l.contains("▾ consultation"))
-		.unwrap();
-	assert!(global < consult);
+    let lines = render(&fixture(), 120, 30);
+    let s = screen(&lines);
+    assert!(s.contains("consultation"), "{s}");
+    assert!(s.contains("◎ vet partner"), "{s}");
+    assert!(s.contains("◎ 2 waiting"), "{s}");
+    assert!(lines[0].starts_with("┌ kaninabe "), "{}", lines[0]);
+    assert!(lines[29].contains(HOME_FOOTER), "{}", lines[29]);
+    let global = lines.iter().position(|l| l.contains("global")).unwrap();
+    let consult = lines
+        .iter()
+        .position(|l| l.contains("▾ consultation"))
+        .unwrap();
+    assert!(global < consult);
 }
 
 #[test]
 fn preview_shows_header_and_tail() {
-	let mut app = fixture();
-	let id = app.selected_session().unwrap().id;
-	let pane: String = (1..=80).map(|i| format!("line {i}\n")).collect::<String>() + "\n\n\n";
-	app.previews.insert(id, pane);
-	let lines = render(&app, 120, 30);
-	let s = screen(&lines);
-	assert!(s.contains("line 80"), "{s}");
-	assert!(!s.contains("line 1 "), "{s}");
+    let mut app = fixture();
+    let id = app.selected_session().unwrap().id;
+    let pane: String = (1..=80).map(|i| format!("line {i}\n")).collect::<String>() + "\n\n\n";
+    app.previews.insert(id, pane);
+    let lines = render(&app, 120, 30);
+    let s = screen(&lines);
+    assert!(s.contains("line 80"), "{s}");
+    assert!(!s.contains("line 1 "), "{s}");
 }
 
 #[test]
 fn home_hides_preview_when_narrow() {
-	let s = screen(&render(&fixture(), 90, 30));
-	assert!(!s.contains("elim/vet-partner"), "{s}");
-	assert!(s.contains("vet partner"));
+    let s = screen(&render(&fixture(), 90, 30));
+    assert!(!s.contains("elim/vet-partner"), "{s}");
+    assert!(s.contains("vet partner"));
 }
 
 #[test]
 fn empty_state_placeholder() {
-	let app = App::new(State::default(), "/h".into(), "/h".into());
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("n start a session  ·  A add a project"), "{s}");
-	assert!(!s.contains("waiting"));
+    let app = App::new(State::default(), "/h".into(), "/h".into());
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("n start a session  ·  A add a project"), "{s}");
+    assert!(!s.contains("waiting"));
 }
 
 #[test]
 fn collapsed_group_shows_arrow() {
-	let mut app = fixture();
-	app.collapsed.insert(proj("/r/org"));
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("▸ org"), "{s}");
+    let mut app = fixture();
+    app.collapsed.insert(proj("/r/org"));
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("▸ org"), "{s}");
 }
 
 #[test]
 fn expanded_group_shows_down_chevron_in_the_same_column() {
-	let mut app = fixture();
-	let open = render(&app, 120, 30);
-	app.collapsed.insert(proj("/r/consultation"));
-	let shut = render(&app, 120, 30);
-	let col = |lines: &[String], needle: &str| {
-		lines
-			.iter()
-			.find_map(|l| l.find(needle).map(|b| l[..b].chars().count()))
-			.unwrap()
-	};
-	assert_eq!(col(&open, "▾ consultation"), col(&shut, "▸ consultation"));
+    let mut app = fixture();
+    let open = render(&app, 120, 30);
+    app.collapsed.insert(proj("/r/consultation"));
+    let shut = render(&app, 120, 30);
+    let col = |lines: &[String], needle: &str| {
+        lines
+            .iter()
+            .find_map(|l| l.find(needle).map(|b| l[..b].chars().count()))
+            .unwrap()
+    };
+    assert_eq!(col(&open, "▾ consultation"), col(&shut, "▸ consultation"));
 }
 
 #[test]
 fn dashboard_waiting_first() {
-	let mut app = fixture();
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	let lines = render(&app, 160, 30);
-	assert!(
-		lines[8].contains("sessions [7] · sort status"),
-		"{}",
-		lines[8]
-	);
-	assert!(!lines[0].contains("dashboard"), "{}", lines[0]);
-	let header = lines
-		.iter()
-		.position(|l| l.contains("NAME") && l.contains("LAST"))
-		.unwrap();
-	let first = &lines[header + 1];
-	assert!(first.contains("vet partner"), "{first}");
-	assert!(
-		first.contains("needs permission: Edit ReferralSummary.tsx"),
-		"{first}"
-	);
-	assert!(first.contains("+214 −37"), "{first}");
-	assert!(first.contains("!961"), "{first}");
-	assert!(lines[29].contains(DASH_FOOTER), "{}", lines[29]);
-	let s = screen(&lines);
-	assert!(s.contains("◐ 2 running"), "{s}");
-	assert!(s.contains("◎ 2 waiting"));
-	assert!(s.contains("● 2 idle"));
-	assert!(s.contains("○ 1 paused"));
-	assert!(s.contains("+214 −37   1 PR"), "{s}");
-	let paused = lines
-		.iter()
-		.find(|l| l.contains("ezyvet-deepdive"))
-		.unwrap();
-	assert!(
-		paused.trim_end_matches(['│', ' ']).ends_with("paused"),
-		"{paused}"
-	);
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    let lines = render(&app, 160, 30);
+    assert!(
+        lines[8].contains("sessions [7] · sort status"),
+        "{}",
+        lines[8]
+    );
+    assert!(!lines[0].contains("dashboard"), "{}", lines[0]);
+    let header = lines
+        .iter()
+        .position(|l| l.contains("NAME") && l.contains("LAST"))
+        .unwrap();
+    let first = &lines[header + 1];
+    assert!(first.contains("vet partner"), "{first}");
+    assert!(
+        first.contains("needs permission: Edit ReferralSummary.tsx"),
+        "{first}"
+    );
+    assert!(first.contains("+214 −37"), "{first}");
+    assert!(first.contains("!961"), "{first}");
+    assert!(lines[29].contains(DASH_FOOTER), "{}", lines[29]);
+    let s = screen(&lines);
+    assert!(s.contains("◐ 2 running"), "{s}");
+    assert!(s.contains("◎ 2 waiting"));
+    assert!(s.contains("● 2 idle"));
+    assert!(s.contains("○ 1 paused"));
+    assert!(s.contains("+214 −37   1 PR"), "{s}");
+    let paused = lines
+        .iter()
+        .find(|l| l.contains("ezyvet-deepdive"))
+        .unwrap();
+    assert!(
+        paused.trim_end_matches(['│', ' ']).ends_with("paused"),
+        "{paused}"
+    );
 }
 
 #[test]
 fn long_names_truncate() {
-	let mut app = fixture();
-	let long = "a".repeat(60);
-	app.state.sessions[1].name = long.clone();
-	let s = screen(&render(&app, 120, 30));
-	assert!(!s.contains(&long));
-	assert!(s.contains(&format!("{}…", "a".repeat(10))), "{s}");
+    let mut app = fixture();
+    let long = "a".repeat(60);
+    app.state.sessions[1].name = long.clone();
+    let s = screen(&render(&app, 120, 30));
+    assert!(!s.contains(&long));
+    assert!(s.contains(&format!("{}…", "a".repeat(10))), "{s}");
 }
 
 #[test]
 fn missing_worktree_shows_gone() {
-	let mut app = fixture();
-	app.state.sessions[4].worktree = Some("/nonexistent/kaninabe/wt".into());
-	let lines = render(&app, 120, 30);
-	let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
-	assert!(row.contains("gone"), "{row}");
+    let mut app = fixture();
+    app.state.sessions[4].worktree = Some("/nonexistent/kaninabe/wt".into());
+    let lines = render(&app, 120, 30);
+    let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
+    assert!(row.contains("gone"), "{row}");
 }
 
 #[test]
 fn creating_session_shows_ellipsis() {
-	let mut app = fixture();
-	let id = app.state.sessions[4].id;
-	app.creating.insert(id);
-	let lines = render(&app, 120, 30);
-	let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
-	assert!(row.contains("… vet radar dive"), "{row}");
+    let mut app = fixture();
+    let id = app.state.sessions[4].id;
+    app.creating.insert(id);
+    let lines = render(&app, 120, 30);
+    let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
+    assert!(row.contains("… vet radar dive"), "{row}");
 }
 
 #[test]
 fn global_row_on_dashboard() {
-	let mut app = fixture();
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	let lines = render(&app, 160, 30);
-	let header = lines
-		.iter()
-		.find(|l| l.contains("NAME") && l.contains("LAST"))
-		.unwrap();
-	let row = lines.iter().find(|l| l.contains("confluence")).unwrap();
-	let col = |name: &str| header.chars().collect::<String>().find(name).unwrap();
-	let chars: Vec<char> = row.chars().collect();
-	let hchars: String = header.clone();
-	let at = |byte: usize| hchars[..byte].chars().count();
-	let (repo, branch, age) = (at(col("REPO")), at(col("BRANCH")), at(col("AGE")));
-	let cell = |a: usize, b: usize| chars[a..b].iter().collect::<String>();
-	assert_eq!(cell(repo, branch).trim(), "global", "{row}");
-	assert_eq!(cell(branch, age).trim(), "", "{row}");
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    let lines = render(&app, 160, 30);
+    let header = lines
+        .iter()
+        .find(|l| l.contains("NAME") && l.contains("LAST"))
+        .unwrap();
+    let row = lines.iter().find(|l| l.contains("confluence")).unwrap();
+    let col = |name: &str| header.chars().collect::<String>().find(name).unwrap();
+    let chars: Vec<char> = row.chars().collect();
+    let hchars: String = header.clone();
+    let at = |byte: usize| hchars[..byte].chars().count();
+    let (repo, branch, age) = (at(col("REPO")), at(col("BRANCH")), at(col("AGE")));
+    let cell = |a: usize, b: usize| chars[a..b].iter().collect::<String>();
+    assert_eq!(cell(repo, branch).trim(), "global", "{row}");
+    assert_eq!(cell(branch, age).trim(), "", "{row}");
 }
 
 #[test]
 fn flash_replaces_footer() {
-	let mut app = fixture();
-	app.flash("project has sessions");
-	let lines = render(&app, 120, 30);
-	assert!(lines[29].contains("project has sessions"));
-	assert!(!lines[29].contains("enter attach"));
+    let mut app = fixture();
+    app.flash("project has sessions");
+    let lines = render(&app, 120, 30);
+    assert!(lines[29].contains("project has sessions"));
+    assert!(!lines[29].contains("enter attach"));
 }
 
 #[test]
 fn filter_line_while_typing() {
-	let mut app = fixture();
-	app.filter = Some(LineInput::new("vet"));
-	app.filter_editing = true;
-	app.sync_selection();
-	let lines = render(&app, 120, 30);
-	assert!(lines[29].contains("/vet"), "{}", lines[29]);
-	assert!(!screen(&lines).contains("squad clone"));
+    let mut app = fixture();
+    app.filter = Some(LineInput::new("vet"));
+    app.filter_editing = true;
+    app.sync_selection();
+    let lines = render(&app, 120, 30);
+    assert!(lines[29].contains("/vet"), "{}", lines[29]);
+    assert!(!screen(&lines).contains("squad clone"));
 }
 
 #[test]
 fn dialogs_render() {
-	let mut app = fixture();
-	let id = app.state.sessions[2].id;
-	app.dialog = Some(Dialog::ConfirmKill {
-		id,
-		plan: KillPlan {
-			uncommitted: vec!["src/a.rs".into(), "notes.txt".into()],
-			keep_branch: true,
-			warnings: vec![],
-		},
-	});
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("kill vet partner"), "{s}");
-	assert!(s.contains("src/a.rs"), "{s}");
-	assert!(s.contains("elim/vet-partner is kept"), "{s}");
-	app.dialog = Some(Dialog::ConfirmKill {
-		id,
-		plan: KillPlan {
-			uncommitted: vec![],
-			keep_branch: true,
-			warnings: vec!["project folder is missing".into()],
-		},
-	});
-	assert!(screen(&render(&app, 120, 30)).contains("project folder is missing"));
-	app.dialog = Some(Dialog::Help);
-	let s = screen(&render(&app, 120, 40));
-	assert!(s.contains("ctrl-q"), "{s}");
-	assert!(s.contains("switch tabs, on the tabs"), "{s}");
-	app.dialog = Some(Dialog::NewSession {
-		group: proj("/r/consultation"),
-		input: LineInput::new("new idea"),
-	});
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("new session in consultation"), "{s}");
-	assert!(s.contains("new idea"), "{s}");
+    let mut app = fixture();
+    let id = app.state.sessions[2].id;
+    app.dialog = Some(Dialog::ConfirmKill {
+        id,
+        plan: KillPlan {
+            uncommitted: vec!["src/a.rs".into(), "notes.txt".into()],
+            keep_branch: true,
+            warnings: vec![],
+        },
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("kill vet partner"), "{s}");
+    assert!(s.contains("src/a.rs"), "{s}");
+    assert!(s.contains("elim/vet-partner is kept"), "{s}");
+    app.dialog = Some(Dialog::ConfirmKill {
+        id,
+        plan: KillPlan {
+            uncommitted: vec![],
+            keep_branch: true,
+            warnings: vec!["project folder is missing".into()],
+        },
+    });
+    assert!(screen(&render(&app, 120, 30)).contains("project folder is missing"));
+    app.dialog = Some(Dialog::Help);
+    let s = screen(&render(&app, 120, 40));
+    assert!(s.contains("ctrl-q"), "{s}");
+    assert!(s.contains("switch tabs, on the tabs"), "{s}");
+    app.dialog = Some(Dialog::NewSession {
+        group: proj("/r/consultation"),
+        input: LineInput::new("new idea"),
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("new session in consultation"), "{s}");
+    assert!(s.contains("new idea"), "{s}");
 }
 
 #[test]
 fn long_input_scrolls_to_cursor() {
-	let mut app = fixture();
-	let path = format!("~/{}the-end", "deep/".repeat(20));
-	app.dialog = Some(Dialog::AddProject {
-		input: LineInput::new(path),
-		selected: 0,
-	});
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("deep/the-end"), "{s}");
+    let mut app = fixture();
+    let path = format!("~/{}the-end", "deep/".repeat(20));
+    app.dialog = Some(Dialog::AddProject {
+        input: LineInput::new(path),
+        selected: 0,
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("deep/the-end"), "{s}");
 }
 
 #[test]
 fn tiny_terminal_does_not_panic() {
-	let id = Uuid::new_v4();
-	let dialogs = [
-		None,
-		Some(Dialog::Help),
-		Some(Dialog::AddProject {
-			input: LineInput::new("~/code/a/very/long/path/that/keeps/going/and/going"),
-			selected: 0,
-		}),
-		Some(Dialog::Rename {
-			id,
-			input: LineInput::new("x"),
-		}),
-		Some(Dialog::NewSession {
-			group: Group::Global,
-			input: LineInput::new("蟹🦀"),
-		}),
-		Some(Dialog::ConfirmKill {
-			id,
-			plan: KillPlan {
-				uncommitted: (0..20).map(|i| format!("f{i}")).collect(),
-				keep_branch: false,
-				warnings: vec![],
-			},
-		}),
-	];
-	for screen_kind in [Screen::Home, Screen::Dashboard] {
-		for d in &dialogs {
-			for (w, h) in [(40, 10), (1, 1), (2, 3), (100, 5), (120, 30)] {
-				let mut app = fixture();
-				app.screen = screen_kind;
-				app.dialog = d.clone();
-				app.filter = Some(LineInput::new("v"));
-				app.filter_editing = true;
-				app.previews.insert(
-					app.state.sessions[2].id,
-					"\u{1b}[31mred\u{1b}[0m\n".repeat(80),
-				);
-				render(&app, w, h);
-			}
-		}
-	}
+    let id = Uuid::new_v4();
+    let dialogs = [
+        None,
+        Some(Dialog::Help),
+        Some(Dialog::AddProject {
+            input: LineInput::new("~/code/a/very/long/path/that/keeps/going/and/going"),
+            selected: 0,
+        }),
+        Some(Dialog::Rename {
+            id,
+            input: LineInput::new("x"),
+        }),
+        Some(Dialog::NewSession {
+            group: Group::Global,
+            input: LineInput::new("蟹🦀"),
+        }),
+        Some(Dialog::ConfirmKill {
+            id,
+            plan: KillPlan {
+                uncommitted: (0..20).map(|i| format!("f{i}")).collect(),
+                keep_branch: false,
+                warnings: vec![],
+            },
+        }),
+    ];
+    for screen_kind in [Screen::Home, Screen::Dashboard] {
+        for d in &dialogs {
+            for (w, h) in [(40, 10), (1, 1), (2, 3), (100, 5), (120, 30)] {
+                let mut app = fixture();
+                app.screen = screen_kind;
+                app.dialog = d.clone();
+                app.filter = Some(LineInput::new("v"));
+                app.filter_editing = true;
+                app.previews.insert(
+                    app.state.sessions[2].id,
+                    "\u{1b}[31mred\u{1b}[0m\n".repeat(80),
+                );
+                render(&app, w, h);
+            }
+        }
+    }
 }
 
 #[test]
 fn heading_selected_shows_group_summary() {
-	let mut app = fixture();
-	app.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
-	app.sync_selection();
-	let out = screen(&render(&app, 120, 30));
-	let right: String = render(&app, 120, 30)
-		.iter()
-		.map(|l| l.chars().skip(37).collect::<String>())
-		.collect::<Vec<_>>()
-		.join("\n");
-	assert!(right.contains("consultation"), "{out}");
-	assert!(right.contains("4 sessions"), "{out}");
-	assert!(right.contains("tab collapse"), "{out}");
-	assert!(right.contains("n new session"), "{out}");
+    let mut app = fixture();
+    app.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
+    app.sync_selection();
+    let out = screen(&render(&app, 120, 30));
+    let right: String = render(&app, 120, 30)
+        .iter()
+        .map(|l| l.chars().skip(37).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(right.contains("consultation"), "{out}");
+    assert!(right.contains("4 sessions"), "{out}");
+    assert!(right.contains("tab collapse"), "{out}");
+    assert!(right.contains("n new session"), "{out}");
 }
 
 #[test]
 fn palette_follows_the_mockups() {
-	use ratatui::style::Color;
-	let app = fixture();
-	assert_eq!(style_of(&app, 120, 30, "kaninabe").fg, Some(Color::Yellow));
-	let heading = style_of(&app, 120, 30, "consultation");
-	assert_eq!(heading.fg, Some(Color::Reset));
-	assert!(
-		heading
-			.add_modifier
-			.contains(ratatui::style::Modifier::BOLD)
-	);
-	assert_eq!(
-		style_of(&app, 120, 30, "squad clone").fg,
-		Some(Color::Reset)
-	);
-	assert_eq!(style_of(&app, 120, 40, "!961").fg, Some(Color::Blue));
-	let sel = style_of(&app, 120, 30, "◎ vet partner");
-	assert_eq!((sel.fg, sel.bg), (Some(Color::Green), Some(Color::Reset)));
-	assert!(marked(&app, 120, 30, "◎ vet partner"));
-	assert_eq!(style_of(&app, 120, 30, "enter").fg, Some(Color::Blue));
-	assert_eq!(style_of(&app, 120, 30, "attach").fg, Some(Color::Reset));
-	assert_eq!(
-		style_of(&app, 120, 30, "● confluence").fg,
-		Some(Color::Green)
-	);
+    use ratatui::style::Color;
+    let app = fixture();
+    assert_eq!(style_of(&app, 120, 30, "kaninabe").fg, Some(Color::Yellow));
+    let heading = style_of(&app, 120, 30, "consultation");
+    assert_eq!(heading.fg, Some(Color::Reset));
+    assert!(
+        heading
+            .add_modifier
+            .contains(ratatui::style::Modifier::BOLD)
+    );
+    assert_eq!(
+        style_of(&app, 120, 30, "squad clone").fg,
+        Some(Color::Reset)
+    );
+    assert_eq!(style_of(&app, 120, 40, "!961").fg, Some(Color::Blue));
+    let sel = style_of(&app, 120, 30, "◎ vet partner");
+    assert_eq!((sel.fg, sel.bg), (Some(Color::Green), Some(Color::Reset)));
+    assert!(marked(&app, 120, 30, "◎ vet partner"));
+    assert_eq!(style_of(&app, 120, 30, "enter").fg, Some(Color::Blue));
+    assert_eq!(style_of(&app, 120, 30, "attach").fg, Some(Color::Reset));
+    assert_eq!(
+        style_of(&app, 120, 30, "● confluence").fg,
+        Some(Color::Green)
+    );
 }
 
 #[test]
 fn dashboard_palette_follows_the_mockups() {
-	use ratatui::style::Color;
-	let mut app = fixture();
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	assert_eq!(style_of(&app, 160, 30, "NAME").fg, Some(Color::Reset));
-	assert_eq!(
-		style_of(&app, 160, 30, "squad clone").fg,
-		Some(Color::Reset)
-	);
-	assert_eq!(style_of(&app, 160, 30, "consult-ds").fg, Some(Color::Reset));
-	assert!(marked(&app, 160, 30, "vet partner"));
+    use ratatui::style::Color;
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    assert_eq!(style_of(&app, 160, 30, "NAME").fg, Some(Color::Reset));
+    assert_eq!(
+        style_of(&app, 160, 30, "squad clone").fg,
+        Some(Color::Reset)
+    );
+    assert_eq!(style_of(&app, 160, 30, "consult-ds").fg, Some(Color::Reset));
+    assert!(marked(&app, 160, 30, "vet partner"));
 }
 
 #[test]
 fn home_draws_two_boxes() {
-	let lines = render(&fixture(), 120, 30);
-	assert!(lines[8].starts_with("┌ sessions [7] "), "{}", lines[8]);
-	let right: Vec<usize> = lines[8]
-		.chars()
-		.enumerate()
-		.filter(|(_, c)| *c == '┌')
-		.map(|(i, _)| i)
-		.collect();
-	assert_eq!(right, [0, 37], "{}", lines[8]);
-	assert!(lines[28].starts_with('└'), "{}", lines[28]);
+    let lines = render(&fixture(), 120, 30);
+    assert!(lines[8].starts_with("┌ sessions [7] "), "{}", lines[8]);
+    let right: Vec<usize> = lines[8]
+        .chars()
+        .enumerate()
+        .filter(|(_, c)| *c == '┌')
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(right, [0, 37], "{}", lines[8]);
+    assert!(lines[28].starts_with('└'), "{}", lines[28]);
 }
 
 #[test]
 fn home_row_shows_cost() {
-	let mut app = fixture();
-	let id = app.selected_session().unwrap().id;
-	app.costs.insert(id, 1.8);
-	let lines = render(&app, 120, 30);
-	let row = lines.iter().find(|l| l.contains("◎ vet partner")).unwrap();
-	let list: String = row.chars().take(36).collect();
-	assert!(list.contains("$1.80"), "{list}");
-	assert!(list.contains("3m"), "{list}");
+    let mut app = fixture();
+    let id = app.selected_session().unwrap().id;
+    app.costs.insert(id, 1.8);
+    let lines = render(&app, 120, 30);
+    let row = lines.iter().find(|l| l.contains("◎ vet partner")).unwrap();
+    let list: String = row.chars().take(36).collect();
+    assert!(list.contains("$1.80"), "{list}");
+    assert!(list.contains("3m"), "{list}");
 }
 
 #[test]
 fn preview_title_carries_details() {
-	let lines = render(&fixture(), 140, 30);
-	assert!(
-		lines[8].contains("preview  git ─ vet partner ─"),
-		"{}",
-		lines[8]
-	);
-	assert!(!lines[8].contains("elim/vet-partner"), "{}", lines[8]);
+    let lines = render(&fixture(), 140, 30);
+    assert!(
+        lines[8].contains("preview  git ─ vet partner ─"),
+        "{}",
+        lines[8]
+    );
+    assert!(!lines[8].contains("elim/vet-partner"), "{}", lines[8]);
 }
 
 #[test]
 fn preview_area_is_inside_box() {
-	assert_eq!(
-		preview_area(Rect::new(0, 0, 120, 30)),
-		Some(Rect::new(39, 9, 79, 19))
-	);
-	assert_eq!(preview_area(Rect::new(0, 0, 90, 30)), None);
+    assert_eq!(
+        preview_area(Rect::new(0, 0, 120, 30)),
+        Some(Rect::new(39, 9, 79, 19))
+    );
+    assert_eq!(preview_area(Rect::new(0, 0, 90, 30)), None);
 }
 
 fn global_only() -> App {
-	let state = State {
-		projects: vec![],
-		sessions: vec![
-			sess("test", Group::Global, None),
-			sess("notes", Group::Global, None),
-		],
-	};
-	let mut app = App::new(state, "/h".into(), "/h".into());
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	app
+    let state = State {
+        projects: vec![],
+        sessions: vec![
+            sess("test", Group::Global, None),
+            sess("notes", Group::Global, None),
+        ],
+    };
+    let mut app = App::new(state, "/h".into(), "/h".into());
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    app
 }
 
 fn header_of(lines: &[String]) -> String {
-	lines
-		.iter()
-		.find(|l| l.contains("NAME") && l.contains("LAST"))
-		.unwrap()
-		.clone()
+    lines
+        .iter()
+        .find(|l| l.contains("NAME") && l.contains("LAST"))
+        .unwrap()
+        .clone()
 }
 
 #[test]
 fn dashboard_hides_empty_columns() {
-	let lines = render(&global_only(), 160, 30);
-	let header = header_of(&lines);
-	for gone in ["BRANCH", "DIFF", "PR", "COST", "MODEL", "CTX"] {
-		assert!(!header.contains(gone), "{header}");
-	}
-	for kept in ["NAME", "REPO", "AGE", "ACTIVE", "LAST"] {
-		assert!(header.contains(kept), "{header}");
-	}
+    let lines = render(&global_only(), 160, 30);
+    let header = header_of(&lines);
+    for gone in ["BRANCH", "DIFF", "PR", "COST", "MODEL", "CTX"] {
+        assert!(!header.contains(gone), "{header}");
+    }
+    for kept in ["NAME", "REPO", "AGE", "ACTIVE", "LAST"] {
+        assert!(header.contains(kept), "{header}");
+    }
 }
 
 #[test]
 fn dashboard_shows_cost_column() {
-	let mut app = fixture();
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	let id = app.selected_session().unwrap().id;
-	app.costs.insert(id, 1.8);
-	let lines = render(&app, 160, 30);
-	assert!(header_of(&lines).contains("COST"));
-	let row = lines.iter().find(|l| l.contains("vet partner")).unwrap();
-	assert!(row.contains("$1.80"), "{row}");
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    let id = app.selected_session().unwrap().id;
+    app.costs.insert(id, 1.8);
+    let lines = render(&app, 160, 30);
+    assert!(header_of(&lines).contains("COST"));
+    let row = lines.iter().find(|l| l.contains("vet partner")).unwrap();
+    assert!(row.contains("$1.80"), "{row}");
 }
 
 #[test]
 fn last_falls_back_to_state() {
-	let lines = render(&global_only(), 160, 30);
-	let row = lines.iter().find(|l| l.contains("notes")).unwrap();
-	assert!(
-		row.trim_end()
-			.trim_end_matches('│')
-			.trim_end()
-			.ends_with("idle"),
-		"{row}"
-	);
+    let lines = render(&global_only(), 160, 30);
+    let row = lines.iter().find(|l| l.contains("notes")).unwrap();
+    assert!(
+        row.trim_end()
+            .trim_end_matches('│')
+            .trim_end()
+            .ends_with("idle"),
+        "{row}"
+    );
 }
 
 #[test]
 fn totals_include_cost() {
-	let mut app = fixture();
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
-	app.costs.insert(ids[1], 1.8);
-	app.costs.insert(ids[2], 0.5);
-	let s = screen(&render(&app, 160, 30));
-	assert!(s.contains("$2.30"), "{s}");
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+    app.costs.insert(ids[1], 1.8);
+    app.costs.insert(ids[2], 0.5);
+    let s = screen(&render(&app, 160, 30));
+    assert!(s.contains("$2.30"), "{s}");
 }
 
 #[test]
 fn help_has_sections() {
-	let mut app = fixture();
-	app.dialog = Some(Dialog::Help);
-	let lines = render(&app, 120, 40);
-	let s = screen(&lines);
-	for section in ["Navigate", "Sessions", "Projects", "General"] {
-		assert!(s.contains(section), "{s}");
-	}
-	assert!(!s.contains("Status"), "{s}");
-	assert!(s.contains("M-jk M-↑↓ move"), "{s}");
-	assert!(s.contains("jump to a tab"), "{s}");
-	assert!(
-		lines
-			.iter()
-			.any(|l| l.contains("Navigate") && l.contains("Projects")),
-		"{s}"
-	);
-	let small = render(&app, 80, 24);
-	let small_s = screen(&small);
-	for line in ["Navigate", "Projects", "General", "ctrl-q", "Git view"] {
-		assert!(small_s.contains(line), "{small_s}");
-	}
-	let narrow = screen(&render(&app, 60, 60));
-	for section in ["Navigate", "Sessions", "Projects", "General"] {
-		assert!(narrow.contains(section), "{narrow}");
-	}
+    let mut app = fixture();
+    app.dialog = Some(Dialog::Help);
+    let lines = render(&app, 120, 40);
+    let s = screen(&lines);
+    for section in ["Navigate", "Sessions", "Projects", "General"] {
+        assert!(s.contains(section), "{s}");
+    }
+    assert!(!s.contains("Status"), "{s}");
+    assert!(s.contains("M-jk M-↑↓ move"), "{s}");
+    assert!(s.contains("jump to a tab"), "{s}");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Navigate") && l.contains("Projects")),
+        "{s}"
+    );
+    let small = render(&app, 80, 24);
+    let small_s = screen(&small);
+    for line in ["Navigate", "Projects", "General", "ctrl-q", "Git view"] {
+        assert!(small_s.contains(line), "{small_s}");
+    }
+    let narrow = screen(&render(&app, 60, 60));
+    for section in ["Navigate", "Sessions", "Projects", "General"] {
+        assert!(narrow.contains(section), "{narrow}");
+    }
 }
 
 #[test]
 fn picker_lists_matches() {
-	let mut app = fixture();
-	app.repos = vec!["/h/x/kaninabe".into(), "/h/notes".into()];
-	app.dialog = Some(Dialog::AddProject {
-		input: LineInput::new("kan"),
-		selected: 0,
-	});
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("~/x/kaninabe"), "{s}");
-	assert!(!s.contains("~/notes"), "{s}");
-	assert!(marked(&app, 120, 30, "~/x/kaninabe"));
+    let mut app = fixture();
+    app.repos = vec!["/h/x/kaninabe".into(), "/h/notes".into()];
+    app.dialog = Some(Dialog::AddProject {
+        input: LineInput::new("kan"),
+        selected: 0,
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("~/x/kaninabe"), "{s}");
+    assert!(!s.contains("~/notes"), "{s}");
+    assert!(marked(&app, 120, 30, "~/x/kaninabe"));
 }
 
 #[test]
 fn picker_keeps_the_end_of_long_paths() {
-	let mut app = fixture();
-	let deep = format!("/h/{}kaninabe-tail", "very-long-folder/".repeat(6));
-	app.repos = vec![deep.into()];
-	app.dialog = Some(Dialog::AddProject {
-		input: LineInput::default(),
-		selected: 0,
-	});
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("…"), "{s}");
-	assert!(s.contains("kaninabe-tail"), "{s}");
+    let mut app = fixture();
+    let deep = format!("/h/{}kaninabe-tail", "very-long-folder/".repeat(6));
+    app.repos = vec![deep.into()];
+    app.dialog = Some(Dialog::AddProject {
+        input: LineInput::default(),
+        selected: 0,
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("…"), "{s}");
+    assert!(s.contains("kaninabe-tail"), "{s}");
 }
 
 #[test]
 fn dialogs_have_side_padding() {
-	let mut app = fixture();
-	app.dialog = Some(Dialog::Rename {
-		id: app.selected_session().unwrap().id,
-		input: LineInput::new("vet partner"),
-	});
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("│ vet partner"), "{s}");
+    let mut app = fixture();
+    app.dialog = Some(Dialog::Rename {
+        id: app.selected_session().unwrap().id,
+        input: LineInput::new("vet partner"),
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("│ vet partner"), "{s}");
 }
 
 #[test]
 fn header_shows_logo_counts_and_cost() {
-	let mut app = fixture();
-	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
-	app.costs.insert(ids[1], 1.25);
-	let lines = render(&app, 140, 30);
-	let header = screen(&lines[..6]);
-	assert!(lines[0].starts_with("┌ kaninabe "), "{header}");
-	assert!(lines[5].starts_with('└'), "{header}");
-	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
-	assert!(header.contains("▀████████████████▀  | / /"), "{header}");
-	assert!(header.contains("7 sessions in 4 projects"), "{header}");
-	assert!(header.contains("◐ 2 running"), "{header}");
-	assert!(header.contains("◎ 2 waiting"), "{header}");
-	assert!(header.contains("○ 1 paused"), "{header}");
-	assert!(header.contains("$1.25"), "{header}");
+    let mut app = fixture();
+    let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+    app.costs.insert(ids[1], 1.25);
+    let lines = render(&app, 140, 30);
+    let header = screen(&lines[..6]);
+    assert!(lines[0].starts_with("┌ kaninabe "), "{header}");
+    assert!(lines[5].starts_with('└'), "{header}");
+    assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
+    assert!(header.contains("▀████████████████▀  | / /"), "{header}");
+    assert!(header.contains("7 sessions in 4 projects"), "{header}");
+    assert!(header.contains("◐ 2 running"), "{header}");
+    assert!(header.contains("◎ 2 waiting"), "{header}");
+    assert!(header.contains("○ 1 paused"), "{header}");
+    assert!(header.contains("$1.25"), "{header}");
 }
 
 #[test]
 fn short_terminal_keeps_a_one_line_top() {
-	let lines = render(&fixture(), 120, 16);
-	assert!(lines[0].starts_with(" kaninabe"), "{}", lines[0]);
-	assert!(lines[0].contains("◎ 2 waiting"), "{}", lines[0]);
-	assert!(lines[2].starts_with("┌ sessions"), "{}", lines[2]);
+    let lines = render(&fixture(), 120, 16);
+    assert!(lines[0].starts_with(" kaninabe"), "{}", lines[0]);
+    assert!(lines[0].contains("◎ 2 waiting"), "{}", lines[0]);
+    assert!(lines[2].starts_with("┌ sessions"), "{}", lines[2]);
 }
 
 #[test]
 fn crab_is_red() {
-	use ratatui::style::Color;
-	let claw = style_of(&fixture(), 140, 30, "▄▀▀▄          ▄▀▀▄");
-	assert_eq!((claw.fg, claw.bg), (Some(Color::Red), Some(Color::Reset)));
-	let rim = style_of(&fixture(), 140, 30, "▀████████████████▀");
-	assert_eq!(rim.fg, Some(Color::DarkGray));
+    use ratatui::style::Color;
+    let claw = style_of(&fixture(), 140, 30, "▄▀▀▄          ▄▀▀▄");
+    assert_eq!((claw.fg, claw.bg), (Some(Color::Red), Some(Color::Reset)));
+    let rim = style_of(&fixture(), 140, 30, "▀████████████████▀");
+    assert_eq!(rim.fg, Some(Color::DarkGray));
 }
 
 #[test]
 fn header_drops_the_icon_before_the_counts() {
-	let lines = render(&fixture(), 120, 30);
-	let header = screen(&lines[..6]);
-	assert!(header.contains("○ 1 paused"), "{header}");
-	assert!(!header.contains("▄▀▀▄"), "{header}");
-	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
+    let lines = render(&fixture(), 120, 30);
+    let header = screen(&lines[..6]);
+    assert!(header.contains("○ 1 paused"), "{header}");
+    assert!(!header.contains("▄▀▀▄"), "{header}");
+    assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
 }
 
 #[test]
 fn help_section_labels_stand_out() {
-	use ratatui::style::{Color, Modifier};
-	let mut app = fixture();
-	app.dialog = Some(Dialog::Help);
-	for label in ["Navigate", "Projects", "General"] {
-		let st = style_of(&app, 120, 40, label);
-		assert_eq!(st.fg, Some(Color::Reset), "{label}");
-		assert!(
-			st.add_modifier
-				.contains(Modifier::BOLD | Modifier::UNDERLINED),
-			"{label}"
-		);
-	}
+    use ratatui::style::{Color, Modifier};
+    let mut app = fixture();
+    app.dialog = Some(Dialog::Help);
+    for label in ["Navigate", "Projects", "General"] {
+        let st = style_of(&app, 120, 40, label);
+        assert_eq!(st.fg, Some(Color::Reset), "{label}");
+        assert!(
+            st.add_modifier
+                .contains(Modifier::BOLD | Modifier::UNDERLINED),
+            "{label}"
+        );
+    }
 }
 
 #[test]
 fn help_mentions_scrolling() {
-	let mut app = fixture();
-	app.dialog = Some(Dialog::Help);
-	let s = screen(&render(&app, 120, 40));
-	assert!(s.contains("shift ↑ ↓"), "{s}");
+    let mut app = fixture();
+    app.dialog = Some(Dialog::Help);
+    let s = screen(&render(&app, 120, 40));
+    assert!(s.contains("shift ↑ ↓"), "{s}");
 }
 
 fn usage(model: Option<&str>, ctx: Option<u8>, at: i64) -> crate::usage::Usage {
-	crate::usage::Usage {
-		model: model.map(String::from),
-		context_pct: ctx,
-		five_hour: None,
-		seven_day: None,
-		at,
-	}
+    crate::usage::Usage {
+        model: model.map(String::from),
+        context_pct: ctx,
+        five_hour: None,
+        seven_day: None,
+        at,
+    }
 }
 
 #[test]
 fn dashboard_shows_model_and_context() {
-	use ratatui::style::Color;
-	let mut app = fixture();
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
-	app.usage
-		.insert(ids[2], usage(Some("Opus 5.5"), Some(6), 0));
-	app.usage
-		.insert(ids[3], usage(Some("Sonnet 5.5"), Some(85), 0));
-	let lines = render(&app, 180, 30);
-	let header = header_of(&lines);
-	assert!(
-		header.contains("MODEL") && header.contains("CTX"),
-		"{header}"
-	);
-	let row = lines
-		.iter()
-		.find(|l| l.contains("procedure flags"))
-		.unwrap();
-	assert!(row.contains("Sonnet 5.5") && row.contains("85%"), "{row}");
-	assert_eq!(style_of(&app, 180, 30, "85%").fg, Some(WAITING));
-	assert_ne!(style_of(&app, 180, 30, "Sonnet 5.5").fg, Some(Color::Reset));
+    use ratatui::style::Color;
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+    app.usage
+        .insert(ids[2], usage(Some("Opus 5.5"), Some(6), 0));
+    app.usage
+        .insert(ids[3], usage(Some("Sonnet 5.5"), Some(85), 0));
+    let lines = render(&app, 180, 30);
+    let header = header_of(&lines);
+    assert!(
+        header.contains("MODEL") && header.contains("CTX"),
+        "{header}"
+    );
+    let row = lines
+        .iter()
+        .find(|l| l.contains("procedure flags"))
+        .unwrap();
+    assert!(row.contains("Sonnet 5.5") && row.contains("85%"), "{row}");
+    assert_eq!(style_of(&app, 180, 30, "85%").fg, Some(WAITING));
+    assert_ne!(style_of(&app, 180, 30, "Sonnet 5.5").fg, Some(Color::Reset));
 }
 
 #[test]
 fn header_shows_the_latest_limits() {
-	let mut app = fixture();
-	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
-	let now = format::now();
-	let mut old = usage(None, None, now - 100);
-	old.five_hour = Some(crate::usage::Limit {
-		used_pct: 1,
-		resets_at: now,
-	});
-	let mut new = usage(None, None, now - 5);
-	new.five_hour = Some(crate::usage::Limit {
-		used_pct: 4,
-		resets_at: now + 2 * 3600 + 60,
-	});
-	new.seven_day = Some(crate::usage::Limit {
-		used_pct: 12,
-		resets_at: now + 86_400,
-	});
-	app.usage.insert(ids[1], old);
-	app.usage.insert(ids[2], new);
-	let header = screen(&render(&app, 140, 30)[..6]);
-	assert!(header.contains("5h 4% (resets in 2h)"), "{header}");
-	assert!(header.contains("7d 12%"), "{header}");
+    let mut app = fixture();
+    let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+    let now = format::now();
+    let mut old = usage(None, None, now - 100);
+    old.five_hour = Some(crate::usage::Limit {
+        used_pct: 1,
+        resets_at: now,
+    });
+    let mut new = usage(None, None, now - 5);
+    new.five_hour = Some(crate::usage::Limit {
+        used_pct: 4,
+        resets_at: now + 2 * 3600 + 60,
+    });
+    new.seven_day = Some(crate::usage::Limit {
+        used_pct: 12,
+        resets_at: now + 86_400,
+    });
+    app.usage.insert(ids[1], old);
+    app.usage.insert(ids[2], new);
+    let header = screen(&render(&app, 140, 30)[..6]);
+    assert!(header.contains("5h 4% (resets in 2h)"), "{header}");
+    assert!(header.contains("7d 12%"), "{header}");
 }
 
 #[test]
 fn tab_strip_labels_and_highlights_the_current_tab() {
-	use ratatui::style::Color;
-	let mut app = fixture();
-	let lines = render(&app, 120, 30);
-	assert!(lines[6].contains("1 home"), "{}", lines[6]);
-	assert!(lines[6].contains("2 dashboard"), "{}", lines[6]);
-	assert!(!lines[6].contains("switch"), "{}", lines[6]);
-	let home = style_of(&app, 120, 30, "1 home");
-	assert_eq!((home.fg, home.bg), (Some(Color::Reset), Some(Color::Reset)));
-	assert!(
-		home.add_modifier
-			.contains(ratatui::style::Modifier::BOLD | ratatui::style::Modifier::REVERSED)
-	);
-	assert!(
-		!home
-			.add_modifier
-			.contains(ratatui::style::Modifier::UNDERLINED)
-	);
-	assert_eq!(
-		style_of(&app, 120, 30, "dashboard").fg,
-		Some(Color::DarkGray)
-	);
-	assert!(marked(&app, 120, 30, "◎ vet partner"));
+    use ratatui::style::Color;
+    let mut app = fixture();
+    let lines = render(&app, 120, 30);
+    assert!(lines[6].contains("1 home"), "{}", lines[6]);
+    assert!(lines[6].contains("2 dashboard"), "{}", lines[6]);
+    assert!(!lines[6].contains("switch"), "{}", lines[6]);
+    let home = style_of(&app, 120, 30, "1 home");
+    assert_eq!((home.fg, home.bg), (Some(Color::Reset), Some(Color::Reset)));
+    assert!(
+        home.add_modifier
+            .contains(ratatui::style::Modifier::BOLD | ratatui::style::Modifier::REVERSED)
+    );
+    assert!(
+        !home
+            .add_modifier
+            .contains(ratatui::style::Modifier::UNDERLINED)
+    );
+    assert_eq!(
+        style_of(&app, 120, 30, "dashboard").fg,
+        Some(Color::DarkGray)
+    );
+    assert!(marked(&app, 120, 30, "◎ vet partner"));
 
-	app.tabs_focused = true;
-	let lines = render(&app, 120, 30);
-	assert!(lines[6].contains("h l switch"), "{}", lines[6]);
-	assert_eq!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
-	assert_ne!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
-	assert!(!marked(&app, 120, 30, "◎ vet partner"));
+    app.tabs_focused = true;
+    let lines = render(&app, 120, 30);
+    assert!(lines[6].contains("h l switch"), "{}", lines[6]);
+    assert_eq!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
+    assert_ne!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
+    assert!(!marked(&app, 120, 30, "◎ vet partner"));
 
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	assert_eq!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
-	assert!(!marked(&app, 120, 30, "◎ vet partner"));
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    assert_eq!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
+    assert!(!marked(&app, 120, 30, "◎ vet partner"));
 }
 
 #[test]
 fn short_terminal_keeps_the_tab_strip() {
-	let lines = render(&fixture(), 120, 16);
-	assert!(lines[1].contains("1 home"), "{}", lines[1]);
+    let lines = render(&fixture(), 120, 16);
+    assert!(lines[1].contains("1 home"), "{}", lines[1]);
 }
 
 #[test]
 fn cyan_only_marks_the_cursor() {
-	use ratatui::style::Color;
-	let app = fixture();
-	let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
-	let labels = app.labels();
-	t.draw(|f| draw(f, &app, &labels)).unwrap();
-	let buf = t.backend().buffer().clone();
-	for y in 0..30 {
-		for x in 0..120 {
-			let c = &buf[(x, y)];
-			if c.fg == Color::Cyan {
-				assert_eq!(c.symbol(), "▌", "cyan text at {x},{y}");
-			}
-			assert_ne!(c.bg, Color::Cyan, "cyan background at {x},{y}");
-		}
-	}
+    use ratatui::style::Color;
+    let app = fixture();
+    let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, &app, &labels)).unwrap();
+    let buf = t.backend().buffer().clone();
+    for y in 0..30 {
+        for x in 0..120 {
+            let c = &buf[(x, y)];
+            if c.fg == Color::Cyan {
+                assert_eq!(c.symbol(), "▌", "cyan text at {x},{y}");
+            }
+            assert_ne!(c.bg, Color::Cyan, "cyan background at {x},{y}");
+        }
+    }
 }
 
 #[test]
 fn panel_titles_use_the_text_colour_not_the_border_colour() {
-	use ratatui::style::Color;
-	let mut app = fixture();
-	for needle in ["sessions [7]", "vet partner ─"] {
-		assert_eq!(
-			style_of(&app, 120, 30, needle).fg,
-			Some(Color::Reset),
-			"{needle}"
-		);
-	}
-	let id = app.selected_session().unwrap().id;
-	app.costs.insert(id, 1.8);
-	app.dialog = Some(Dialog::Help);
-	assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Reset));
+    use ratatui::style::Color;
+    let mut app = fixture();
+    for needle in ["sessions [7]", "vet partner ─"] {
+        assert_eq!(
+            style_of(&app, 120, 30, needle).fg,
+            Some(Color::Reset),
+            "{needle}"
+        );
+    }
+    let id = app.selected_session().unwrap().id;
+    app.costs.insert(id, 1.8);
+    app.dialog = Some(Dialog::Help);
+    assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Reset));
 }
 
 fn animated(frame: u64) -> App {
-	let mut app = fixture();
-	app.animations = true;
-	app.frame = frame;
-	app
+    let mut app = fixture();
+    app.animations = true;
+    app.frame = frame;
+    app
 }
 
 fn red_cells(app: &App, w: u16) -> usize {
-	let mut t = Terminal::new(TestBackend::new(w, 30)).unwrap();
-	let labels = app.labels();
-	t.draw(|f| draw(f, app, &labels)).unwrap();
-	let buf = t.backend().buffer().clone();
-	(0..6)
-		.flat_map(|y| (0..w).map(move |x| (x, y)))
-		.filter(|&(x, y)| {
-			let c = &buf[(x, y)];
-			c.fg == ratatui::style::Color::Red || c.bg == ratatui::style::Color::Red
-		})
-		.count()
+    let mut t = Terminal::new(TestBackend::new(w, 30)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, app, &labels)).unwrap();
+    let buf = t.backend().buffer().clone();
+    (0..6)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let c = &buf[(x, y)];
+            c.fg == ratatui::style::Color::Red || c.bg == ratatui::style::Color::Red
+        })
+        .count()
 }
 
 fn icon_rows(app: &App) -> String {
-	screen(&render(app, 140, 30)[1..5])
+    screen(&render(app, 140, 30)[1..5])
 }
 
 #[test]
 fn running_sessions_spin() {
-	let a = screen(&render(&animated(INTRO_FRAMES), 120, 30));
-	let b = screen(&render(&animated(INTRO_FRAMES + 2), 120, 30));
-	assert!(a.contains("◓ squad clone"), "{a}");
-	assert!(b.contains("◑ squad clone"), "{b}");
-	assert!(!a.contains("● squad clone"));
-	let still = screen(&render(&fixture(), 120, 30));
-	assert!(still.contains("◐ squad clone"), "{still}");
+    let a = screen(&render(&animated(INTRO_FRAMES), 120, 30));
+    let b = screen(&render(&animated(INTRO_FRAMES + 2), 120, 30));
+    assert!(a.contains("◓ squad clone"), "{a}");
+    assert!(b.contains("◑ squad clone"), "{b}");
+    assert!(!a.contains("● squad clone"));
+    let still = screen(&render(&fixture(), 120, 30));
+    assert!(still.contains("◐ squad clone"), "{still}");
 }
 
 #[test]
 fn starting_sessions_spin() {
-	let mut app = animated(INTRO_FRAMES);
-	let id = app.state.sessions[4].id;
-	app.creating.insert(id);
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("◓ vet radar dive"), "{s}");
+    let mut app = animated(INTRO_FRAMES);
+    let id = app.state.sessions[4].id;
+    app.creating.insert(id);
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("◓ vet radar dive"), "{s}");
 }
 
 #[test]
 fn waiting_sessions_pulse() {
-	use ratatui::style::Modifier;
-	let on = style_of(&animated(INTRO_FRAMES), 120, 30, "◎ wording");
-	let off = style_of(&animated(INTRO_FRAMES + 4), 120, 30, "◎ wording");
-	assert_ne!(
-		on.add_modifier.contains(Modifier::BOLD),
-		off.add_modifier.contains(Modifier::BOLD)
-	);
+    use ratatui::style::Modifier;
+    let on = style_of(&animated(INTRO_FRAMES), 120, 30, "◎ wording");
+    let off = style_of(&animated(INTRO_FRAMES + 4), 120, 30, "◎ wording");
+    assert_ne!(
+        on.add_modifier.contains(Modifier::BOLD),
+        off.add_modifier.contains(Modifier::BOLD)
+    );
 }
 
 #[test]
 fn mascot_rises_out_of_the_pot_on_load() {
-	assert_eq!(red_cells(&animated(0), 140), 0);
-	let mid = red_cells(&animated(INTRO_FRAMES / 2), 140);
-	let done = red_cells(&animated(INTRO_FRAMES), 140);
-	assert!(mid > 0 && mid < done, "{mid} {done}");
+    assert_eq!(red_cells(&animated(0), 140), 0);
+    let mid = red_cells(&animated(INTRO_FRAMES / 2), 140);
+    let done = red_cells(&animated(INTRO_FRAMES), 140);
+    assert!(mid > 0 && mid < done, "{mid} {done}");
 }
 
 #[test]
 fn mascot_bubbles_while_running_and_snaps_while_waiting() {
-	let mut running = animated(INTRO_FRAMES);
-	let ids: Vec<Uuid> = running.state.sessions.iter().map(|s| s.id).collect();
-	running.statuses.remove(&ids[2]);
-	running.statuses.remove(&ids[5]);
-	let frames: Vec<String> = (0..8)
-		.map(|i| {
-			running.frame = INTRO_FRAMES + i;
-			icon_rows(&running)
-		})
-		.collect();
-	assert!(
-		frames.windows(2).any(|w| w[0] != w[1]),
-		"bubbles never move"
-	);
-	assert!(frames.iter().any(|f| f.contains('▀') || f.contains('▄')));
+    let mut running = animated(INTRO_FRAMES);
+    let ids: Vec<Uuid> = running.state.sessions.iter().map(|s| s.id).collect();
+    running.statuses.remove(&ids[2]);
+    running.statuses.remove(&ids[5]);
+    let frames: Vec<String> = (0..8)
+        .map(|i| {
+            running.frame = INTRO_FRAMES + i;
+            icon_rows(&running)
+        })
+        .collect();
+    assert!(
+        frames.windows(2).any(|w| w[0] != w[1]),
+        "bubbles never move"
+    );
+    assert!(frames.iter().any(|f| f.contains('▀') || f.contains('▄')));
 
-	let waiting = |i| icon_rows(&animated(INTRO_FRAMES + i));
-	assert_ne!(waiting(0), waiting(4), "claws never snap");
+    let waiting = |i| icon_rows(&animated(INTRO_FRAMES + i));
+    assert_ne!(waiting(0), waiting(4), "claws never snap");
 }
 
 #[test]
 fn mascot_is_still_when_idle_or_animations_are_off() {
-	let mut idle = animated(INTRO_FRAMES);
-	idle.statuses.clear();
-	for s in &mut idle.state.sessions {
-		s.paused = true;
-	}
-	let a = icon_rows(&idle);
-	idle.frame += 5;
-	assert_eq!(a, icon_rows(&idle));
-	let off = fixture();
-	assert_eq!(icon_rows(&off), {
-		let mut f = fixture();
-		f.frame = 3;
-		icon_rows(&f)
-	});
-	assert!(red_cells(&off, 140) > 0);
+    let mut idle = animated(INTRO_FRAMES);
+    idle.statuses.clear();
+    for s in &mut idle.state.sessions {
+        s.paused = true;
+    }
+    let a = icon_rows(&idle);
+    idle.frame += 5;
+    assert_eq!(a, icon_rows(&idle));
+    let off = fixture();
+    assert_eq!(icon_rows(&off), {
+        let mut f = fixture();
+        f.frame = 3;
+        icon_rows(&f)
+    });
+    assert!(red_cells(&off, 140) > 0);
 }
 
 #[test]
 fn picker_says_scanning_until_repos_arrive() {
-	let mut app = animated(INTRO_FRAMES);
-	app.scanning = true;
-	app.dialog = Some(Dialog::AddProject {
-		input: LineInput::default(),
-		selected: 0,
-	});
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("◓ scanning…"), "{s}");
-	app.scanning = false;
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("no matching repos"), "{s}");
+    let mut app = animated(INTRO_FRAMES);
+    app.scanning = true;
+    app.dialog = Some(Dialog::AddProject {
+        input: LineInput::default(),
+        selected: 0,
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("◓ scanning…"), "{s}");
+    app.scanning = false;
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("no matching repos"), "{s}");
 }
 
 fn with_git_view() -> App {
-	use crate::git::{Change, Commit, GitStatus, Item};
-	let mut app = fixture();
-	let id = app.selected_session().unwrap().id;
-	let c = |h: &str, ahead| Commit {
-		hash: h.into(),
-		subject: format!("subject {h}"),
-		ahead,
-	};
-	app.git_status.insert(
-		id,
-		GitStatus {
-			branch: "elim/vet-partner".into(),
-			base: "origin/main".into(),
-			ahead: 1,
-			untracked: vec![],
-			changes: vec![Change {
-				code: "M".into(),
-				path: "README".into(),
-			}],
-			commits: vec![c("a1", true), c("b1", false)],
-		},
-	);
-	app.git = Some(crate::git_view::GitView::new(id));
-	app.git_loaded(id);
-	app.git_detail = Some((
-		Item::Commit("a1".into()),
-		"commit a1\nAuthor: someone\n\n+added line\n".into(),
-	));
-	app
+    use crate::git::{Change, Commit, GitStatus, Item};
+    let mut app = fixture();
+    let id = app.selected_session().unwrap().id;
+    let c = |h: &str, ahead| Commit {
+        hash: h.into(),
+        subject: format!("subject {h}"),
+        ahead,
+    };
+    app.git_status.insert(
+        id,
+        GitStatus {
+            branch: "elim/vet-partner".into(),
+            base: "origin/main".into(),
+            ahead: 1,
+            untracked: vec![],
+            changes: vec![Change {
+                code: "M".into(),
+                path: "README".into(),
+            }],
+            commits: vec![c("a1", true), c("b1", false)],
+        },
+    );
+    app.git = Some(crate::git_view::GitView::new(id));
+    app.git_loaded(id);
+    app.git_detail = Some((
+        Item::Commit("a1".into()),
+        "commit a1\nAuthor: someone\n\n+added line\n".into(),
+    ));
+    app
 }
 
 #[test]
 fn git_view_renders_in_the_preview_pane() {
-	let app = with_git_view();
-	let s = screen(&render(&app, 140, 40));
-	for want in [
-		"preview  git",
-		"Head:",
-		"elim/vet-partner",
-		"Base:",
-		"1 ahead",
-		"▾ Changes (1)",
-		"M README",
-		"a1 subject a1",
-		"── origin/main ──",
-		"Author: someone",
-		"+added line",
-		"g back",
-	] {
-		assert!(s.contains(want), "{want}\n{s}");
-	}
-	assert!(marked(&app, 140, 40, "a1 subject a1"));
-	assert!(!marked(&app, 140, 40, "vet partner"));
+    let app = with_git_view();
+    let s = screen(&render(&app, 140, 40));
+    for want in [
+        "preview  git",
+        "Head:",
+        "elim/vet-partner",
+        "Base:",
+        "1 ahead",
+        "▾ Changes (1)",
+        "M README",
+        "a1 subject a1",
+        "── origin/main ──",
+        "Author: someone",
+        "+added line",
+        "g back",
+    ] {
+        assert!(s.contains(want), "{want}\n{s}");
+    }
+    assert!(marked(&app, 140, 40, "a1 subject a1"));
+    assert!(!marked(&app, 140, 40, "vet partner"));
 }
 
 #[test]
 fn git_detail_scrolls() {
-	let mut app = with_git_view();
-	app.git.as_mut().unwrap().scroll = 1;
-	let s = screen(&render(&app, 140, 40));
-	assert!(!s.contains("commit a1"), "{s}");
-	assert!(s.contains("Author: someone"), "{s}");
+    let mut app = with_git_view();
+    app.git.as_mut().unwrap().scroll = 1;
+    let s = screen(&render(&app, 140, 40));
+    assert!(!s.contains("commit a1"), "{s}");
+    assert!(s.contains("Author: someone"), "{s}");
 }
 
 #[test]
 fn filter_line_hints_ctrl_j_and_k() {
-	let mut app = fixture();
-	app.filter = Some(LineInput::new("vet"));
-	app.filter_editing = true;
-	let lines = render(&app, 120, 30);
-	assert!(lines[29].contains("/vet"), "{}", lines[29]);
-	assert!(lines[29].contains("C-j C-k move"), "{}", lines[29]);
+    let mut app = fixture();
+    app.filter = Some(LineInput::new("vet"));
+    app.filter_editing = true;
+    let lines = render(&app, 120, 30);
+    assert!(lines[29].contains("/vet"), "{}", lines[29]);
+    assert!(lines[29].contains("C-j C-k move"), "{}", lines[29]);
 }
 
 #[test]
 fn list_width_scales_with_the_window() {
-	let col = |w: u16| {
-		let lines = render(&fixture(), w, 30);
-		lines[8]
-			.chars()
-			.enumerate()
-			.filter(|(_, c)| *c == '┌')
-			.map(|(i, _)| i)
-			.nth(1)
-	};
-	assert_eq!(col(120), Some(37));
-	assert_eq!(col(160), Some(49));
-	assert_eq!(col(220), Some(51));
-	assert_eq!(
-		preview_area(Rect::new(0, 0, 160, 30)).map(|r| r.x),
-		Some(51)
-	);
+    let col = |w: u16| {
+        let lines = render(&fixture(), w, 30);
+        lines[8]
+            .chars()
+            .enumerate()
+            .filter(|(_, c)| *c == '┌')
+            .map(|(i, _)| i)
+            .nth(1)
+    };
+    assert_eq!(col(120), Some(37));
+    assert_eq!(col(160), Some(49));
+    assert_eq!(col(220), Some(51));
+    assert_eq!(
+        preview_area(Rect::new(0, 0, 160, 30)).map(|r| r.x),
+        Some(51)
+    );
 }
 
 #[test]
 fn groups_are_separated_by_a_blank_line() {
-	let lines = render(&fixture(), 120, 30);
-	let list = |l: &String| l.chars().skip(1).take(34).collect::<String>();
-	let heading = lines
-		.iter()
-		.position(|l| list(l).contains("▾ consultation"))
-		.unwrap();
-	assert_eq!(
-		list(&lines[heading - 1]).trim(),
-		"",
-		"{}",
-		lines[heading - 1]
-	);
-	let first = lines
-		.iter()
-		.position(|l| list(l).contains("▾ global"))
-		.unwrap();
-	assert_eq!(first, 9, "no gap above the first group");
+    let lines = render(&fixture(), 120, 30);
+    let list = |l: &String| l.chars().skip(1).take(34).collect::<String>();
+    let heading = lines
+        .iter()
+        .position(|l| list(l).contains("▾ consultation"))
+        .unwrap();
+    assert_eq!(
+        list(&lines[heading - 1]).trim(),
+        "",
+        "{}",
+        lines[heading - 1]
+    );
+    let first = lines
+        .iter()
+        .position(|l| list(l).contains("▾ global"))
+        .unwrap();
+    assert_eq!(first, 9, "no gap above the first group");
 }
 
 #[test]
 fn selection_stays_visible_with_group_gaps() {
-	let mut app = fixture();
-	let last = app
-		.state
-		.sessions
-		.iter()
-		.find(|s| s.name == "ezyvet-deepdive")
-		.unwrap()
-		.id;
-	app.selection = Some(crate::app::Selection::Session(last));
-	app.sync_selection();
-	let s = screen(&render(&app, 120, 16));
-	assert!(s.contains("○ ezyvet-deepdive"), "{s}");
+    let mut app = fixture();
+    let last = app
+        .state
+        .sessions
+        .iter()
+        .find(|s| s.name == "ezyvet-deepdive")
+        .unwrap()
+        .id;
+    app.selection = Some(crate::app::Selection::Session(last));
+    app.sync_selection();
+    let s = screen(&render(&app, 120, 16));
+    assert!(s.contains("○ ezyvet-deepdive"), "{s}");
 }
 
 #[test]
 fn costs_are_dimmed_like_metadata() {
-	use ratatui::style::Color;
-	let mut app = fixture();
-	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
-	app.costs.insert(ids[1], 4.2);
-	app.costs.insert(ids[3], 1.0);
-	assert_eq!(style_of(&app, 120, 30, "$4.20").fg, Some(Color::DarkGray));
-	assert_ne!(style_of(&app, 120, 30, "$5.20").fg, Some(Color::DarkGray));
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	assert_eq!(style_of(&app, 160, 30, "$4.20  ").fg, Some(Color::DarkGray));
+    use ratatui::style::Color;
+    let mut app = fixture();
+    let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+    app.costs.insert(ids[1], 4.2);
+    app.costs.insert(ids[3], 1.0);
+    assert_eq!(style_of(&app, 120, 30, "$4.20").fg, Some(Color::DarkGray));
+    assert_ne!(style_of(&app, 120, 30, "$5.20").fg, Some(Color::DarkGray));
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    assert_eq!(style_of(&app, 160, 30, "$4.20  ").fg, Some(Color::DarkGray));
 }
 
 #[test]
 fn commit_hashes_are_yellow() {
-	use ratatui::style::{Color, Modifier};
-	let app = with_git_view();
-	let st = style_of(&app, 140, 40, "b1 subject b1");
-	assert_eq!(st.fg, Some(Color::Yellow));
-	assert!(!st.add_modifier.contains(Modifier::BOLD));
+    use ratatui::style::{Color, Modifier};
+    let app = with_git_view();
+    let st = style_of(&app, 140, 40, "b1 subject b1");
+    assert_eq!(st.fg, Some(Color::Yellow));
+    assert!(!st.add_modifier.contains(Modifier::BOLD));
 }
 
 #[test]
 fn git_detail_draws_a_rule_between_message_and_diff() {
-	use crate::git::Item;
-	let mut app = with_git_view();
-	app.git_detail = Some((
+    use crate::git::Item;
+    let mut app = with_git_view();
+    app.git_detail = Some((
 		Item::Commit("a1".into()),
 		"commit a1\n\n    the message\n---\n README | 1 +\n\ndiff --git a/README b/README\n--- a/README\n+++ b/README\n".into(),
 	));
-	let lines = render(&app, 140, 40);
-	let at = lines
-		.iter()
-		.position(|l| l.contains("the message"))
-		.unwrap();
-	let rule = lines[at + 1..]
-		.iter()
-		.find(|l| l.contains("──────────"))
-		.expect("a rule after the message");
-	assert!(!rule.contains("---"), "{rule}");
-	assert!(!lines.iter().any(|l| l.trim_matches(['│', ' ']) == "---"));
-	assert!(lines.iter().any(|l| l.contains("--- a/README")));
+    let lines = render(&app, 140, 40);
+    let at = lines
+        .iter()
+        .position(|l| l.contains("the message"))
+        .unwrap();
+    let rule = lines[at + 1..]
+        .iter()
+        .find(|l| l.contains("──────────"))
+        .expect("a rule after the message");
+    assert!(!rule.contains("---"), "{rule}");
+    assert!(!lines.iter().any(|l| l.trim_matches(['│', ' ']) == "---"));
+    assert!(lines.iter().any(|l| l.contains("--- a/README")));
 }
 
 #[test]
 fn preview_and_git_tabs_match_the_top_tabs() {
-	use ratatui::style::{Color, Modifier};
-	let open = with_git_view();
-	let preview = style_of(&open, 140, 40, "preview");
-	assert_eq!(preview.fg, Some(Color::DarkGray));
-	assert!(!preview.add_modifier.contains(Modifier::REVERSED));
-	let closed = fixture();
-	let preview = style_of(&closed, 140, 40, "preview");
-	assert!(
-		preview
-			.add_modifier
-			.contains(Modifier::REVERSED | Modifier::BOLD)
-	);
-	assert!(!preview.add_modifier.contains(Modifier::UNDERLINED));
+    use ratatui::style::{Color, Modifier};
+    let open = with_git_view();
+    let preview = style_of(&open, 140, 40, "preview");
+    assert_eq!(preview.fg, Some(Color::DarkGray));
+    assert!(!preview.add_modifier.contains(Modifier::REVERSED));
+    let closed = fixture();
+    let preview = style_of(&closed, 140, 40, "preview");
+    assert!(
+        preview
+            .add_modifier
+            .contains(Modifier::REVERSED | Modifier::BOLD)
+    );
+    assert!(!preview.add_modifier.contains(Modifier::UNDERLINED));
 }
 
 #[test]
 fn git_view_keeps_head_and_base_in_view() {
-	use crate::git::Commit;
-	let mut app = with_git_view();
-	let id = app.git.as_ref().unwrap().id;
-	let status = app.git_status.get_mut(&id).unwrap();
-	status.commits = (0..60)
-		.map(|i| Commit {
-			hash: format!("h{i:02}"),
-			subject: format!("subject {i}"),
-			ahead: i < 3,
-		})
-		.collect();
-	let last = app.git_rows().len() - 1;
-	app.git.as_mut().unwrap().cursor = last;
-	let s = screen(&render(&app, 140, 40));
-	assert!(s.contains("Head:"), "{s}");
-	assert!(s.contains("Base:"), "{s}");
-	assert!(s.contains("h59 subject 59"), "{s}");
+    use crate::git::Commit;
+    let mut app = with_git_view();
+    let id = app.git.as_ref().unwrap().id;
+    let status = app.git_status.get_mut(&id).unwrap();
+    status.commits = (0..60)
+        .map(|i| Commit {
+            hash: format!("h{i:02}"),
+            subject: format!("subject {i}"),
+            ahead: i < 3,
+        })
+        .collect();
+    let last = app.git_rows().len() - 1;
+    app.git.as_mut().unwrap().cursor = last;
+    let s = screen(&render(&app, 140, 40));
+    assert!(s.contains("Head:"), "{s}");
+    assert!(s.contains("Base:"), "{s}");
+    assert!(s.contains("h59 subject 59"), "{s}");
 }
 
 #[test]
 fn dashboard_strip_leaves_counts_and_cost_to_the_header() {
-	let mut app = fixture();
-	app.screen = Screen::Dashboard;
-	app.sync_selection();
-	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
-	app.costs.insert(ids[1], 2.0);
-	let lines = render(&app, 160, 30);
-	let strip = &lines[9];
-	assert!(strip.contains("+214 −37"), "{strip}");
-	assert!(strip.contains("1 PR"), "{strip}");
-	assert!(!strip.contains("running"), "{strip}");
-	assert!(!strip.contains("$2.00"), "{strip}");
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+    app.costs.insert(ids[1], 2.0);
+    let lines = render(&app, 160, 30);
+    let strip = &lines[9];
+    assert!(strip.contains("+214 −37"), "{strip}");
+    assert!(strip.contains("1 PR"), "{strip}");
+    assert!(!strip.contains("running"), "{strip}");
+    assert!(!strip.contains("$2.00"), "{strip}");
 }
 
 #[test]
 fn idle_is_filled_and_paused_is_empty() {
-	use ratatui::style::Color;
-	let app = fixture();
-	let s = screen(&render(&app, 120, 30));
-	assert!(s.contains("● confluence"), "{s}");
-	assert!(s.contains("○ ezyvet-deepdive"), "{s}");
-	assert_eq!(style_of(&app, 120, 30, "○ ezyvet").fg, Some(Color::Green));
-	assert_eq!(
-		style_of(&app, 120, 30, "● confluence").fg,
-		Some(Color::Green)
-	);
+    use ratatui::style::Color;
+    let app = fixture();
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("● confluence"), "{s}");
+    assert!(s.contains("○ ezyvet-deepdive"), "{s}");
+    assert_eq!(style_of(&app, 120, 30, "○ ezyvet").fg, Some(Color::Green));
+    assert_eq!(
+        style_of(&app, 120, 30, "● confluence").fg,
+        Some(Color::Green)
+    );
 }
 
 #[test]
 fn every_status_glyph_is_green() {
-	use ratatui::style::Color;
-	let app = fixture();
-	for needle in ["● confluence", "◎ wording", "◐ squad clone", "○ ezyvet"] {
-		assert_eq!(
-			style_of(&app, 120, 30, needle).fg,
-			Some(Color::Green),
-			"{needle}"
-		);
-	}
+    use ratatui::style::Color;
+    let app = fixture();
+    for needle in ["● confluence", "◎ wording", "◐ squad clone", "○ ezyvet"] {
+        assert_eq!(
+            style_of(&app, 120, 30, needle).fg,
+            Some(Color::Green),
+            "{needle}"
+        );
+    }
 }
 
 fn corners(line: &str) -> Vec<usize> {
-	line.chars()
-		.enumerate()
-		.filter(|(_, c)| *c == '┌')
-		.map(|(i, _)| i)
-		.collect()
+    line.chars()
+        .enumerate()
+        .filter(|(_, c)| *c == '┌')
+        .map(|(i, _)| i)
+        .collect()
 }
 
 #[test]
 fn panels_have_a_one_column_gutter_and_tabs_have_room() {
-	let lines = render(&fixture(), 120, 40);
-	assert!(lines[6].contains("1 home"), "{}", lines[6]);
-	assert_eq!(lines[7].trim(), "", "{}", lines[7]);
-	assert_eq!(corners(&lines[8]), [0, 37], "{}", lines[8]);
-	assert_eq!(
-		preview_area(Rect::new(0, 0, 120, 40)),
-		Some(Rect::new(39, 9, 79, 29))
-	);
+    let lines = render(&fixture(), 120, 40);
+    assert!(lines[6].contains("1 home"), "{}", lines[6]);
+    assert_eq!(lines[7].trim(), "", "{}", lines[7]);
+    assert_eq!(corners(&lines[8]), [0, 37], "{}", lines[8]);
+    assert_eq!(
+        preview_area(Rect::new(0, 0, 120, 40)),
+        Some(Rect::new(39, 9, 79, 29))
+    );
 }
 
 #[test]
 fn session_list_fits_its_rows_and_details_fill_the_rest() {
-	let lines = render(&fixture(), 120, 40);
-	let left = |l: &String| l.chars().take(36).collect::<String>();
-	let bottom = lines
-		.iter()
-		.skip(9)
-		.position(|l| left(l).starts_with('└'))
-		.map(|i| i + 9)
-		.unwrap();
-	assert!(bottom < 30, "list box should end early, ended at {bottom}");
-	assert!(
-		left(&lines[bottom + 1]).starts_with("┌ vet partner "),
-		"{}",
-		lines[bottom + 1]
-	);
-	let details: String = lines[bottom + 1..39]
-		.iter()
-		.map(left)
-		.collect::<Vec<_>>()
-		.join("\n");
-	for want in [
-		"project",
-		"consultation",
-		"branch",
-		"elim/vet-partner",
-		"diff",
-		"+214 −37",
-		"!961",
-		"age",
-		"last",
-		"needs permission",
-	] {
-		assert!(details.contains(want), "{want}\n{details}");
-	}
+    let lines = render(&fixture(), 120, 40);
+    let left = |l: &String| l.chars().take(36).collect::<String>();
+    let bottom = lines
+        .iter()
+        .skip(9)
+        .position(|l| left(l).starts_with('└'))
+        .map(|i| i + 9)
+        .unwrap();
+    assert!(bottom < 30, "list box should end early, ended at {bottom}");
+    assert!(
+        left(&lines[bottom + 1]).starts_with("┌ vet partner "),
+        "{}",
+        lines[bottom + 1]
+    );
+    let details: String = lines[bottom + 1..39]
+        .iter()
+        .map(left)
+        .collect::<Vec<_>>()
+        .join("\n");
+    for want in [
+        "project",
+        "consultation",
+        "branch",
+        "elim/vet-partner",
+        "diff",
+        "+214 −37",
+        "!961",
+        "age",
+        "last",
+        "needs permission",
+    ] {
+        assert!(details.contains(want), "{want}\n{details}");
+    }
 }
 
 #[test]
 fn details_follow_the_selection_and_show_cost_and_model() {
-	let mut app = fixture();
-	let id = app.selected_session().unwrap().id;
-	app.costs.insert(id, 1.8);
-	app.usage.insert(id, usage(Some("Opus 5.5"), Some(6), 0));
-	let s = screen(&render(&app, 120, 40));
-	assert!(s.contains("Opus 5.5 · 6% ctx"), "{s}");
-	assert!(s.contains("cost     $1.80"), "{s}");
-	let mut heading = fixture();
-	heading.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
-	heading.sync_selection();
-	let s = screen(&render(&heading, 120, 40));
-	assert!(s.contains("┌ consultation "), "{s}");
+    let mut app = fixture();
+    let id = app.selected_session().unwrap().id;
+    app.costs.insert(id, 1.8);
+    app.usage.insert(id, usage(Some("Opus 5.5"), Some(6), 0));
+    let s = screen(&render(&app, 120, 40));
+    assert!(s.contains("Opus 5.5 · 6% ctx"), "{s}");
+    assert!(s.contains("cost     $1.80"), "{s}");
+    let mut heading = fixture();
+    heading.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
+    heading.sync_selection();
+    let s = screen(&render(&heading, 120, 40));
+    assert!(s.contains("┌ consultation "), "{s}");
 }
 
 #[test]
 fn preview_bottom_border_is_plain_again() {
-	let lines = render(&fixture(), 120, 40);
-	let last = lines.iter().rposition(|l| l.contains('┘')).unwrap();
-	assert!(!lines[last].contains("elim/vet-partner"), "{}", lines[last]);
+    let lines = render(&fixture(), 120, 40);
+    let last = lines.iter().rposition(|l| l.contains('┘')).unwrap();
+    assert!(!lines[last].contains("elim/vet-partner"), "{}", lines[last]);
 }
