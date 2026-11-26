@@ -5,7 +5,7 @@ use unicode_width::UnicodeWidthChar;
 pub fn ago(secs: i64) -> String {
 	let s = secs.max(0);
 	match s {
-		0..60 => format!("{s}s"),
+		0..60 => "<1m".to_string(),
 		60..3600 => format!("{}m", s / 60),
 		3600..86_400 => format!("{}h", s / 3600),
 		_ => format!("{}d", s / 86_400),
@@ -46,14 +46,14 @@ mod tests {
 
 	#[test]
 	fn ago_units() {
-		assert_eq!(ago(0), "0s");
-		assert_eq!(ago(59), "59s");
+		assert_eq!(ago(0), "<1m");
+		assert_eq!(ago(59), "<1m");
 		assert_eq!(ago(60), "1m");
 		assert_eq!(ago(3599), "59m");
 		assert_eq!(ago(3600), "1h");
 		assert_eq!(ago(86_399), "23h");
 		assert_eq!(ago(86_400), "1d");
-		assert_eq!(ago(-5), "0s");
+		assert_eq!(ago(-5), "<1m");
 	}
 
 	#[test]
