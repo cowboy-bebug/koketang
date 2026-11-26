@@ -47,13 +47,21 @@ const LEFT: [Section; 2] = [
 	),
 ];
 
-const RIGHT: [Section; 3] = [
+const RIGHT: [Section; 4] = [
 	(
 		"Projects",
 		&[
 			("A", "add a project"),
 			("J K", "move a project"),
 			("ctrl-d", "remove an empty project"),
+		],
+	),
+	(
+		"Git view",
+		&[
+			("g", "open or close it"),
+			("J K", "scroll the detail"),
+			("enter", "open in your pager"),
 		],
 	),
 	(
@@ -69,8 +77,7 @@ const RIGHT: [Section; 3] = [
 		&[
 			("●", "running"),
 			("◆", "waiting for you"),
-			("○", "idle"),
-			("‖", "paused"),
+			("○ ‖", "idle, paused"),
 			("…", "starting or stopping"),
 		],
 	),

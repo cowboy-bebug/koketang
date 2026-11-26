@@ -4,6 +4,7 @@ pub mod config;
 pub mod cost;
 pub mod format;
 pub mod git;
+pub mod git_view;
 pub mod input;
 pub mod lifecycle;
 pub mod paths;

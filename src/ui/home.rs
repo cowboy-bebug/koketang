@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use ansi_to_tui::IntoText;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
@@ -15,6 +15,8 @@ use super::{
 use crate::app::{App, Selection};
 use crate::cost;
 use crate::format::{ago, now};
+use crate::git::GitStatus;
+use crate::git_view::{self, GitRow, Section};
 use crate::lifecycle::worktree_missing;
 use crate::rows::{self, Row};
 use crate::state::Group;
@@ -72,7 +74,7 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
 		.take(height)
 		.map(|(i, row)| {
 			let line = row_line(app, row, width);
-			if Some(i) == selected && !app.tabs_focused {
+			if Some(i) == selected && !app.tabs_focused && app.git.is_none() {
 				let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
 				Line::styled(pad(&text, width), highlight())
 			} else {
@@ -186,7 +188,20 @@ fn draw_preview(
 		f.render_widget(panel(Line::default()), outer);
 		return;
 	};
+	let git_open = app.git.as_ref().is_some_and(|g| g.id == s.id);
+	let tab = |label: &'static str, on: bool| {
+		if on {
+			Span::styled(label, heading().add_modifier(Modifier::UNDERLINED))
+		} else {
+			Span::styled(label, dim())
+		}
+	};
 	let title = title_line(vec![
+		vec![
+			tab("preview", !git_open),
+			Span::raw("  "),
+			tab("git", git_open),
+		],
 		vec![Span::styled(s.name.clone(), heading())],
 		s.branch
 			.iter()
@@ -217,6 +232,10 @@ fn draw_preview(
 			.collect(),
 	]);
 	f.render_widget(panel(title), outer);
+	if git_open {
+		draw_git(f, app, content);
+		return;
+	}
 
 	let text = if s.paused {
 		Text::styled("paused", dim())
@@ -234,4 +253,117 @@ fn draw_preview(
 		Text::from(t.lines.into_iter().skip(skip).collect::<Vec<_>>())
 	};
 	f.render_widget(Paragraph::new(text), content);
+}
+
+fn git_row(app: &App, status: &GitStatus, row: &GitRow) -> Line<'static> {
+	match row {
+		GitRow::Head => {
+			let subject = status
+				.commits
+				.first()
+				.map(|c| c.subject.clone())
+				.unwrap_or_default();
+			Line::from(vec![
+				Span::styled("Head:  ", dim()),
+				Span::styled(status.branch.clone(), heading()),
+				Span::raw(format!("  {subject}")),
+			])
+		}
+		GitRow::Base => Line::from(vec![
+			Span::styled("Base:  ", dim()),
+			Span::raw(status.base.clone()),
+			Span::styled(format!("  {} ahead", status.ahead), dim()),
+		]),
+		GitRow::Blank => Line::default(),
+		GitRow::Heading(section, n) => {
+			let chevron = match &app.git {
+				Some(v) if v.collapsed.contains(section) => '▸',
+				_ => '▾',
+			};
+			let label = match section {
+				Section::Untracked => "Untracked files",
+				Section::Changes => "Changes",
+				Section::Commits => "Recent commits",
+			};
+			Line::styled(format!("{chevron} {label} ({n})"), heading())
+		}
+		GitRow::Untracked(p) => Line::raw(format!("    {p}")),
+		GitRow::Change(c) => Line::from(vec![
+			Span::raw("    "),
+			Span::styled(c.code.clone(), pr()),
+			Span::raw(format!(" {}", c.path)),
+		]),
+		GitRow::Commit(c) => Line::from(vec![
+			Span::raw("    "),
+			Span::styled(c.hash.clone(), dim()),
+			Span::raw(" "),
+			if c.ahead {
+				Span::raw(c.subject.clone())
+			} else {
+				Span::styled(c.subject.clone(), dim())
+			},
+		]),
+		GitRow::Divider => Line::styled(format!("    ── {} ──", status.base), dim()),
+	}
+}
+
+fn draw_git(f: &mut Frame, app: &App, content: Rect) {
+	let Some(view) = &app.git else {
+		return;
+	};
+	let Some(status) = app.git_status.get(&view.id) else {
+		f.render_widget(Paragraph::new(Line::styled("loading…", dim())), content);
+		return;
+	};
+	let rows = app.git_rows();
+	let width = content.width as usize;
+	let max_list = (content.height / 2)
+		.max(8)
+		.min(content.height.saturating_sub(2));
+	let list_h = (rows.len() as u16).min(max_list);
+	let offset = (view.cursor + 1).saturating_sub(list_h as usize);
+	let lines: Vec<Line> = rows
+		.iter()
+		.enumerate()
+		.skip(offset)
+		.take(list_h as usize)
+		.map(|(i, row)| {
+			let line = git_row(app, status, row);
+			if i == view.cursor {
+				let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+				Line::styled(pad(&text, width), highlight())
+			} else {
+				line
+			}
+		})
+		.collect();
+	f.render_widget(
+		Paragraph::new(lines),
+		Rect::new(content.x, content.y, content.width, list_h),
+	);
+	if content.height <= list_h + 1 {
+		return;
+	}
+	let rule_y = content.y + list_h;
+	f.render_widget(
+		Paragraph::new(Line::styled("─".repeat(width), dim())),
+		Rect::new(content.x, rule_y, content.width, 1),
+	);
+	let detail = Rect::new(
+		content.x,
+		rule_y + 1,
+		content.width,
+		content.height - list_h - 1,
+	);
+	let text = match &app.git_detail {
+		Some((_, raw)) => raw
+			.as_str()
+			.into_text()
+			.unwrap_or_else(|_| Text::raw(raw.clone())),
+		None if rows.get(view.cursor).and_then(git_view::item).is_some() => {
+			Text::styled("loading…", dim())
+		}
+		None => Text::default(),
+	};
+	f.render_widget(Paragraph::new(text).scroll((view.scroll, 0)), detail);
 }

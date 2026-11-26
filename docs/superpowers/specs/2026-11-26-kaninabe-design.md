@@ -196,6 +196,21 @@ name on the left and the number of waiting sessions on the right.
   and a `kaninabe` ASCII logo on the right. Below 20 rows or 60 columns the
   header shrinks back to a single top line.
 
+### Git view
+
+`g` on a project session opens a magit-style, read-only git view inside the
+preview box, whose title then reads `preview  git` with `git` underlined. The
+top half lists `Head:` and `Base:` lines, then foldable sections for
+untracked files, changes and recent commits. Recent commits is one log: the
+branch's own commits, a `── <base> ──` divider at the fork point, then the
+base history dimmed. The bottom half shows the selected commit (`git show`)
+or file diff in colour and follows the cursor.
+
+In the view, `j` `k` move, `tab` folds the section, `J` `K` scroll the
+detail, `enter` opens the item in the pager, and `g` or `esc` returns to the
+session list. The data refreshes every five seconds while the view is open.
+Global sessions have no git view.
+
 ### Dashboard
 
 The dashboard is the second tab, a boxed, full-width table of every session.

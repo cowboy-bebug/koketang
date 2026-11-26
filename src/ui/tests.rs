@@ -1017,3 +1017,75 @@ fn picker_says_scanning_until_repos_arrive() {
 	let s = screen(&render(&app, 120, 30));
 	assert!(s.contains("no matching repos"), "{s}");
 }
+
+fn with_git_view() -> App {
+	use crate::git::{Change, Commit, GitStatus, Item};
+	let mut app = fixture();
+	let id = app.selected_session().unwrap().id;
+	let c = |h: &str, ahead| Commit {
+		hash: h.into(),
+		subject: format!("subject {h}"),
+		ahead,
+	};
+	app.git_status.insert(
+		id,
+		GitStatus {
+			branch: "elim/vet-partner".into(),
+			base: "origin/main".into(),
+			ahead: 1,
+			untracked: vec![],
+			changes: vec![Change {
+				code: "M".into(),
+				path: "README".into(),
+			}],
+			commits: vec![c("a1", true), c("b1", false)],
+		},
+	);
+	app.git = Some(crate::git_view::GitView::new(id));
+	app.git_loaded(id);
+	app.git_detail = Some((
+		Item::Commit("a1".into()),
+		"commit a1\nAuthor: someone\n\n+added line\n".into(),
+	));
+	app
+}
+
+#[test]
+fn git_view_renders_in_the_preview_pane() {
+	use ratatui::style::Color;
+	let app = with_git_view();
+	let s = screen(&render(&app, 140, 40));
+	for want in [
+		"preview  git",
+		"Head:",
+		"elim/vet-partner",
+		"Base:",
+		"1 ahead",
+		"▾ Changes (1)",
+		"M README",
+		"a1 subject a1",
+		"── origin/main ──",
+		"Author: someone",
+		"+added line",
+		"g back",
+	] {
+		assert!(s.contains(want), "{want}\n{s}");
+	}
+	assert_eq!(
+		style_of(&app, 140, 40, "a1 subject a1").bg,
+		Some(Color::Cyan)
+	);
+	assert_ne!(
+		style_of(&app, 140, 40, "◆ vet partner").bg,
+		Some(Color::Cyan)
+	);
+}
+
+#[test]
+fn git_detail_scrolls() {
+	let mut app = with_git_view();
+	app.git.as_mut().unwrap().scroll = 1;
+	let s = screen(&render(&app, 140, 40));
+	assert!(!s.contains("commit a1"), "{s}");
+	assert!(s.contains("Author: someone"), "{s}");
+}

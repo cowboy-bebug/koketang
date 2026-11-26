@@ -26,6 +26,8 @@ use crate::{cost, format, git, picker, rows, ui, usage};
 const SCAN_DEPTH: usize = 6;
 const SCAN_BUDGET: Duration = Duration::from_secs(3);
 const FRAME: Duration = Duration::from_millis(125);
+const GIT_REFRESH: Duration = Duration::from_secs(5);
+const GIT_LOG: usize = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
@@ -87,6 +89,8 @@ pub enum Msg {
 	Costs(HashMap<Uuid, f64>),
 	Usage(HashMap<Uuid, usage::Usage>),
 	Repos(Vec<PathBuf>),
+	Git(Uuid, Result<git::GitStatus, String>),
+	GitDetail(Uuid, git::Item, String),
 	Live(Vec<String>),
 	Preview(Uuid, String),
 	Stats(Uuid, (u32, u32)),
@@ -401,6 +405,18 @@ impl Runtime {
 		Ok(())
 	}
 
+	fn git_target(&mut self, id: Uuid) -> Option<(PathBuf, String)> {
+		let s = self.session(id)?;
+		match (s.worktree, s.base) {
+			(Some(wt), Some(base)) if wt.is_dir() => Some((wt, base)),
+			_ => {
+				self.app.flash("worktree is missing");
+				self.app.git = None;
+				None
+			}
+		}
+	}
+
 	fn diff(&mut self, terminal: &mut DefaultTerminal, id: Uuid) -> Result<()> {
 		let Some(s) = self.session(id) else {
 			return Ok(());
@@ -460,6 +476,31 @@ impl Runtime {
 				});
 			}
 			Effect::ScanRepos => scan_repos(&self.tx, ctx.home.clone()),
+			Effect::LoadGit(id) => {
+				if let Some((wt, base)) = self.git_target(id) {
+					spawn(&self.tx, move || {
+						Msg::Git(id, git::status(&wt, &base, GIT_LOG).map_err(err))
+					});
+				}
+			}
+			Effect::GitDetail(id, item) => {
+				if let Some((wt, _)) = self.git_target(id) {
+					spawn(&self.tx, move || {
+						let text = git::detail(&wt, &item).unwrap_or_else(err);
+						Msg::GitDetail(id, item, text)
+					});
+				}
+			}
+			Effect::GitPager(id, item) => {
+				if let Some((wt, _)) = self.git_target(id) {
+					let mut cmd = git::item_command(&wt, &item);
+					cmd.env(
+						"LESS",
+						less_without_quit(std::env::var("LESS").ok().as_deref()),
+					);
+					suspend(terminal, cmd)?;
+				}
+			}
 			Effect::AddProject(path) => spawn(&self.tx, move || {
 				Msg::ProjectAdded(
 					git::toplevel(&path).map_err(|_| "not a git repository".to_string()),
@@ -504,6 +545,24 @@ impl Runtime {
 			Msg::Statuses(map) => self.app.statuses = map,
 			Msg::Costs(map) => self.app.costs = map,
 			Msg::Usage(map) => self.app.usage = map,
+			Msg::Git(id, Ok(status)) => {
+				self.app.git_status.insert(id, status);
+				for e in self.app.git_loaded(id) {
+					self.effect(terminal, e)?;
+				}
+			}
+			Msg::Git(_, Err(e)) => self.app.flash(e),
+			Msg::GitDetail(id, item, text) => {
+				let current = self.app.git.as_ref().and_then(|g| {
+					let rows = self.app.git_rows();
+					(g.id == id)
+						.then(|| rows.get(g.cursor).and_then(crate::git_view::item))
+						.flatten()
+				});
+				if current.as_ref() == Some(&item) {
+					self.app.git_detail = Some((item, text));
+				}
+			}
 			Msg::Repos(repos) => {
 				self.app.repos = repos;
 				self.app.scanning = false;
@@ -685,7 +744,14 @@ fn event_loop(terminal: &mut DefaultTerminal, rt: &mut Runtime, rx: &Receiver<Ms
 	let mut last_draw = Instant::now() - Duration::from_secs(10);
 	let mut dirty = true;
 	let mut last_frame = Instant::now();
+	let mut last_git = Instant::now();
 	while !rt.quit {
+		if let Some(id) = rt.app.git.as_ref().map(|g| g.id)
+			&& last_git.elapsed() >= GIT_REFRESH
+		{
+			last_git = Instant::now();
+			rt.effect(terminal, Effect::LoadGit(id))?;
+		}
 		if rt.app.animating() && last_frame.elapsed() >= FRAME {
 			rt.app.frame += 1;
 			last_frame = Instant::now();

@@ -260,6 +260,14 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
 		&& now() - at < FLASH_SECS
 	{
 		Line::from(Span::styled(format!("  {msg}"), Style::new().fg(WAITING)))
+	} else if app.git.is_some() {
+		key_hints(&[
+			("j k", "move"),
+			("tab", "fold"),
+			("J K", "scroll"),
+			("enter", "open"),
+			("g", "back"),
+		])
 	} else {
 		match app.screen {
 			Screen::Home => key_hints(&[

@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::config::expand_tilde;
 use crate::format::now;
+use crate::git_view::{self, GitRow, GitView};
 use crate::input::{LineInput, complete_path};
 use crate::lifecycle::KillPlan;
 use crate::picker;
@@ -47,6 +48,9 @@ pub enum Effect {
 	Create { group: Group, name: String },
 	AddProject(PathBuf),
 	ScanRepos,
+	LoadGit(Uuid),
+	GitDetail(Uuid, crate::git::Item),
+	GitPager(Uuid, crate::git::Item),
 	PrepareKill(Uuid),
 	Kill(Uuid),
 	Pause(Uuid),
@@ -61,6 +65,9 @@ pub struct App {
 	pub costs: HashMap<Uuid, f64>,
 	pub usage: HashMap<Uuid, crate::usage::Usage>,
 	pub repos: Vec<PathBuf>,
+	pub git: Option<GitView>,
+	pub git_status: HashMap<Uuid, crate::git::GitStatus>,
+	pub git_detail: Option<(crate::git::Item, String)>,
 	pub stats: HashMap<Uuid, (u32, u32)>,
 	pub prs: HashMap<Uuid, String>,
 	pub previews: HashMap<Uuid, String>,
@@ -102,6 +109,9 @@ impl App {
 			costs: HashMap::new(),
 			usage: HashMap::new(),
 			repos: Vec::new(),
+			git: None,
+			git_status: HashMap::new(),
+			git_detail: None,
 			stats: HashMap::new(),
 			prs: HashMap::new(),
 			previews: HashMap::new(),
@@ -208,6 +218,10 @@ impl App {
 		self.state.remove_session(id);
 		self.statuses.remove(&id);
 		self.costs.remove(&id);
+		self.git_status.remove(&id);
+		if self.git.as_ref().is_some_and(|g| g.id == id) {
+			self.git = None;
+		}
 		self.usage.remove(&id);
 		self.stats.remove(&id);
 		self.prs.remove(&id);
@@ -232,6 +246,133 @@ impl App {
 					rows::Glyph::Running | rows::Glyph::Waiting
 				)
 			})
+	}
+
+	pub fn git_rows(&self) -> Vec<GitRow> {
+		let Some(view) = &self.git else {
+			return vec![];
+		};
+		self.git_status
+			.get(&view.id)
+			.map(|s| git_view::rows(s, &view.collapsed))
+			.unwrap_or_default()
+	}
+
+	fn git_detail_effect(&mut self) -> Vec<Effect> {
+		let rows = self.git_rows();
+		let Some(view) = &mut self.git else {
+			return vec![];
+		};
+		view.scroll = 0;
+		let item = rows.get(view.cursor).and_then(git_view::item);
+		let current = self.git_detail.as_ref().map(|(i, _)| i);
+		if item.as_ref() == current {
+			return vec![];
+		}
+		self.git_detail = None;
+		item.map(|i| Effect::GitDetail(view.id, i))
+			.into_iter()
+			.collect()
+	}
+
+	pub fn git_loaded(&mut self, id: Uuid) -> Vec<Effect> {
+		let rows = self.git_rows();
+		let Some(view) = &mut self.git else {
+			return vec![];
+		};
+		if view.id != id {
+			return vec![];
+		}
+		if !view.placed {
+			view.placed = true;
+			view.cursor = rows
+				.iter()
+				.position(|r| matches!(r, GitRow::Commit(_)))
+				.or_else(|| rows.iter().position(git_view::selectable))
+				.unwrap_or(0);
+			return self.git_detail_effect();
+		}
+		if view.cursor >= rows.len() {
+			view.cursor = rows.len().saturating_sub(1);
+		}
+		vec![]
+	}
+
+	fn git_move(&mut self, down: bool) -> Vec<Effect> {
+		let rows = self.git_rows();
+		let Some(view) = &mut self.git else {
+			return vec![];
+		};
+		let next = if down {
+			(view.cursor + 1..rows.len()).find(|&i| git_view::selectable(&rows[i]))
+		} else {
+			(0..view.cursor)
+				.rev()
+				.find(|&i| git_view::selectable(&rows[i]))
+		};
+		match next {
+			Some(i) => {
+				view.cursor = i;
+				self.git_detail_effect()
+			}
+			None => vec![],
+		}
+	}
+
+	fn git_key(&mut self, key: KeyEvent, ctrl: bool) -> Vec<Effect> {
+		let id = self.git.as_ref().map(|g| g.id).unwrap_or_default();
+		match key.code {
+			KeyCode::Char('g') | KeyCode::Esc => {
+				self.git = None;
+				self.git_detail = None;
+				vec![]
+			}
+			KeyCode::Char('j') | KeyCode::Down => self.git_move(true),
+			KeyCode::Char('k') | KeyCode::Up => self.git_move(false),
+			KeyCode::Char('J') => {
+				if let Some(v) = &mut self.git {
+					v.scroll = v.scroll.saturating_add(3);
+				}
+				vec![]
+			}
+			KeyCode::Char('K') => {
+				if let Some(v) = &mut self.git {
+					v.scroll = v.scroll.saturating_sub(3);
+				}
+				vec![]
+			}
+			KeyCode::Tab => {
+				let rows = self.git_rows();
+				let Some(view) = &mut self.git else {
+					return vec![];
+				};
+				let Some(section) = git_view::section_of(&rows, view.cursor) else {
+					return vec![];
+				};
+				if !view.collapsed.remove(&section) {
+					view.collapsed.insert(section);
+				}
+				let rows = self.git_rows();
+				if let Some(view) = &mut self.git {
+					view.cursor = rows
+						.iter()
+						.position(|r| matches!(r, GitRow::Heading(s, _) if *s == section))
+						.unwrap_or(0);
+				}
+				self.git_detail_effect()
+			}
+			KeyCode::Enter => {
+				let rows = self.git_rows();
+				let cursor = self.git.as_ref().map_or(0, |g| g.cursor);
+				rows.get(cursor)
+					.and_then(git_view::item)
+					.map(|i| Effect::GitPager(id, i))
+					.into_iter()
+					.collect()
+			}
+			KeyCode::Char('q') | KeyCode::Char('?') => self.list_key(key, ctrl),
+			_ => vec![],
+		}
 	}
 
 	fn after(&mut self, f: impl FnOnce(&mut Self)) -> Vec<Effect> {
@@ -288,6 +429,9 @@ impl App {
 		}
 		if self.filter_editing {
 			return self.filter_key(key);
+		}
+		if self.git.is_some() {
+			return self.git_key(key, ctrl);
 		}
 		self.list_key(key, ctrl)
 	}
@@ -532,6 +676,16 @@ impl App {
 				}
 			}
 			KeyCode::Char('o') if !home => self.sort = self.sort.next(),
+			KeyCode::Char('g') => match &session {
+				Some(s) if s.group == Group::Global => self.flash("global sessions have no git"),
+				Some(s) => {
+					self.screen = Screen::Home;
+					self.git = Some(GitView::new(s.id));
+					self.git_detail = None;
+					out.push(Effect::LoadGit(s.id));
+				}
+				None => {}
+			},
 			KeyCode::Char('/') => {
 				self.filter = Some(self.filter.take().unwrap_or_default());
 				self.filter_editing = true;
@@ -1238,6 +1392,85 @@ mod tests {
 		let mut a = app();
 		a.on_key(ch('A'));
 		assert!(a.scanning);
+	}
+
+	fn git_fixture() -> crate::git::GitStatus {
+		use crate::git::{Change, Commit, GitStatus};
+		let c = |h: &str, ahead| Commit {
+			hash: h.into(),
+			subject: format!("s {h}"),
+			ahead,
+		};
+		GitStatus {
+			branch: "b".into(),
+			base: "origin/main".into(),
+			ahead: 2,
+			untracked: vec![],
+			changes: vec![Change {
+				code: "M".into(),
+				path: "README".into(),
+			}],
+			commits: vec![c("a1", true), c("a2", true), c("b1", false)],
+		}
+	}
+
+	#[test]
+	fn g_opens_git_for_project_sessions_only() {
+		let mut a = app();
+		select(&mut a, "confluence");
+		assert!(a.on_key(ch('g')).is_empty());
+		assert!(a.git.is_none());
+		assert!(a.message.as_ref().unwrap().0.contains("no git"));
+		select(&mut a, "vet partner");
+		let v = id(&a, "vet partner");
+		assert_eq!(a.on_key(ch('g')), [Effect::LoadGit(v)]);
+		assert_eq!(a.git.as_ref().map(|g| g.id), Some(v));
+		a.on_key(ch('g'));
+		assert!(a.git.is_none());
+		a.on_key(ch('g'));
+		a.on_key(key(KeyCode::Esc));
+		assert!(a.git.is_none());
+		a.on_key(ch('2'));
+		select(&mut a, "vet partner");
+		a.on_key(ch('g'));
+		assert_eq!(a.screen, Screen::Home);
+	}
+
+	#[test]
+	fn git_view_moves_folds_scrolls_and_opens() {
+		use crate::git::Item;
+		let mut a = app();
+		select(&mut a, "vet partner");
+		let v = id(&a, "vet partner");
+		a.on_key(ch('g'));
+		a.git_status.insert(v, git_fixture());
+		let commit = |h: &str| Item::Commit(h.into());
+		assert_eq!(a.git_loaded(v), [Effect::GitDetail(v, commit("a1"))]);
+		assert!(a.git_loaded(v).is_empty());
+		assert_eq!(a.on_key(ch('j')), [Effect::GitDetail(v, commit("a2"))]);
+		assert_eq!(a.on_key(ch('j')), [Effect::GitDetail(v, commit("b1"))]);
+		assert!(a.on_key(ch('j')).is_empty());
+		assert_eq!(selected_name(&a).as_deref(), Some("vet partner"));
+		a.on_key(ch('J'));
+		assert_eq!(a.git.as_ref().unwrap().scroll, 3);
+		a.on_key(ch('K'));
+		assert_eq!(a.git.as_ref().unwrap().scroll, 0);
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::GitPager(v, commit("b1"))]
+		);
+		a.on_key(key(KeyCode::Tab));
+		assert!(
+			a.git
+				.as_ref()
+				.unwrap()
+				.collapsed
+				.contains(&crate::git_view::Section::Commits)
+		);
+		assert_eq!(
+			a.on_key(ch('k')),
+			[Effect::GitDetail(v, Item::Change("README".into()))]
+		);
 	}
 
 	#[test]
