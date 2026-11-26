@@ -1,4 +1,5 @@
 mod dashboard;
+mod header;
 mod home;
 mod overlay;
 
@@ -109,11 +110,20 @@ struct Areas {
 	footer: Rect,
 }
 
+fn header_height(size: Rect) -> u16 {
+	if size.height >= 20 && size.width >= 60 {
+		header::HEIGHT
+	} else {
+		1
+	}
+}
+
 fn areas(size: Rect) -> Areas {
 	let row = |y: u16, h: u16| Rect::new(size.x, size.y + y, size.width, h).intersection(size);
+	let top = header_height(size).min(size.height);
 	Areas {
-		top: row(0, 1.min(size.height)),
-		body: row(1.min(size.height), size.height.saturating_sub(2)),
+		top: row(0, top),
+		body: row(top, size.height.saturating_sub(top + 1)),
 		footer: row(size.height.saturating_sub(1), 1.min(size.height)),
 	}
 }
@@ -221,7 +231,11 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>) {
 		return;
 	}
 	let a = areas(size);
-	f.render_widget(Paragraph::new(top_line(app, size.width)), a.top);
+	if a.top.height == header::HEIGHT {
+		header::draw(f, app, a.top);
+	} else {
+		f.render_widget(Paragraph::new(top_line(app, size.width)), a.top);
+	}
 	match app.screen {
 		Screen::Home => home::draw(f, app, labels, a.body, preview_area(size)),
 		Screen::Dashboard => dashboard::draw(f, app, labels, a.body),

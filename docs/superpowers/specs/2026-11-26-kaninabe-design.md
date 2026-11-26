@@ -184,6 +184,11 @@ name on the left and the number of waiting sessions on the right.
   `n start a session  ·  A add a project`.
 - On a terminal narrower than 100 columns the preview box is hidden and the
   sessions box takes the full width.
+- Both screens sit under a boxed header in the style of k9s, titled
+  `kaninabe <version>`. It shows the session and project count, the
+  non-zero status counts, the total cost and any active filter on the left,
+  and a `kaninabe` ASCII logo on the right. Below 20 rows or 60 columns the
+  header shrinks back to a single top line.
 
 ### Dashboard
 

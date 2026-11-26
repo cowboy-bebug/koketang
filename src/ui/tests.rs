@@ -163,8 +163,8 @@ fn home_shows_groups_and_footer() {
 	let s = screen(&lines);
 	assert!(s.contains("consultation"), "{s}");
 	assert!(s.contains("◆ vet partner"), "{s}");
-	assert!(lines[0].contains("◆ 2 waiting"), "{}", lines[0]);
-	assert!(lines[0].starts_with(" kaninabe"));
+	assert!(s.contains("◆ 2 waiting"), "{s}");
+	assert!(lines[0].starts_with("┌ kaninabe "), "{}", lines[0]);
 	assert!(lines[29].contains(HOME_FOOTER), "{}", lines[29]);
 	let global = lines.iter().position(|l| l.contains("global")).unwrap();
 	let consult = lines
@@ -235,9 +235,9 @@ fn dashboard_waiting_first() {
 	app.sync_selection();
 	let lines = render(&app, 160, 30);
 	assert!(
-		lines[1].contains("dashboard [7] · sort status"),
+		lines[6].contains("dashboard [7] · sort status"),
 		"{}",
-		lines[1]
+		lines[6]
 	);
 	assert!(!lines[0].contains("dashboard"), "{}", lines[0]);
 	let header = lines
@@ -484,14 +484,14 @@ fn dashboard_palette_follows_the_mockups() {
 #[test]
 fn home_draws_two_boxes() {
 	let lines = render(&fixture(), 120, 30);
-	assert!(lines[1].starts_with("┌ sessions [7] "), "{}", lines[1]);
-	let right: Vec<usize> = lines[1]
+	assert!(lines[6].starts_with("┌ sessions [7] "), "{}", lines[6]);
+	let right: Vec<usize> = lines[6]
 		.chars()
 		.enumerate()
 		.filter(|(_, c)| *c == '┌')
 		.map(|(i, _)| i)
 		.collect();
-	assert_eq!(right, [0, 36], "{}", lines[1]);
+	assert_eq!(right, [0, 36], "{}", lines[6]);
 	assert!(lines[28].starts_with('└'), "{}", lines[28]);
 }
 
@@ -514,9 +514,9 @@ fn preview_title_carries_details() {
 	app.costs.insert(id, 1.8);
 	let lines = render(&app, 120, 30);
 	assert!(
-		lines[1].contains("vet partner ─ elim/vet-partner ─ +214 −37 ─ !961 ─ $1.80"),
+		lines[6].contains("vet partner ─ elim/vet-partner ─ +214 −37 ─ !961 ─ $1.80"),
 		"{}",
-		lines[1]
+		lines[6]
 	);
 }
 
@@ -524,7 +524,7 @@ fn preview_title_carries_details() {
 fn preview_area_is_inside_box() {
 	assert_eq!(
 		preview_area(Rect::new(0, 0, 120, 30)),
-		Some(Rect::new(38, 2, 80, 26))
+		Some(Rect::new(38, 7, 80, 21))
 	);
 	assert_eq!(preview_area(Rect::new(0, 0, 90, 30)), None);
 }
@@ -671,4 +671,29 @@ fn dialogs_have_side_padding() {
 	});
 	let s = screen(&render(&app, 120, 30));
 	assert!(s.contains("│ vet partner"), "{s}");
+}
+
+#[test]
+fn header_shows_logo_counts_and_cost() {
+	let mut app = fixture();
+	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+	app.costs.insert(ids[1], 1.25);
+	let lines = render(&app, 120, 30);
+	let header = screen(&lines[..6]);
+	assert!(lines[0].starts_with("┌ kaninabe "), "{header}");
+	assert!(lines[5].starts_with('└'), "{header}");
+	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
+	assert!(header.contains("7 sessions in 4 projects"), "{header}");
+	assert!(header.contains("● 2 running"), "{header}");
+	assert!(header.contains("◆ 2 waiting"), "{header}");
+	assert!(header.contains("‖ 1 paused"), "{header}");
+	assert!(header.contains("$1.25"), "{header}");
+}
+
+#[test]
+fn short_terminal_keeps_a_one_line_top() {
+	let lines = render(&fixture(), 120, 16);
+	assert!(lines[0].starts_with(" kaninabe"), "{}", lines[0]);
+	assert!(lines[0].contains("◆ 2 waiting"), "{}", lines[0]);
+	assert!(lines[1].starts_with("┌ sessions"), "{}", lines[1]);
 }
