@@ -469,7 +469,7 @@ fn palette_follows_the_mockups() {
 	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
 	assert_eq!(style_of(&app, 120, 30, "enter").fg, Some(Color::Blue));
 	assert_eq!(style_of(&app, 120, 30, "attach").fg, Some(Color::Reset));
-	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Reset));
+	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Green));
 }
 
 #[test]
@@ -1273,5 +1273,5 @@ fn idle_is_filled_and_paused_is_empty() {
 	assert!(s.contains("● confluence"), "{s}");
 	assert!(s.contains("○ ezyvet-deepdive"), "{s}");
 	assert_eq!(style_of(&app, 120, 30, "○ ezyvet").fg, Some(Color::DarkGray));
-	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Reset));
+	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Green));
 }
