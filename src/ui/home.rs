@@ -9,17 +9,19 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
-	WAITING, context_style, cursor_line, diff_spans, dim, heading, key, list_width, model, name,
-	pad, pad_left, panel, pr, session_glyph,
+	GUTTER, WAITING, context_style, cursor_line, diff_spans, dim, heading, key, list_width, model,
+	name, pad, pad_left, panel, pr, session_glyph,
 };
 use crate::app::{App, Selection};
 use crate::cost;
-use crate::format::{ago, now};
+use crate::format::{ago, now, truncate};
 use crate::git::GitStatus;
 use crate::git_view::{self, GitRow, Section};
 use crate::lifecycle::worktree_missing;
 use crate::rows::{self, Row};
 use crate::state::Group;
+use crate::status::last_line;
+use unicode_width::UnicodeWidthStr;
 
 const AGO_WIDTH: usize = 4;
 const COST_WIDTH: usize = 6;
@@ -40,8 +42,21 @@ pub fn draw(
 		list_width(body.width)
 	} else {
 		body.width
+	}
+	.min(body.width);
+	let rows = app.visible_rows();
+	let gaps = rows
+		.iter()
+		.skip(1)
+		.filter(|r| matches!(r, Row::Heading { .. }))
+		.count();
+	let wanted = (rows.len() + gaps) as u16 + 2;
+	let list_h = if empty || wanted + DETAILS_MIN > body.height {
+		body.height
+	} else {
+		wanted
 	};
-	let list = Rect::new(body.x, body.y, list_w.min(body.width), body.height);
+	let list = Rect::new(body.x, body.y, list_w, list_h);
 	let title = Line::from(Span::styled(
 		format!(" sessions [{}] ", app.state.sessions.len()),
 		heading(),
@@ -50,15 +65,134 @@ pub fn draw(
 	let inner = block.inner(list);
 	f.render_widget(block, list);
 	draw_list(f, app, inner);
+	if list_h < body.height {
+		let details = Rect::new(body.x, body.y + list_h, list_w, body.height - list_h);
+		draw_details(f, app, labels, details);
+	}
 	if let Some(content) = preview {
 		let outer = Rect::new(
-			body.x + list_w,
+			body.x + list_w + GUTTER,
 			body.y,
-			body.width.saturating_sub(list_w),
+			body.width.saturating_sub(list_w + GUTTER),
 			body.height,
 		);
 		draw_preview(f, app, labels, outer, content);
 	}
+}
+
+const DETAILS_MIN: u16 = 8;
+const LABEL_W: usize = 9;
+
+fn fact(label: &str, value: Vec<Span<'static>>) -> Line<'static> {
+	let mut spans = vec![Span::styled(pad(label, LABEL_W), dim())];
+	spans.extend(value);
+	Line::from(spans)
+}
+
+fn wrap(text: &str, width: usize) -> Vec<String> {
+	let mut lines = Vec::new();
+	let mut current = String::new();
+	for word in text.split_whitespace() {
+		let w = UnicodeWidthStr::width(word);
+		let used = UnicodeWidthStr::width(current.as_str());
+		if !current.is_empty() && used + 1 + w > width {
+			lines.push(std::mem::take(&mut current));
+		}
+		if !current.is_empty() {
+			current.push(' ');
+		}
+		current.push_str(word);
+	}
+	if !current.is_empty() {
+		lines.push(current);
+	}
+	lines
+}
+
+fn draw_details(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, area: Rect) {
+	let (title, lines) = match &app.selection {
+		Some(Selection::Session(id)) => match app.state.session(*id) {
+			Some(s) => (s.name.clone(), session_facts(app, labels, s, area.width)),
+			None => (String::new(), vec![]),
+		},
+		Some(Selection::Heading(g)) => {
+			let n = app.state.sessions_in(g).count();
+			let mut lines = vec![fact("sessions", vec![Span::raw(n.to_string())])];
+			if let Group::Project(p) = g {
+				lines.push(fact("path", vec![Span::raw(app.tilde_path(p))]));
+			}
+			(rows::group_label(g, labels), lines)
+		}
+		None => (String::new(), vec![]),
+	};
+	let block = panel(Line::from(Span::styled(format!(" {title} "), heading())));
+	let inner = block.inner(area);
+	f.render_widget(block, area);
+	let inner = Rect::new(
+		inner.x + 1,
+		inner.y,
+		inner.width.saturating_sub(2),
+		inner.height,
+	);
+	f.render_widget(Paragraph::new(lines), inner);
+}
+
+fn session_facts(
+	app: &App,
+	labels: &HashMap<PathBuf, String>,
+	s: &crate::state::Session,
+	width: u16,
+) -> Vec<Line<'static>> {
+	let room = (width as usize).saturating_sub(LABEL_W + 4);
+	let mut lines = vec![fact(
+		"project",
+		vec![Span::raw(rows::group_label(&s.group, labels))],
+	)];
+	if let Some(b) = &s.branch {
+		lines.push(fact("branch", vec![Span::raw(truncate(b, room))]));
+	}
+	let diff = diff_spans(app.stats.get(&s.id));
+	if !diff.is_empty() {
+		lines.push(fact("diff", diff));
+	}
+	if let Some(p) = app.prs.get(&s.id) {
+		lines.push(fact("PR", vec![Span::styled(p.clone(), pr())]));
+	}
+	if let Some(u) = app.usage.get(&s.id) {
+		let mut v = Vec::new();
+		if let Some(m) = &u.model {
+			v.push(Span::styled(m.clone(), model()));
+		}
+		if let Some(p) = u.context_pct {
+			if !v.is_empty() {
+				v.push(Span::styled(" · ", dim()));
+			}
+			v.push(Span::styled(format!("{p}% ctx"), context_style(p)));
+		}
+		if !v.is_empty() {
+			lines.push(fact("model", v));
+		}
+	}
+	if let Some(c) = app.costs.get(&s.id) {
+		lines.push(fact("cost", vec![Span::raw(cost::format(*c))]));
+	}
+	let t = now();
+	lines.push(fact(
+		"age",
+		vec![
+			Span::raw(ago(t - s.created_at)),
+			Span::styled("  active ", dim()),
+			Span::raw(ago(t - rows::active_at(s, &app.statuses))),
+		],
+	));
+	let last = last_line(s.paused, app.statuses.get(&s.id));
+	if !last.is_empty() {
+		for (i, l) in wrap(&last, room).into_iter().enumerate() {
+			let label = if i == 0 { "last" } else { "" };
+			lines.push(fact(label, vec![Span::raw(l)]));
+		}
+	}
+	lines
 }
 
 fn draw_list(f: &mut Frame, app: &App, area: Rect) {
@@ -208,46 +342,7 @@ fn draw_preview(
 		Span::styled(s.name.clone(), heading()),
 		Span::raw(" "),
 	]);
-	let mut facts: Vec<Vec<Span<'static>>> = vec![
-		s.branch
-			.iter()
-			.map(|b| Span::styled(b.clone(), dim()))
-			.collect(),
-		diff_spans(app.stats.get(&s.id)),
-		app.prs
-			.get(&s.id)
-			.map(|p| Span::styled(p.clone(), pr()))
-			.into_iter()
-			.collect(),
-		app.usage
-			.get(&s.id)
-			.and_then(|u| u.model.clone())
-			.map(|m| Span::styled(m, model()))
-			.into_iter()
-			.collect(),
-		app.usage
-			.get(&s.id)
-			.and_then(|u| u.context_pct)
-			.map(|p| Span::styled(format!("{p}% ctx"), context_style(p)))
-			.into_iter()
-			.collect(),
-		app.costs
-			.get(&s.id)
-			.map(|c| Span::styled(cost::format(*c), dim()))
-			.into_iter()
-			.collect(),
-	];
-	facts.retain(|f| !f.is_empty());
-	let mut bottom = vec![Span::raw(" ")];
-	for (i, f) in facts.into_iter().enumerate() {
-		if i > 0 {
-			bottom.push(Span::styled(" · ", dim()));
-		}
-		bottom.extend(f);
-	}
-	bottom.push(Span::raw(" "));
-	let block = panel(title).title_bottom(Line::from(bottom).right_aligned());
-	f.render_widget(block, outer);
+	f.render_widget(panel(title), outer);
 	if git_open {
 		draw_git(f, app, content);
 		return;

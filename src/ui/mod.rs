@@ -18,6 +18,8 @@ use crate::format::{now, truncate};
 use crate::rows::{self, Glyph};
 use crate::state::Session;
 
+pub const GUTTER: u16 = 1;
+
 pub fn list_width(total: u16) -> u16 {
 	(total * 3 / 10).clamp(36, 50)
 }
@@ -173,10 +175,12 @@ fn header_height(size: Rect) -> u16 {
 fn areas(size: Rect) -> Areas {
 	let row = |y: u16, h: u16| Rect::new(size.x, size.y + y, size.width, h).intersection(size);
 	let top = header_height(size).min(size.height);
+	let gap = u16::from(top == header::HEIGHT);
+	let body_y = top + 1 + gap;
 	Areas {
 		top: row(0, top),
 		tabs: row(top, 1.min(size.height.saturating_sub(top))),
-		body: row(top + 1, size.height.saturating_sub(top + 2)),
+		body: row(body_y, size.height.saturating_sub(body_y + 1)),
 		footer: row(size.height.saturating_sub(1), 1.min(size.height)),
 	}
 }
@@ -187,9 +191,10 @@ pub fn preview_area(size: Rect) -> Option<Rect> {
 	}
 	let body = areas(size).body;
 	let r = Rect::new(
-		body.x + list_width(size.width) + 2,
+		body.x + list_width(size.width) + GUTTER + 2,
 		body.y + 1,
-		body.width.saturating_sub(list_width(size.width) + 4),
+		body.width
+			.saturating_sub(list_width(size.width) + GUTTER + 4),
 		body.height.saturating_sub(2),
 	);
 	(r.width > 0 && r.height > 0).then_some(r)

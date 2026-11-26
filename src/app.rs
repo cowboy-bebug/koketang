@@ -428,6 +428,10 @@ impl App {
 			.collect()
 	}
 
+	pub fn tilde_path(&self, p: &std::path::Path) -> String {
+		self.tilde(p)
+	}
+
 	fn tilde(&self, p: &std::path::Path) -> String {
 		match p.strip_prefix(&self.home) {
 			Ok(rest) if rest.as_os_str().is_empty() => "~".into(),

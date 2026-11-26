@@ -189,6 +189,14 @@ shows the app name on the left and the number of waiting sessions on the right.
   sessions box takes the full width.
 - The sessions box takes about 30% of the width, between 36 and 50 columns,
   and a blank line separates each group from the one above it.
+- The sessions box is only as tall as its rows. Below it, a details box shows
+  the selected session's project, branch, diff, PR, model and context, cost, age
+  and last activity, and LAST wrapped to fit. A selected heading shows its
+  session count and path. When the whole list and an eight-row details box don't
+  both fit, the list takes the full column and the details box is left out.
+- Panels sit one column apart, about 8px, the closest a terminal gets to the
+  common 8-point spacing grid, so separate panels read as separate. A blank row
+  separates the tab strip from the panels, except on terminals under 20 rows.
 - A tab strip sits between the header and the panels, reading `1 home   2
   dashboard`. It works like a row above the list. `k` at the top of the list
   moves the cursor onto it, `h` and `l` then switch tabs, and `j` goes back

@@ -205,7 +205,6 @@ fn preview_shows_header_and_tail() {
 	app.previews.insert(id, pane);
 	let lines = render(&app, 120, 30);
 	let s = screen(&lines);
-	assert!(s.contains("elim/vet-partner · +214 −37 · !961"), "{s}");
 	assert!(s.contains("line 80"), "{s}");
 	assert!(!s.contains("line 1 "), "{s}");
 }
@@ -255,9 +254,9 @@ fn dashboard_waiting_first() {
 	app.sync_selection();
 	let lines = render(&app, 160, 30);
 	assert!(
-		lines[7].contains("sessions [7] · sort status"),
+		lines[8].contains("sessions [7] · sort status"),
 		"{}",
-		lines[7]
+		lines[8]
 	);
 	assert!(!lines[0].contains("dashboard"), "{}", lines[0]);
 	let header = lines
@@ -487,7 +486,7 @@ fn palette_follows_the_mockups() {
 		style_of(&app, 120, 30, "squad clone").fg,
 		Some(Color::Reset)
 	);
-	assert_eq!(style_of(&app, 120, 30, "!961").fg, Some(Color::Blue));
+	assert_eq!(style_of(&app, 120, 40, "!961").fg, Some(Color::Blue));
 	let sel = style_of(&app, 120, 30, "◎ vet partner");
 	assert_eq!((sel.fg, sel.bg), (Some(Color::Green), Some(Color::Reset)));
 	assert!(marked(&app, 120, 30, "◎ vet partner"));
@@ -517,14 +516,14 @@ fn dashboard_palette_follows_the_mockups() {
 #[test]
 fn home_draws_two_boxes() {
 	let lines = render(&fixture(), 120, 30);
-	assert!(lines[7].starts_with("┌ sessions [7] "), "{}", lines[7]);
-	let right: Vec<usize> = lines[7]
+	assert!(lines[8].starts_with("┌ sessions [7] "), "{}", lines[8]);
+	let right: Vec<usize> = lines[8]
 		.chars()
 		.enumerate()
 		.filter(|(_, c)| *c == '┌')
 		.map(|(i, _)| i)
 		.collect();
-	assert_eq!(right, [0, 36], "{}", lines[7]);
+	assert_eq!(right, [0, 37], "{}", lines[8]);
 	assert!(lines[28].starts_with('└'), "{}", lines[28]);
 }
 
@@ -542,29 +541,20 @@ fn home_row_shows_cost() {
 
 #[test]
 fn preview_title_carries_details() {
-	let mut app = fixture();
-	let id = app.selected_session().unwrap().id;
-	app.costs.insert(id, 1.8);
-	app.usage.insert(id, usage(Some("Opus 5.5"), Some(6), 0));
-	let lines = render(&app, 140, 30);
+	let lines = render(&fixture(), 140, 30);
 	assert!(
-		lines[7].contains("preview  git ─ vet partner ─"),
+		lines[8].contains("preview  git ─ vet partner ─"),
 		"{}",
-		lines[7]
+		lines[8]
 	);
-	assert!(!lines[7].contains("elim/vet-partner"), "{}", lines[7]);
-	assert!(
-		lines[28].contains("elim/vet-partner · +214 −37 · !961 · Opus 5.5 · 6% ctx · $1.80 ┘"),
-		"{}",
-		lines[28]
-	);
+	assert!(!lines[8].contains("elim/vet-partner"), "{}", lines[8]);
 }
 
 #[test]
 fn preview_area_is_inside_box() {
 	assert_eq!(
 		preview_area(Rect::new(0, 0, 120, 30)),
-		Some(Rect::new(38, 8, 80, 20))
+		Some(Rect::new(39, 9, 79, 19))
 	);
 	assert_eq!(preview_area(Rect::new(0, 0, 90, 30)), None);
 }
@@ -915,7 +905,6 @@ fn panel_titles_use_the_text_colour_not_the_border_colour() {
 	}
 	let id = app.selected_session().unwrap().id;
 	app.costs.insert(id, 1.8);
-	assert_eq!(style_of(&app, 140, 30, "$1.80 ┘").fg, Some(Color::DarkGray));
 	app.dialog = Some(Dialog::Help);
 	assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Reset));
 }
@@ -1119,19 +1108,19 @@ fn filter_line_hints_ctrl_j_and_k() {
 fn list_width_scales_with_the_window() {
 	let col = |w: u16| {
 		let lines = render(&fixture(), w, 30);
-		lines[7]
+		lines[8]
 			.chars()
 			.enumerate()
 			.filter(|(_, c)| *c == '┌')
 			.map(|(i, _)| i)
 			.nth(1)
 	};
-	assert_eq!(col(120), Some(36));
-	assert_eq!(col(160), Some(48));
-	assert_eq!(col(220), Some(50));
+	assert_eq!(col(120), Some(37));
+	assert_eq!(col(160), Some(49));
+	assert_eq!(col(220), Some(51));
 	assert_eq!(
 		preview_area(Rect::new(0, 0, 160, 30)).map(|r| r.x),
-		Some(50)
+		Some(51)
 	);
 }
 
@@ -1153,7 +1142,7 @@ fn groups_are_separated_by_a_blank_line() {
 		.iter()
 		.position(|l| list(l).contains("▾ global"))
 		.unwrap();
-	assert_eq!(first, 8, "no gap above the first group");
+	assert_eq!(first, 9, "no gap above the first group");
 }
 
 #[test]
@@ -1263,7 +1252,7 @@ fn dashboard_strip_leaves_counts_and_cost_to_the_header() {
 	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
 	app.costs.insert(ids[1], 2.0);
 	let lines = render(&app, 160, 30);
-	let strip = &lines[8];
+	let strip = &lines[9];
 	assert!(strip.contains("+214 −37"), "{strip}");
 	assert!(strip.contains("1 PR"), "{strip}");
 	assert!(!strip.contains("running"), "{strip}");
@@ -1295,4 +1284,84 @@ fn every_status_glyph_is_green() {
 			"{needle}"
 		);
 	}
+}
+
+fn corners(line: &str) -> Vec<usize> {
+	line.chars()
+		.enumerate()
+		.filter(|(_, c)| *c == '┌')
+		.map(|(i, _)| i)
+		.collect()
+}
+
+#[test]
+fn panels_have_a_one_column_gutter_and_tabs_have_room() {
+	let lines = render(&fixture(), 120, 40);
+	assert!(lines[6].contains("1 home"), "{}", lines[6]);
+	assert_eq!(lines[7].trim(), "", "{}", lines[7]);
+	assert_eq!(corners(&lines[8]), [0, 37], "{}", lines[8]);
+	assert_eq!(
+		preview_area(Rect::new(0, 0, 120, 40)),
+		Some(Rect::new(39, 9, 79, 29))
+	);
+}
+
+#[test]
+fn session_list_fits_its_rows_and_details_fill_the_rest() {
+	let lines = render(&fixture(), 120, 40);
+	let left = |l: &String| l.chars().take(36).collect::<String>();
+	let bottom = lines
+		.iter()
+		.skip(9)
+		.position(|l| left(l).starts_with('└'))
+		.map(|i| i + 9)
+		.unwrap();
+	assert!(bottom < 30, "list box should end early, ended at {bottom}");
+	assert!(
+		left(&lines[bottom + 1]).starts_with("┌ vet partner "),
+		"{}",
+		lines[bottom + 1]
+	);
+	let details: String = lines[bottom + 1..39]
+		.iter()
+		.map(left)
+		.collect::<Vec<_>>()
+		.join("\n");
+	for want in [
+		"project",
+		"consultation",
+		"branch",
+		"elim/vet-partner",
+		"diff",
+		"+214 −37",
+		"!961",
+		"age",
+		"last",
+		"needs permission",
+	] {
+		assert!(details.contains(want), "{want}\n{details}");
+	}
+}
+
+#[test]
+fn details_follow_the_selection_and_show_cost_and_model() {
+	let mut app = fixture();
+	let id = app.selected_session().unwrap().id;
+	app.costs.insert(id, 1.8);
+	app.usage.insert(id, usage(Some("Opus 5.5"), Some(6), 0));
+	let s = screen(&render(&app, 120, 40));
+	assert!(s.contains("Opus 5.5 · 6% ctx"), "{s}");
+	assert!(s.contains("cost     $1.80"), "{s}");
+	let mut heading = fixture();
+	heading.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
+	heading.sync_selection();
+	let s = screen(&render(&heading, 120, 40));
+	assert!(s.contains("┌ consultation "), "{s}");
+}
+
+#[test]
+fn preview_bottom_border_is_plain_again() {
+	let lines = render(&fixture(), 120, 40);
+	let last = lines.iter().rposition(|l| l.contains('┘')).unwrap();
+	assert!(!lines[last].contains("elim/vet-partner"), "{}", lines[last]);
 }
