@@ -1179,3 +1179,25 @@ fn commit_hashes_are_yellow() {
 	assert_eq!(st.fg, Some(Color::Yellow));
 	assert!(!st.add_modifier.contains(Modifier::BOLD));
 }
+
+#[test]
+fn git_detail_draws_a_rule_between_message_and_diff() {
+	use crate::git::Item;
+	let mut app = with_git_view();
+	app.git_detail = Some((
+		Item::Commit("a1".into()),
+		"commit a1\n\n    the message\n---\n README | 1 +\n\ndiff --git a/README b/README\n--- a/README\n+++ b/README\n".into(),
+	));
+	let lines = render(&app, 140, 40);
+	let at = lines
+		.iter()
+		.position(|l| l.contains("the message"))
+		.unwrap();
+	let rule = lines[at + 1..]
+		.iter()
+		.find(|l| l.contains("──────────"))
+		.expect("a rule after the message");
+	assert!(!rule.contains("---"), "{rule}");
+	assert!(!lines.iter().any(|l| l.trim_matches(['│', ' ']) == "---"));
+	assert!(lines.iter().any(|l| l.contains("--- a/README")));
+}

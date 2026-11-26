@@ -362,10 +362,19 @@ fn draw_git(f: &mut Frame, app: &App, content: Rect) {
 		content.height - list_h - 1,
 	);
 	let text = match &app.git_detail {
-		Some((_, raw)) => raw
-			.as_str()
-			.into_text()
-			.unwrap_or_else(|_| Text::raw(raw.clone())),
+		Some((_, raw)) => {
+			let mut t = raw
+				.as_str()
+				.into_text()
+				.unwrap_or_else(|_| Text::raw(raw.clone()));
+			for line in &mut t.lines {
+				let plain: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+				if plain.trim_end() == "---" {
+					*line = Line::styled("─".repeat(width), dim());
+				}
+			}
+			t
+		}
 		None if rows.get(view.cursor).and_then(git_view::item).is_some() => {
 			Text::styled("loading…", dim())
 		}
