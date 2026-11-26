@@ -290,12 +290,16 @@ impl App {
 			} => {
 				let matches = self.picker_matches(&input.text);
 				let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+				let typed = input.text.trim();
+				let path_like = typed.starts_with(['/', '~', '.']);
 				match key.code {
 					KeyCode::Enter => {
+						let existing = path_like && expand_tilde(typed, &self.home).is_dir();
 						let text = matches
 							.get(selected)
+							.filter(|_| !existing)
 							.cloned()
-							.unwrap_or_else(|| input.text.trim().to_string());
+							.unwrap_or_else(|| typed.to_string());
 						if !text.is_empty() {
 							return vec![Effect::AddProject(expand_tilde(&text, &self.home))];
 						}
@@ -307,7 +311,7 @@ impl App {
 						selected = (selected + 1).min(matches.len().saturating_sub(1))
 					}
 					KeyCode::Tab => {
-						input = match matches.get(selected) {
+						input = match matches.get(selected).filter(|_| !path_like) {
 							Some(m) => LineInput::new(m.clone()),
 							None => LineInput::new(complete_path(&input.text, &self.home)),
 						};
@@ -722,6 +726,23 @@ mod tests {
 		assert_eq!(
 			a.on_key(key(KeyCode::Enter)),
 			[Effect::AddProject("/h/new/thing".into())]
+		);
+	}
+
+	#[test]
+	fn an_existing_typed_path_beats_fuzzy_matches() {
+		let d = tempfile::tempdir().unwrap();
+		std::fs::create_dir_all(d.path().join(".dotfiles")).unwrap();
+		std::fs::create_dir_all(d.path().join("x.dotnet")).unwrap();
+		let mut a = App::new(State::default(), d.path().into(), d.path().into());
+		a.repos = vec![d.path().join("x.dotnet")];
+		a.on_key(ch('A'));
+		type_text(&mut a, "~/.dot");
+		a.on_key(key(KeyCode::Tab));
+		assert_eq!(add_input(&a), "~/.dotfiles/");
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::AddProject(d.path().join(".dotfiles/"))]
 		);
 	}
 

@@ -617,6 +617,13 @@ fn help_has_sections() {
 			.any(|l| l.contains("Navigate") && l.contains("Projects")),
 		"{s}"
 	);
+	let small = render(&app, 80, 24);
+	let small_s = screen(&small);
+	for line in [
+		"Navigate", "Projects", "General", "Status", "ctrl-q", "starting",
+	] {
+		assert!(small_s.contains(line), "{small_s}");
+	}
 	let narrow = screen(&render(&app, 60, 60));
 	for section in ["Navigate", "Sessions", "Projects", "General", "Status"] {
 		assert!(narrow.contains(section), "{narrow}");

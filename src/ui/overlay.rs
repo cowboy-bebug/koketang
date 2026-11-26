@@ -24,23 +24,23 @@ const LEFT: [Section; 2] = [
 			("j k ↑ ↓", "move"),
 			("enter l", "attach"),
 			("tab", "collapse or expand a group"),
-			("/", "filter by name, project or branch"),
+			("/", "filter sessions"),
 			("d", "toggle the dashboard"),
 			("o", "cycle dashboard sort"),
-			("esc", "close a dialog or clear the filter"),
+			("esc", "close dialog, clear filter"),
 		],
 	),
 	(
 		"Sessions",
 		&[
-			("n", "new session here, or global"),
+			("n", "new session"),
 			("r", "rename"),
 			("J K", "move up or down"),
 			("s", "shell in its folder"),
 			("v", "full diff against the base"),
 			("p", "pause or resume"),
 			("ctrl-d", "kill"),
-			("ctrl-q", "detach, from inside a session"),
+			("ctrl-q", "detach (inside a session)"),
 		],
 	),
 ];
@@ -58,7 +58,7 @@ const RIGHT: [Section; 3] = [
 		"General",
 		&[
 			("?", "this help"),
-			("q", "quit, sessions keep running"),
+			("q", "quit (sessions keep going)"),
 			("ctrl-c", "quit right away"),
 		],
 	),
@@ -75,7 +75,7 @@ const RIGHT: [Section; 3] = [
 ];
 
 const KEY_W: usize = 9;
-const DESC_W: usize = 34;
+const DESC_W: usize = 26;
 
 fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {
 	let mut lines = Vec::new();
