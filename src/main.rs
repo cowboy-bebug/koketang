@@ -118,7 +118,7 @@ fn start() -> Result<ExitCode> {
 		.map(Into::into)
 		.context("HOME is not set")?;
 	let tmux = Tmux {
-		socket: "kaninabe".into(),
+		socket: tmux::socket_name(std::env::var("KANINABE_SOCKET").ok()),
 		conf: paths.tmux_conf.clone(),
 	};
 	tmux.write_conf()?;

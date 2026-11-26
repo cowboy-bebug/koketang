@@ -204,6 +204,11 @@ impl Tmux {
 	}
 }
 
+pub fn socket_name(env: Option<String>) -> String {
+	env.filter(|s| !s.is_empty())
+		.unwrap_or_else(|| "kaninabe".into())
+}
+
 pub fn means_no_server(stderr: &str) -> bool {
 	stderr.contains("no server running")
 		|| (stderr.contains("error connecting to") && stderr.contains("No such file or directory"))
@@ -212,6 +217,13 @@ pub fn means_no_server(stderr: &str) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn socket_name_defaults_and_overrides() {
+		assert_eq!(socket_name(None), "kaninabe");
+		assert_eq!(socket_name(Some("".into())), "kaninabe");
+		assert_eq!(socket_name(Some("kn-sample".into())), "kn-sample");
+	}
 
 	#[test]
 	fn only_missing_server_means_no_sessions() {
