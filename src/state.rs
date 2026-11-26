@@ -35,7 +35,7 @@ pub struct State {
 
 impl Session {
 	pub fn tmux_name(&self) -> String {
-		format!("kn-{}", &self.id.simple().to_string()[..8])
+		format!("kn-{}", crate::slug::short_id(&self.id))
 	}
 }
 
