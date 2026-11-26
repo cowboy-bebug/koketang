@@ -7,7 +7,7 @@ pub const TMUX_CONF: &str = "set -g status on
 set -g status-position top
 set -g status-style \"bg=yellow,fg=black\"
 set -g status-left-length 120
-set -g status-left \"#[bold] kaninabe #[nobold]│ #[bold]#{@kn_label}#[nobold]#{?#{==:#{window_index},1}, · shell,} \"
+set -g status-left \" kaninabe │ #[bold]#{@kn_label}#[nobold]#{?#{==:#{window_index},1}, · shell,} \"
 set -g status-right \"shift-↑ scroll · ctrl-q detach \"
 set -g window-status-format \"\"
 set -g window-status-current-format \"\"
