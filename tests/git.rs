@@ -147,3 +147,31 @@ fn origin_url_and_merge_base() {
 	let head = git(&r.work, &["rev-parse", "HEAD"]);
 	assert_eq!(kg::merge_base(&r.work, "origin/main").unwrap(), head.trim());
 }
+
+#[test]
+fn shortstat_counts_untracked_files() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/untracked");
+	kg::worktree_add(&r.work, &wt, "untracked", "origin/main").unwrap();
+	std::fs::write(wt.join("new file.txt"), "a\nb").unwrap();
+	std::fs::write(wt.join("README"), "bye\n").unwrap();
+	assert_eq!(kg::shortstat(&wt, "origin/main").unwrap(), (3, 1));
+}
+
+#[test]
+fn diff_command_includes_untracked_files() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/diffcmd");
+	kg::worktree_add(&r.work, &wt, "diffcmd", "origin/main").unwrap();
+	std::fs::write(wt.join("new file.txt"), "fresh\n").unwrap();
+	std::fs::write(wt.join("README"), "bye\n").unwrap();
+	let out = kg::diff_command(&wt, "origin/main")
+		.unwrap()
+		.env("GIT_PAGER", "cat")
+		.output()
+		.unwrap();
+	let text = String::from_utf8_lossy(&out.stdout);
+	assert!(text.contains("new file.txt"), "{text}");
+	assert!(text.contains("fresh"), "{text}");
+	assert!(text.contains("bye"), "{text}");
+}

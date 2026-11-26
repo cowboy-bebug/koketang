@@ -15,6 +15,7 @@ fn run(dir: &Path, args: &[&str]) -> Result<Output> {
 		.arg(dir)
 		.args(args)
 		.env("GIT_TERMINAL_PROMPT", "0")
+		.stdin(std::process::Stdio::null())
 		.output()?)
 }
 
@@ -61,7 +62,7 @@ pub fn resolve_base(repo: &Path, configured: Option<&str>) -> Result<Base> {
 	}
 	let mut fetch_failed = false;
 	if origin_url(repo).is_some() {
-		fetch_failed = ok(repo, &["fetch", "--quiet", "origin"]).is_err();
+		fetch_failed = fetch(repo).is_err();
 		let remote = ok(
 			repo,
 			&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
@@ -157,6 +158,33 @@ pub fn merge_base(worktree: &Path, base: &str) -> Result<String> {
 	ok(worktree, &["merge-base", base, "HEAD"])
 }
 
+fn untracked(worktree: &Path) -> Result<Vec<PathBuf>> {
+	let out = ok(
+		worktree,
+		&["ls-files", "-z", "--others", "--exclude-standard"],
+	)?;
+	Ok(out
+		.split('\0')
+		.filter(|p| !p.is_empty())
+		.map(|p| worktree.join(p))
+		.collect())
+}
+
+fn line_count(path: &Path) -> u32 {
+	const MAX: u64 = 4 * 1024 * 1024;
+	if std::fs::metadata(path).map_or(true, |m| !m.is_file() || m.len() > MAX) {
+		return 0;
+	}
+	let Ok(bytes) = std::fs::read(path) else {
+		return 0;
+	};
+	if bytes.contains(&0) || bytes.is_empty() {
+		return 0;
+	}
+	let newlines = bytes.iter().filter(|b| **b == b'\n').count() as u32;
+	newlines + u32::from(bytes.last() != Some(&b'\n'))
+}
+
 pub fn shortstat(worktree: &Path, base: &str) -> Result<(u32, u32)> {
 	let mb = merge_base(worktree, base)?;
 	let out = ok(worktree, &["diff", "--shortstat", &mb])?;
@@ -167,5 +195,67 @@ pub fn shortstat(worktree: &Path, base: &str) -> Result<(u32, u32)> {
 			.and_then(|n| n.parse().ok())
 			.unwrap_or(0)
 	};
-	Ok((count("insertion"), count("deletion")))
+	let added: u32 = untracked(worktree)?.iter().map(|p| line_count(p)).sum();
+	Ok((count("insertion") + added, count("deletion")))
+}
+
+const DIFF_SCRIPT: &str = r#"{ git diff --color=always "$1"; git ls-files -z --others --exclude-standard | xargs -0 -I{} git diff --color=always --no-index -- /dev/null {}; } | $(git var GIT_PAGER)"#;
+
+pub fn diff_command(worktree: &Path, base: &str) -> Result<Command> {
+	let mb = merge_base(worktree, base)?;
+	let mut cmd = Command::new("sh");
+	cmd.current_dir(worktree)
+		.args(["-c", DIFF_SCRIPT, "sh", &mb]);
+	Ok(cmd)
+}
+
+pub fn batch_ssh(env: Option<&str>, configured: Option<&str>) -> Option<String> {
+	let set = |v: Option<&str>| v.is_some_and(|v| !v.trim().is_empty());
+	if set(env) || set(configured) {
+		return None;
+	}
+	Some("ssh -o BatchMode=yes -o ConnectTimeout=10".into())
+}
+
+fn fetch(repo: &Path) -> Result<()> {
+	let configured = ok(repo, &["config", "core.sshCommand"]).ok();
+	let mut cmd = Command::new("git");
+	cmd.arg("-C")
+		.arg(repo)
+		.args(["fetch", "--quiet", "origin"])
+		.env("GIT_TERMINAL_PROMPT", "0")
+		.stdin(std::process::Stdio::null());
+	if let Some(ssh) = batch_ssh(
+		std::env::var("GIT_SSH_COMMAND").ok().as_deref(),
+		configured.as_deref(),
+	) {
+		cmd.env("GIT_SSH_COMMAND", ssh);
+	}
+	let out = cmd.output()?;
+	if !out.status.success() {
+		bail!(
+			"git fetch failed: {}",
+			String::from_utf8_lossy(&out.stderr).trim()
+		);
+	}
+	Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn fetch_ssh_never_prompts_unless_user_configured_ssh() {
+		assert_eq!(
+			batch_ssh(None, None).as_deref(),
+			Some("ssh -o BatchMode=yes -o ConnectTimeout=10")
+		);
+		assert_eq!(batch_ssh(Some("ssh -i k"), None), None);
+		assert_eq!(batch_ssh(None, Some("ssh -i k")), None);
+		assert_eq!(
+			batch_ssh(Some(""), None).as_deref(),
+			Some("ssh -o BatchMode=yes -o ConnectTimeout=10")
+		);
+	}
 }
