@@ -678,12 +678,12 @@ fn header_shows_logo_counts_and_cost() {
 	let mut app = fixture();
 	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
 	app.costs.insert(ids[1], 1.25);
-	let lines = render(&app, 120, 30);
+	let lines = render(&app, 140, 30);
 	let header = screen(&lines[..6]);
 	assert!(lines[0].starts_with("┌ kaninabe "), "{header}");
 	assert!(lines[5].starts_with('└'), "{header}");
 	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
-	assert!(header.contains(r"___\o.o/___  | |__"), "{header}");
+	assert!(header.contains("▀████████████████▀  | / /"), "{header}");
 	assert!(header.contains("7 sessions in 4 projects"), "{header}");
 	assert!(header.contains("● 2 running"), "{header}");
 	assert!(header.contains("◆ 2 waiting"), "{header}");
@@ -702,5 +702,17 @@ fn short_terminal_keeps_a_one_line_top() {
 #[test]
 fn crab_is_red() {
 	use ratatui::style::Color;
-	assert_eq!(style_of(&fixture(), 120, 30, r"\o.o/").fg, Some(Color::Red));
+	let claw = style_of(&fixture(), 140, 30, "▄▀▀▄          ▄▀▀▄");
+	assert_eq!((claw.fg, claw.bg), (Some(Color::Red), Some(Color::Reset)));
+	let rim = style_of(&fixture(), 140, 30, "▀████████████████▀");
+	assert_eq!(rim.fg, Some(Color::DarkGray));
+}
+
+#[test]
+fn header_drops_the_icon_before_the_counts() {
+	let lines = render(&fixture(), 120, 30);
+	let header = screen(&lines[..6]);
+	assert!(header.contains("‖ 1 paused"), "{header}");
+	assert!(!header.contains("▄▀▀▄"), "{header}");
+	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
 }

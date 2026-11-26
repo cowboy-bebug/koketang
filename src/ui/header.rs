@@ -18,20 +18,44 @@ const LOGO: [&str; 4] = [
 	r"|_\_\ \__,_| |_||_| |_| |_||_| \__,_| |_.__/ \___|",
 ];
 
-const ICON_W: u16 = 13;
+const ICON: [&str; 8] = [
+	".RR............RR.",
+	"R..R..........R..R",
+	".RR...RRRRRR...RR.",
+	"...R.RRKRRKRR.R...",
+	"PPPPPPPPPPPPPPPPPP",
+	".PPPPPPPPPPPPPPPP.",
+	"..PPPPPPPPPPPPPP..",
+	"...PPPPPPPPPPPP...",
+];
+const ICON_W: u16 = ICON[0].len() as u16;
+
+fn pixel(c: u8) -> Option<Color> {
+	match c {
+		b'R' => Some(Color::Red),
+		b'K' => Some(Color::Black),
+		b'P' => Some(Color::DarkGray),
+		_ => None,
+	}
+}
 
 fn icon() -> Vec<Line<'static>> {
-	let crab = Style::new().fg(Color::Red);
-	vec![
-		Line::from(vec![Span::styled(r"   (\/)(\/)  ", crab)]),
-		Line::from(vec![
-			Span::raw("  ___"),
-			Span::styled(r"\o.o/", crab),
-			Span::raw("___"),
-		]),
-		Line::raw(r"  \_________/"),
-		Line::raw(r"   \_______/ "),
-	]
+	ICON.chunks(2)
+		.map(|pair| {
+			let spans = pair[0]
+				.bytes()
+				.zip(pair[1].bytes())
+				.map(|(t, b)| match (pixel(t), pixel(b)) {
+					(None, None) => Span::raw(" "),
+					(Some(t), None) => Span::styled("▀", Style::new().fg(t).bg(Color::Reset)),
+					(None, Some(b)) => Span::styled("▄", Style::new().fg(b).bg(Color::Reset)),
+					(Some(t), Some(b)) if t == b => Span::styled("█", Style::new().fg(t)),
+					(Some(t), Some(b)) => Span::styled("▀", Style::new().fg(t).bg(b)),
+				})
+				.collect::<Vec<_>>();
+			Line::from(spans)
+		})
+		.collect()
 }
 
 fn plural(n: usize, word: &str) -> String {
@@ -69,7 +93,7 @@ fn info(app: &App) -> Vec<Line<'static>> {
 			continue;
 		}
 		if !status.is_empty() {
-			status.push(Span::raw("   "));
+			status.push(Span::raw("  "));
 		}
 		status.push(Span::styled(
 			format!("{} {c} {word}", g.char()),
@@ -102,19 +126,17 @@ pub fn draw(f: &mut Frame, app: &App, area: Rect) {
 	let block = panel(title);
 	let inner = block.inner(area);
 	f.render_widget(block, area);
-	let left = Rect::new(
-		inner.x + 1,
-		inner.y,
-		inner.width.saturating_sub(1),
-		inner.height,
-	);
-	f.render_widget(Paragraph::new(info(app)), left);
+	let info = info(app);
+	let info_w = info.iter().map(Line::width).max().unwrap_or(0) as u16 + 2;
 	let logo_w = LOGO[0].len() as u16;
-	if inner.width >= logo_w + 50 {
-		let right = Rect::new(inner.right() - logo_w - 1, inner.y, logo_w, inner.height);
+	let mut right_w = 0;
+	if inner.width >= logo_w + 1 + info_w {
+		right_w = logo_w + 1;
+		let right = Rect::new(inner.right() - right_w, inner.y, logo_w, inner.height);
 		let lines: Vec<Line> = LOGO.iter().map(|l| Line::styled(*l, logo())).collect();
 		f.render_widget(Paragraph::new(lines), right);
-		if inner.width >= logo_w + ICON_W + 2 + 50 {
+		if inner.width >= right_w + ICON_W + 2 + info_w {
+			right_w += ICON_W + 2;
 			let x = right.x - ICON_W - 2;
 			f.render_widget(
 				Paragraph::new(icon()),
@@ -122,4 +144,11 @@ pub fn draw(f: &mut Frame, app: &App, area: Rect) {
 			);
 		}
 	}
+	let left = Rect::new(
+		inner.x + 1,
+		inner.y,
+		inner.width.saturating_sub(right_w + 1),
+		inner.height,
+	);
+	f.render_widget(Paragraph::new(info), left);
 }
