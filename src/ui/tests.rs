@@ -251,10 +251,10 @@ fn dashboard_waiting_first() {
 	assert!(first.contains("!961"), "{first}");
 	assert!(lines[29].contains(DASH_FOOTER), "{}", lines[29]);
 	let s = screen(&lines);
-	assert!(s.contains("● 2 running"), "{s}");
+	assert!(s.contains("◐ 2 running"), "{s}");
 	assert!(s.contains("◆ 2 waiting"));
-	assert!(s.contains("○ 2 idle"));
-	assert!(s.contains("◌ 1 paused"));
+	assert!(s.contains("● 2 idle"));
+	assert!(s.contains("○ 1 paused"));
 	assert!(s.contains("+214 −37   1 PR"), "{s}");
 	let paused = lines
 		.iter()
@@ -469,7 +469,7 @@ fn palette_follows_the_mockups() {
 	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
 	assert_eq!(style_of(&app, 120, 30, "enter").fg, Some(Color::Blue));
 	assert_eq!(style_of(&app, 120, 30, "attach").fg, Some(Color::Reset));
-	assert_eq!(style_of(&app, 120, 30, "○").fg, Some(Color::Reset));
+	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Reset));
 }
 
 #[test]
@@ -699,9 +699,9 @@ fn header_shows_logo_counts_and_cost() {
 	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
 	assert!(header.contains("▀████████████████▀  | / /"), "{header}");
 	assert!(header.contains("7 sessions in 4 projects"), "{header}");
-	assert!(header.contains("● 2 running"), "{header}");
+	assert!(header.contains("◐ 2 running"), "{header}");
 	assert!(header.contains("◆ 2 waiting"), "{header}");
-	assert!(header.contains("◌ 1 paused"), "{header}");
+	assert!(header.contains("○ 1 paused"), "{header}");
 	assert!(header.contains("$1.25"), "{header}");
 }
 
@@ -726,7 +726,7 @@ fn crab_is_red() {
 fn header_drops_the_icon_before_the_counts() {
 	let lines = render(&fixture(), 120, 30);
 	let header = screen(&lines[..6]);
-	assert!(header.contains("◌ 1 paused"), "{header}");
+	assert!(header.contains("○ 1 paused"), "{header}");
 	assert!(!header.contains("▄▀▀▄"), "{header}");
 	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
 }
@@ -941,7 +941,7 @@ fn running_sessions_spin() {
 	assert!(b.contains("◑ squad clone"), "{b}");
 	assert!(!a.contains("● squad clone"));
 	let still = screen(&render(&fixture(), 120, 30));
-	assert!(still.contains("● squad clone"), "{still}");
+	assert!(still.contains("◐ squad clone"), "{still}");
 }
 
 #[test]
@@ -1164,7 +1164,7 @@ fn selection_stays_visible_with_group_gaps() {
 	app.selection = Some(crate::app::Selection::Session(last));
 	app.sync_selection();
 	let s = screen(&render(&app, 120, 16));
-	assert!(s.contains("◌ ezyvet-deepdive"), "{s}");
+	assert!(s.contains("○ ezyvet-deepdive"), "{s}");
 }
 
 #[test]
@@ -1263,4 +1263,15 @@ fn dashboard_strip_leaves_counts_and_cost_to_the_header() {
 	assert!(strip.contains("1 PR"), "{strip}");
 	assert!(!strip.contains("running"), "{strip}");
 	assert!(!strip.contains("$2.00"), "{strip}");
+}
+
+#[test]
+fn idle_is_filled_and_paused_is_empty() {
+	use ratatui::style::Color;
+	let app = fixture();
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("● confluence"), "{s}");
+	assert!(s.contains("○ ezyvet-deepdive"), "{s}");
+	assert_eq!(style_of(&app, 120, 30, "○ ezyvet").fg, Some(Color::DarkGray));
+	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Reset));
 }

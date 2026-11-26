@@ -176,7 +176,9 @@ name on the left and the number of waiting sessions on the right.
   enter attach  ·  n new  ·  r rename  ·  d dashboard  ·  / filter  ·  ? help
 ```
 
-- Status glyphs are `●` running, `◆` waiting, `○` idle and `◌` paused.
+- Status glyphs: a turning half circle (`◐◓◑◒`) for running, `◆` waiting, a
+  filled `●` idle (Claude is up and it is the user's turn) and an empty, dim
+  `○` paused (no Claude running). Filled means alive, empty means asleep.
 - Headings show `▾` when open and `▸` when collapsed, so the label never
   moves.
 - The cursor starts on the first session. With a heading selected, the

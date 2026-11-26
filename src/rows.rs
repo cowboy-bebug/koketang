@@ -35,10 +35,10 @@ pub enum SortBy {
 impl Glyph {
 	pub fn char(self) -> char {
 		match self {
-			Glyph::Running => '●',
+			Glyph::Running => '◐',
 			Glyph::Waiting => '◆',
-			Glyph::Idle => '○',
-			Glyph::Paused => '◌',
+			Glyph::Idle => '●',
+			Glyph::Paused => '○',
 		}
 	}
 
@@ -368,7 +368,7 @@ mod tests {
 		assert_eq!(glyph(&s, Some(&st(Activity::Running, 0))), Glyph::Paused);
 		assert_eq!(
 			[Glyph::Running, Glyph::Waiting, Glyph::Idle, Glyph::Paused].map(Glyph::char),
-			['●', '◆', '○', '◌']
+			['◐', '◆', '●', '○']
 		);
 	}
 
