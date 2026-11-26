@@ -315,6 +315,10 @@ fn creating_session_shows_ellipsis() {
     let lines = render(&app, 120, 30);
     let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
     assert!(row.contains("… vet radar dive"), "{row}");
+    assert_eq!(
+        style_of(&app, 120, 30, "… vet radar dive").fg,
+        Some(ratatui::style::Color::Green)
+    );
 }
 
 #[test]
@@ -1084,6 +1088,10 @@ fn starting_sessions_spin() {
     app.creating.insert(id);
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("◓ vet radar dive"), "{s}");
+    assert_eq!(
+        style_of(&app, 120, 30, "◓ vet radar dive").fg,
+        Some(ratatui::style::Color::Green)
+    );
 }
 
 #[test]

@@ -162,7 +162,7 @@ pub fn spinner(app: &App) -> &'static str {
 pub fn session_glyph(app: &App, s: &Session) -> (String, Style) {
     if app.creating.contains(&s.id) {
         let c = if app.animations { spinner(app) } else { "…" };
-        return (c.into(), dim());
+        return (c.into(), glyph_style(Glyph::Running));
     }
     let g = rows::glyph(s, app.statuses.get(&s.id));
     let style = glyph_style(g);
