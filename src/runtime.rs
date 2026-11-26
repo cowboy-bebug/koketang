@@ -120,6 +120,16 @@ struct PollTargets {
     selected: Option<Uuid>,
     preview: Option<(u16, u16)>,
     resize_epoch: u64,
+    attached: bool,
+}
+
+fn resize_unless_attached(targets: &Mutex<PollTargets>, resize: impl FnOnce()) -> bool {
+    let t = targets.lock().unwrap();
+    if t.attached {
+        return false;
+    }
+    resize();
+    true
 }
 
 fn poll_sessions(state: &State, creating: &HashSet<Uuid>) -> Vec<PollSession> {
@@ -211,10 +221,13 @@ fn poller(ctx: Arc<Ctx>, targets: Arc<Mutex<PollTargets>>, tx: Sender<Msg>) {
                         last_capture = selected.map(|id| (id, String::new()));
                         continue;
                     };
-                    if last_resize != Some((s.id, size, epoch)) {
-                        if let Err(e) = ctx.tmux.resize(&s.tmux_name, size.0, size.1) {
-                            log::debug!("resizing {}: {e:#}", s.tmux_name);
-                        }
+                    if last_resize != Some((s.id, size, epoch))
+                        && resize_unless_attached(&targets, || {
+                            if let Err(e) = ctx.tmux.resize(&s.tmux_name, size.0, size.1) {
+                                log::debug!("resizing {}: {e:#}", s.tmux_name);
+                            }
+                        })
+                    {
                         last_resize = Some((s.id, size, epoch));
                     }
                     let Ok(text) = ctx.tmux.capture(&s.tmux_name) else {
@@ -375,8 +388,10 @@ impl Runtime {
         self.app.state.session(id).cloned()
     }
 
-    fn bump_resize(&self) {
-        self.targets.lock().unwrap().resize_epoch += 1;
+    fn set_attached(&self, attached: bool) {
+        let mut t = self.targets.lock().unwrap();
+        t.attached = attached;
+        t.resize_epoch += 1;
     }
 
     fn attach(&mut self, terminal: &mut DefaultTerminal, id: Uuid, window: Window) -> Result<()> {
@@ -411,13 +426,14 @@ impl Runtime {
             s.name,
             rows::group_label(&s.group, &self.app.labels())
         );
-        suspend_then(
+        self.set_attached(true);
+        let result = suspend_then(
             terminal,
             &mut self.ctx.tmux.attach_command(&name, index, &label),
             true,
-        )?;
-        self.bump_resize();
-        Ok(())
+        );
+        self.set_attached(false);
+        result
     }
 
     fn git_target(&mut self, id: Uuid) -> Option<(PathBuf, String)> {
@@ -818,6 +834,18 @@ mod tests {
             stats: Some(t),
             prs: Some(t),
         }
+    }
+
+    #[test]
+    fn no_resize_while_attached() {
+        let targets = Mutex::new(PollTargets::default());
+        let mut calls = 0;
+        assert!(resize_unless_attached(&targets, || calls += 1));
+        targets.lock().unwrap().attached = true;
+        assert!(!resize_unless_attached(&targets, || calls += 1));
+        targets.lock().unwrap().attached = false;
+        assert!(resize_unless_attached(&targets, || calls += 1));
+        assert_eq!(calls, 2);
     }
 
     #[test]
