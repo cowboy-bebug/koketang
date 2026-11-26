@@ -1,3 +1,5 @@
+mod common;
+
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -11,9 +13,7 @@ struct Guard {
 
 impl Drop for Guard {
 	fn drop(&mut self) {
-		let _ = std::process::Command::new("tmux")
-			.args(["-L", &self.tmux.socket, "kill-server"])
-			.output();
+		common::kill_tmux_server(&self.tmux.socket);
 	}
 }
 

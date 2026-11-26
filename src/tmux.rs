@@ -66,6 +66,8 @@ impl Tmux {
 			"200",
 			"-y",
 			"50",
+			"/bin/sh",
+			"-c",
 			command,
 		])?;
 		Ok(())

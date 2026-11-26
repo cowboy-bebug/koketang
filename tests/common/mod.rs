@@ -70,3 +70,17 @@ pub fn repo_without_remote() -> (tempfile::TempDir, PathBuf) {
 	git(&work, &["commit", "-q", "-m", "init"]);
 	(tmp, work)
 }
+
+pub fn kill_tmux_server(socket: &str) {
+	let _ = std::process::Command::new("tmux")
+		.args(["-L", socket, "kill-server"])
+		.output();
+	let root = std::env::var("TMUX_TMPDIR").unwrap_or_else(|_| "/tmp".into());
+	if let Ok(dirs) = std::fs::read_dir(root) {
+		for d in dirs.flatten() {
+			if d.file_name().to_string_lossy().starts_with("tmux-") {
+				let _ = std::fs::remove_file(d.path().join(socket));
+			}
+		}
+	}
+}

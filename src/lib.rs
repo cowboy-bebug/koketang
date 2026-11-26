@@ -2,6 +2,7 @@ pub mod claude;
 pub mod config;
 pub mod format;
 pub mod git;
+pub mod lifecycle;
 pub mod paths;
 pub mod slug;
 pub mod state;
