@@ -433,19 +433,20 @@ slowly (around a minute).
 ### Cost
 
 Claude Code hands its status line command a JSON payload whose
-`cost.total_cost_usd` is the conversation's running cost, and the total
-carries over when a conversation is resumed (checked against Claude Code
-2.1.332). kaninabe's settings file sets `statusLine` to `<path to kaninabe>
-statusline`. That command reads the payload, records the total for the
-payload's `session_id` in `status/<kaninabe id>.cost.json`, then runs the
-user's own status line command (from the project's
-`.claude/settings.local.json`, then `.claude/settings.json`, then
-`~/.claude/settings.json`) with the same input and passes its output through.
-The user's status line looks exactly as it did.
+`cost.total_cost_usd` is the running cost of that Claude process. It keeps
+counting across `/clear`, and a resumed conversation starts from its earlier
+total (both checked against Claude Code 2.1.332). kaninabe's settings file
+sets `statusLine` to `<path to kaninabe> statusline`. That command reads the
+payload, records the first and highest totals for the current Claude run
+(the pane exports `KANINABE_RUN`, the Claude process id) in
+`status/<kaninabe id>.cost.json`, then runs the user's own status line
+command (from the project's `.claude/settings.local.json`, then
+`.claude/settings.json`, then `~/.claude/settings.json`) with the same input
+and passes its output through.
 
-A session's cost is the sum over the Claude conversations it has had, so
-`/clear` (a new conversation) adds to it instead of resetting it. Costs show
-as `$0.42`, and as whole dollars from `$100`. A session with no recorded cost
+A session's cost is the sum over its runs of highest minus first, so a
+resume only adds what the new run spends. Costs show as `$0.42`, and as
+whole dollars from `$100`. A session with no recorded cost
 shows nothing. On a subscription the number is what the API would have
 charged, which is still useful for comparing sessions.
 

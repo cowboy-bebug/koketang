@@ -48,7 +48,7 @@ pub fn claude_command(
 
 pub fn pane_command(id: &Uuid, status_dir: &Path, setup: Option<&str>, claude: &str) -> String {
 	let env = format!(
-		"export KANINABE_ID={id} KANINABE_STATUS_DIR={}; ",
+		"export KANINABE_ID={id} KANINABE_STATUS_DIR={} KANINABE_RUN=$$; ",
 		quote(&status_dir.to_string_lossy())
 	);
 	match setup {
@@ -177,7 +177,7 @@ mod tests {
 	fn pane_exports_kaninabe_env() {
 		assert_eq!(
 			pane_command(&id(), Path::new("/s/status dir"), None, "claude --x"),
-			"export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR='/s/status dir'; exec claude --x"
+			"export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR='/s/status dir' KANINABE_RUN=$$; exec claude --x"
 		);
 	}
 
@@ -205,7 +205,7 @@ mod tests {
 	fn pane_without_setup() {
 		assert_eq!(
 			pane_command(&id(), Path::new("/s"), None, "claude --x"),
-			"export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s; exec claude --x"
+			"export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s KANINABE_RUN=$$; exec claude --x"
 		);
 	}
 
@@ -213,7 +213,7 @@ mod tests {
 	fn pane_with_setup() {
 		assert_eq!(
 			pane_command(&id(), Path::new("/s"), Some("pnpm install"), "claude --x"),
-			"export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s; pnpm install && exec claude --x || { echo; echo 'kaninabe: setup failed'; exec \"${SHELL:-sh}\"; }"
+			"export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s KANINABE_RUN=$$; pnpm install && exec claude --x || { echo; echo 'kaninabe: setup failed'; exec \"${SHELL:-sh}\"; }"
 		);
 	}
 

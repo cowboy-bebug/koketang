@@ -6,6 +6,7 @@ fn run(dir: &std::path::Path, config: &std::path::Path, input: &str) -> (bool, S
 		.arg("statusline")
 		.current_dir(dir)
 		.env("KANINABE_ID", "kn1")
+		.env("KANINABE_RUN", "run1")
 		.env("KANINABE_STATUS_DIR", dir.join("status"))
 		.env("CLAUDE_CONFIG_DIR", config)
 		.env("XDG_STATE_HOME", dir.join("xdg"))
@@ -30,9 +31,13 @@ fn run(dir: &std::path::Path, config: &std::path::Path, input: &str) -> (bool, S
 }
 
 fn payload(dir: &std::path::Path) -> String {
+	payload_at(dir, 1.25)
+}
+
+fn payload_at(dir: &std::path::Path, usd: f64) -> String {
 	serde_json::json!({
 		"session_id": "conv-1",
-		"cost": { "total_cost_usd": 1.25 },
+		"cost": { "total_cost_usd": usd },
 		"workspace": { "project_dir": dir },
 	})
 	.to_string()
@@ -49,6 +54,7 @@ fn records_cost_and_runs_the_users_status_line() {
 		serde_json::json!({ "statusLine": { "type": "command", "command": cmd } }).to_string(),
 	)
 	.unwrap();
+	run(d.path(), &config, &payload_at(d.path(), 0.0));
 	let (ok, out) = run(d.path(), &config, &payload(d.path()));
 	assert!(ok);
 	assert_eq!(out.trim(), "user:conv-1");

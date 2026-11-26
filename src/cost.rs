@@ -2,13 +2,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::status::valid_id;
 
 #[derive(Deserialize)]
 struct Payload {
-	session_id: String,
 	cost: Cost,
 }
 
@@ -21,24 +20,39 @@ fn path(dir: &Path, id: &str) -> PathBuf {
 	dir.join(format!("{id}.cost.json"))
 }
 
-fn read(dir: &Path, id: &str) -> HashMap<String, f64> {
+#[derive(Serialize, Deserialize, Clone, Copy)]
+struct Run {
+	first: f64,
+	max: f64,
+}
+
+fn read(dir: &Path, id: &str) -> HashMap<String, Run> {
 	std::fs::read_to_string(path(dir, id))
 		.ok()
 		.and_then(|t| serde_json::from_str(&t).ok())
 		.unwrap_or_default()
 }
 
-pub fn record(dir: &Path, id: &str, payload: &str) -> Result<()> {
+pub fn record(dir: &Path, id: &str, run: &str, payload: &str) -> Result<()> {
 	if !valid_id(id) {
 		anyhow::bail!("invalid session id");
 	}
 	let p: Payload = serde_json::from_str(payload).context("parsing status line input")?;
+	let usd = p.cost.total_cost_usd;
 	let mut costs = read(dir, id);
-	let entry = costs.entry(p.session_id).or_insert(0.0);
-	if p.cost.total_cost_usd <= *entry {
-		return Ok(());
+	match costs.get_mut(run) {
+		Some(r) if usd <= r.max => return Ok(()),
+		Some(r) => r.max = usd,
+		None => {
+			costs.insert(
+				run.to_string(),
+				Run {
+					first: usd,
+					max: usd,
+				},
+			);
+		}
 	}
-	*entry = p.cost.total_cost_usd;
 	std::fs::create_dir_all(dir)?;
 	let tmp = dir.join(format!(".{id}.cost.{}.tmp", std::process::id()));
 	std::fs::write(&tmp, serde_json::to_vec(&costs)?)?;
@@ -51,7 +65,7 @@ pub fn total(dir: &Path, id: &str) -> Option<f64> {
 		return None;
 	}
 	let costs = read(dir, id);
-	(!costs.is_empty()).then(|| costs.values().sum())
+	(!costs.is_empty()).then(|| costs.values().map(|r| r.max - r.first).sum())
 }
 
 pub fn remove(dir: &Path, id: &str) {
@@ -94,29 +108,31 @@ mod tests {
 	}
 
 	#[test]
-	fn record_keeps_max_per_conversation() {
+	fn a_run_counts_its_highest_total_across_clear() {
 		let d = tempfile::tempdir().unwrap();
-		record(d.path(), "kn", &payload("a", 0.5)).unwrap();
-		record(d.path(), "kn", &payload("a", 0.2)).unwrap();
-		assert_eq!(total(d.path(), "kn"), Some(0.5));
-		record(d.path(), "kn", &payload("a", 0.75)).unwrap();
-		assert_eq!(total(d.path(), "kn"), Some(0.75));
+		record(d.path(), "kn", "r1", &payload("a", 0.0)).unwrap();
+		record(d.path(), "kn", "r1", &payload("a", 0.22)).unwrap();
+		record(d.path(), "kn", "r1", &payload("b", 0.23)).unwrap();
+		record(d.path(), "kn", "r1", &payload("b", 0.1)).unwrap();
+		assert_eq!(total(d.path(), "kn"), Some(0.23));
 	}
 
 	#[test]
-	fn record_sums_conversations() {
+	fn a_resumed_run_adds_only_new_spend() {
 		let d = tempfile::tempdir().unwrap();
-		record(d.path(), "kn", &payload("a", 0.5)).unwrap();
-		record(d.path(), "kn", &payload("b", 0.25)).unwrap();
-		assert_eq!(total(d.path(), "kn"), Some(0.75));
+		record(d.path(), "kn", "r1", &payload("a", 0.0)).unwrap();
+		record(d.path(), "kn", "r1", &payload("a", 0.25)).unwrap();
+		record(d.path(), "kn", "r2", &payload("a", 0.25)).unwrap();
+		record(d.path(), "kn", "r2", &payload("a", 0.5)).unwrap();
+		assert_eq!(total(d.path(), "kn"), Some(0.5));
 	}
 
 	#[test]
 	fn record_ignores_bad_input() {
 		let d = tempfile::tempdir().unwrap();
-		assert!(record(d.path(), "../x", &payload("a", 1.0)).is_err());
-		let _ = record(d.path(), "kn", "not json");
-		let _ = record(d.path(), "kn", r#"{"session_id":"a"}"#);
+		assert!(record(d.path(), "../x", "r", &payload("a", 1.0)).is_err());
+		let _ = record(d.path(), "kn", "r", "not json");
+		let _ = record(d.path(), "kn", "r", r#"{"session_id":"a"}"#);
 		assert_eq!(total(d.path(), "kn"), None);
 		assert_eq!(total(d.path(), "missing"), None);
 	}

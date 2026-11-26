@@ -42,7 +42,8 @@ fn statusline() -> ! {
 			std::env::var_os("KANINABE_STATUS_DIR"),
 			std::env::var("KANINABE_ID"),
 		) {
-			let _ = cost::record(std::path::Path::new(&dir), &id, &text);
+			let run = std::env::var("KANINABE_RUN").unwrap_or_default();
+			let _ = cost::record(std::path::Path::new(&dir), &id, &run, &text);
 		}
 	});
 	let project = serde_json::from_str::<serde_json::Value>(&text)
