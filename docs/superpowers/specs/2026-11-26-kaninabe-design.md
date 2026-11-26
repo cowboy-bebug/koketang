@@ -308,8 +308,8 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 | `s` | session | open a shell in the session's directory |
 | `v` | project session | view the full diff against the base |
 | `p` | session | pause or resume |
-| `ctrl-d` | session | kill (with confirm) |
-| `ctrl-d` | project heading | remove the project, only when it has no sessions |
+| `x` | session | kill (with confirm) |
+| `D` | project heading or session | remove the project, only when it has no sessions |
 | `k` | top of a list | move the cursor up onto the tab strip |
 | `h` `l` | tab strip | previous or next tab (wraps) |
 | `j` or `enter` | tab strip | back down to the top of the list |

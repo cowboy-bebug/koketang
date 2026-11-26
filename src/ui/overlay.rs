@@ -40,7 +40,7 @@ const LEFT: [Section; 2] = [
 			("s", "shell in its folder"),
 			("v", "full diff against the base"),
 			("p", "pause or resume"),
-			("ctrl-d", "kill"),
+			("x", "kill"),
 			("ctrl-q", "detach (inside a session)"),
 			("shift ↑ ↓", "scroll (inside a session)"),
 		],
@@ -53,7 +53,7 @@ const RIGHT: [Section; 4] = [
 		&[
 			("A", "add a project"),
 			("J K", "move a project"),
-			("ctrl-d", "remove an empty project"),
+			("D", "remove an empty project"),
 		],
 	),
 	(

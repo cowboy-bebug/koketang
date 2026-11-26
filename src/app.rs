@@ -569,8 +569,7 @@ impl App {
 		let busy = session
 			.as_ref()
 			.is_some_and(|s| self.creating.contains(&s.id));
-		let guarded =
-			(ctrl && key.code == KeyCode::Char('d')) || (!ctrl && key.code == KeyCode::Char('p'));
+		let guarded = !ctrl && matches!(key.code, KeyCode::Char('x') | KeyCode::Char('p'));
 		if busy && guarded {
 			self.flash("still busy, try again in a moment");
 			return out;
@@ -580,17 +579,25 @@ impl App {
 			return out;
 		}
 		match key.code {
-			KeyCode::Char('d') if ctrl => {
+			_ if ctrl => {}
+			KeyCode::Char('x') => {
 				if let Some(s) = &session {
 					out.push(Effect::PrepareKill(s.id));
-				} else if let Some(Group::Project(p)) = &heading {
-					match self.state.remove_project(p) {
-						Ok(()) => out.push(Effect::Save),
-						Err(e) => self.flash(e),
-					}
 				}
 			}
-			_ if ctrl => {}
+			KeyCode::Char('D') => {
+				let group = heading
+					.clone()
+					.or_else(|| session.as_ref().map(|s| s.group.clone()));
+				match group {
+					Some(Group::Project(p)) => match self.state.remove_project(&p) {
+						Ok(()) => out.push(Effect::Save),
+						Err(_) => self.flash("project has sessions, kill them with x first"),
+					},
+					Some(Group::Global) => self.flash("global sessions aren't a project"),
+					None => {}
+				}
+			}
 			KeyCode::Char('j') | KeyCode::Down => self.move_cursor(1),
 			KeyCode::Char('k') | KeyCode::Up => self.move_cursor(-1),
 			KeyCode::Enter | KeyCode::Char('l') => {
@@ -1093,11 +1100,12 @@ mod tests {
 	}
 
 	#[test]
-	fn ctrl_d_on_session_confirms_kill() {
+	fn x_on_session_confirms_kill() {
 		let mut a = app();
 		select(&mut a, "vet partner");
 		let v = id(&a, "vet partner");
-		assert_eq!(a.on_key(ctrl('d')), [Effect::PrepareKill(v)]);
+		assert!(a.on_key(ctrl('d')).is_empty());
+		assert_eq!(a.on_key(ch('x')), [Effect::PrepareKill(v)]);
 		a.open_kill_confirm(v, KillPlan::default());
 		assert!(a.on_key(ch('n')).is_empty());
 		assert!(a.dialog.is_none());
@@ -1111,19 +1119,32 @@ mod tests {
 	}
 
 	#[test]
-	fn ctrl_d_on_busy_project_flashes() {
+	fn shift_d_on_a_project_with_sessions_flashes() {
 		let mut a = app();
 		a.selection = Some(Selection::Heading(proj("/r/consultation")));
-		assert!(a.on_key(ctrl('d')).is_empty());
-		assert_eq!(a.message.as_ref().unwrap().0, "project has sessions");
+		assert!(a.on_key(ch('D')).is_empty());
+		assert_eq!(
+			a.message.as_ref().unwrap().0,
+			"project has sessions, kill them with x first"
+		);
+		select(&mut a, "vet partner");
+		a.message = None;
+		assert!(a.on_key(ch('D')).is_empty());
+		assert!(a.message.is_some());
 		assert_eq!(a.state.projects.len(), 2);
+		select(&mut a, "confluence");
+		assert!(a.on_key(ch('D')).is_empty());
+		assert_eq!(
+			a.message.as_ref().unwrap().0,
+			"global sessions aren't a project"
+		);
 	}
 
 	#[test]
-	fn ctrl_d_on_empty_project_removes_and_saves() {
+	fn shift_d_on_empty_project_removes_and_saves() {
 		let mut a = app();
 		a.selection = Some(Selection::Heading(proj("/r/empty")));
-		assert_eq!(a.on_key(ctrl('d')), [Effect::Save]);
+		assert_eq!(a.on_key(ch('D')), [Effect::Save]);
 		assert_eq!(a.state.projects.len(), 1);
 		assert!(a.selection.is_some());
 	}
@@ -1310,7 +1331,7 @@ mod tests {
 		select(&mut a, "vet partner");
 		let v = id(&a, "vet partner");
 		a.creating.insert(v);
-		assert!(a.on_key(ctrl('d')).is_empty());
+		assert!(a.on_key(ch('x')).is_empty());
 		assert!(a.on_key(ch('p')).is_empty());
 		assert_eq!(
 			a.message.as_ref().unwrap().0,
