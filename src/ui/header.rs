@@ -1,5 +1,6 @@
 use ratatui::Frame;
 use ratatui::layout::Rect;
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
@@ -16,6 +17,22 @@ const LOGO: [&str; 4] = [
 	r"| / / / _` | | ' \  | | | ' \  / _` | | '_ \ / -_)",
 	r"|_\_\ \__,_| |_||_| |_| |_||_| \__,_| |_.__/ \___|",
 ];
+
+const ICON_W: u16 = 13;
+
+fn icon() -> Vec<Line<'static>> {
+	let crab = Style::new().fg(Color::Red);
+	vec![
+		Line::from(vec![Span::styled(r"   (\/)(\/)  ", crab)]),
+		Line::from(vec![
+			Span::raw("  ___"),
+			Span::styled(r"\o.o/", crab),
+			Span::raw("___"),
+		]),
+		Line::raw(r"  \_________/"),
+		Line::raw(r"   \_______/ "),
+	]
+}
 
 fn plural(n: usize, word: &str) -> String {
 	if n == 1 {
@@ -97,5 +114,12 @@ pub fn draw(f: &mut Frame, app: &App, area: Rect) {
 		let right = Rect::new(inner.right() - logo_w - 1, inner.y, logo_w, inner.height);
 		let lines: Vec<Line> = LOGO.iter().map(|l| Line::styled(*l, logo())).collect();
 		f.render_widget(Paragraph::new(lines), right);
+		if inner.width >= logo_w + ICON_W + 2 + 50 {
+			let x = right.x - ICON_W - 2;
+			f.render_widget(
+				Paragraph::new(icon()),
+				Rect::new(x, inner.y, ICON_W, inner.height),
+			);
+		}
 	}
 }

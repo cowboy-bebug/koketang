@@ -683,6 +683,7 @@ fn header_shows_logo_counts_and_cost() {
 	assert!(lines[0].starts_with("┌ kaninabe "), "{header}");
 	assert!(lines[5].starts_with('└'), "{header}");
 	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
+	assert!(header.contains(r"___\o.o/___  | |__"), "{header}");
 	assert!(header.contains("7 sessions in 4 projects"), "{header}");
 	assert!(header.contains("● 2 running"), "{header}");
 	assert!(header.contains("◆ 2 waiting"), "{header}");
@@ -696,4 +697,10 @@ fn short_terminal_keeps_a_one_line_top() {
 	assert!(lines[0].starts_with(" kaninabe"), "{}", lines[0]);
 	assert!(lines[0].contains("◆ 2 waiting"), "{}", lines[0]);
 	assert!(lines[1].starts_with("┌ sessions"), "{}", lines[1]);
+}
+
+#[test]
+fn crab_is_red() {
+	use ratatui::style::Color;
+	assert_eq!(style_of(&fixture(), 120, 30, r"\o.o/").fg, Some(Color::Red));
 }
