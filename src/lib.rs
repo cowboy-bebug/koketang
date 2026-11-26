@@ -5,6 +5,7 @@ pub mod git;
 pub mod lifecycle;
 pub mod paths;
 pub mod pr;
+pub mod rows;
 pub mod slug;
 pub mod state;
 pub mod status;
