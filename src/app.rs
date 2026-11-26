@@ -174,6 +174,15 @@ impl App {
 		self.message = Some((msg.into(), now()));
 	}
 
+	pub fn forget(&mut self, id: Uuid) {
+		self.state.remove_session(id);
+		self.statuses.remove(&id);
+		self.stats.remove(&id);
+		self.prs.remove(&id);
+		self.previews.remove(&id);
+		self.creating.remove(&id);
+	}
+
 	pub fn open_kill_confirm(&mut self, id: Uuid, plan: KillPlan) {
 		self.dialog = Some(Dialog::ConfirmKill { id, plan });
 	}
@@ -845,6 +854,18 @@ mod tests {
 		let mut a = app();
 		assert_eq!(a.on_key(ch('q')), [Effect::Quit]);
 		assert_eq!(a.on_key(ctrl('c')), [Effect::Quit]);
+	}
+
+	#[test]
+	fn forget_drops_cached_data() {
+		let mut a = app();
+		let v = id(&a, "vet partner");
+		a.stats.insert(v, (1, 0));
+		a.prs.insert(v, "#1".into());
+		a.previews.insert(v, "x".into());
+		a.forget(v);
+		assert!(a.state.session(v).is_none());
+		assert!(a.stats.is_empty() && a.prs.is_empty() && a.previews.is_empty());
 	}
 
 	#[test]
