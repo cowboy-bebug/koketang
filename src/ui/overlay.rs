@@ -14,9 +14,10 @@ use crate::input::LineInput;
 use crate::rows::group_label;
 use crate::state::Group;
 
-const HELP: [(&str, &str); 21] = [
+const HELP: [(&str, &str); 22] = [
 	("j k ↑ ↓", "move"),
-	("enter", "attach, or collapse a group"),
+	("enter", "attach"),
+	("tab", "collapse or expand a group"),
 	("ctrl-q", "detach back to kaninabe"),
 	("n", "new session in this project, or global"),
 	("A", "add a project"),

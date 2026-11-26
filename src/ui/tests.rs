@@ -168,7 +168,7 @@ fn home_shows_groups_and_footer() {
 	let global = lines.iter().position(|l| l.contains("global")).unwrap();
 	let consult = lines
 		.iter()
-		.position(|l| l.trim_start().starts_with("consultation"))
+		.position(|l| l.trim_start().starts_with("▾ consultation"))
 		.unwrap();
 	assert!(global < consult);
 }
@@ -210,6 +210,21 @@ fn collapsed_group_shows_arrow() {
 	app.collapsed.insert(proj("/r/org"));
 	let s = screen(&render(&app, 120, 30));
 	assert!(s.contains("▸ org"), "{s}");
+}
+
+#[test]
+fn expanded_group_shows_down_chevron_in_the_same_column() {
+	let mut app = fixture();
+	let open = render(&app, 120, 30);
+	app.collapsed.insert(proj("/r/consultation"));
+	let shut = render(&app, 120, 30);
+	let col = |lines: &[String], needle: &str| {
+		lines
+			.iter()
+			.find_map(|l| l.find(needle).map(|b| l[..b].chars().count()))
+			.unwrap()
+	};
+	assert_eq!(col(&open, "▾ consultation"), col(&shut, "▸ consultation"));
 }
 
 #[test]
@@ -421,7 +436,7 @@ fn heading_selected_shows_group_summary() {
 		.join("\n");
 	assert!(right.contains("consultation"), "{out}");
 	assert!(right.contains("4 sessions"), "{out}");
-	assert!(right.contains("enter collapse"), "{out}");
+	assert!(right.contains("tab collapse"), "{out}");
 	assert!(right.contains("n new session"), "{out}");
 }
 

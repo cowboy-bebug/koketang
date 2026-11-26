@@ -340,10 +340,15 @@ impl App {
 						out.push(Effect::Resume(s.id));
 					}
 					out.push(Effect::Attach(s.id));
-				} else if let Some(g) = heading
+				}
+			}
+			KeyCode::Tab if home => {
+				let group = heading.or_else(|| session.as_ref().map(|s| s.group.clone()));
+				if let Some(g) = group
 					&& !self.collapsed.remove(&g)
 				{
-					self.collapsed.insert(g);
+					self.collapsed.insert(g.clone());
+					self.selection = Some(Selection::Heading(g));
 				}
 			}
 			KeyCode::Char('n') => {
@@ -674,13 +679,33 @@ mod tests {
 	}
 
 	#[test]
-	fn enter_on_heading_toggles_collapse() {
+	fn tab_on_heading_toggles_collapse() {
+		let mut a = app();
+		a.selection = Some(Selection::Heading(proj("/r/consultation")));
+		assert!(a.on_key(key(KeyCode::Tab)).is_empty());
+		assert!(a.collapsed.contains(&proj("/r/consultation")));
+		a.on_key(key(KeyCode::Tab));
+		assert!(!a.collapsed.contains(&proj("/r/consultation")));
+	}
+
+	#[test]
+	fn tab_on_session_collapses_its_group_onto_the_heading() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		a.on_key(key(KeyCode::Tab));
+		assert!(a.collapsed.contains(&proj("/r/consultation")));
+		assert_eq!(
+			a.selection,
+			Some(Selection::Heading(proj("/r/consultation")))
+		);
+	}
+
+	#[test]
+	fn enter_on_heading_does_nothing() {
 		let mut a = app();
 		a.selection = Some(Selection::Heading(proj("/r/consultation")));
 		assert!(a.on_key(key(KeyCode::Enter)).is_empty());
-		assert!(a.collapsed.contains(&proj("/r/consultation")));
-		a.on_key(key(KeyCode::Enter));
-		assert!(!a.collapsed.contains(&proj("/r/consultation")));
+		assert!(a.collapsed.is_empty());
 	}
 
 	#[test]

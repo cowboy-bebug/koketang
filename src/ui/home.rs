@@ -80,11 +80,8 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
 		Row::Heading {
 			label, collapsed, ..
 		} => {
-			let text = if *collapsed {
-				format!("  ▸ {label}")
-			} else {
-				format!("  {label}")
-			};
+			let chevron = if *collapsed { '▸' } else { '▾' };
+			let text = format!("  {chevron} {label}");
 			Line::styled(pad(&text, width), heading())
 		}
 		Row::Session(id) => {
@@ -132,7 +129,7 @@ fn draw_heading_preview(
 	} else {
 		"collapse"
 	};
-	let mut hints = vec![("enter", toggle), ("n", "new session")];
+	let mut hints = vec![("tab", toggle), ("n", "new session")];
 	if matches!(group, Group::Project(_)) {
 		hints.push(("J/K", "move"));
 	}
