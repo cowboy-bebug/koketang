@@ -9,7 +9,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
+use ratatui::widgets::{Block, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::{App, Screen};
@@ -17,7 +17,7 @@ use crate::format::{now, truncate};
 use crate::rows::{self, Glyph};
 use crate::state::Session;
 
-pub const LIST_WIDTH: u16 = 30;
+pub const LIST_WIDTH: u16 = 36;
 pub const PREVIEW_MIN_WIDTH: u16 = 100;
 pub const FLASH_SECS: i64 = 5;
 
@@ -53,6 +53,10 @@ pub fn key() -> Style {
 
 pub fn waiting_style() -> Style {
 	bold().fg(WAITING)
+}
+
+pub fn panel(title: Line<'static>) -> Block<'static> {
+	Block::bordered().border_style(dim()).title(title)
 }
 
 pub fn highlight() -> Style {
@@ -109,7 +113,7 @@ fn areas(size: Rect) -> Areas {
 	let row = |y: u16, h: u16| Rect::new(size.x, size.y + y, size.width, h).intersection(size);
 	Areas {
 		top: row(0, 1.min(size.height)),
-		body: row(2.min(size.height), size.height.saturating_sub(4)),
+		body: row(1.min(size.height), size.height.saturating_sub(2)),
 		footer: row(size.height.saturating_sub(1), 1.min(size.height)),
 	}
 }
@@ -120,8 +124,8 @@ pub fn preview_area(size: Rect) -> Option<Rect> {
 	}
 	let body = areas(size).body;
 	let r = Rect::new(
-		body.x + LIST_WIDTH + 2,
-		body.y + 2,
+		body.x + LIST_WIDTH + 1,
+		body.y + 1,
 		body.width.saturating_sub(LIST_WIDTH + 2),
 		body.height.saturating_sub(2),
 	);
@@ -191,6 +195,7 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
 				("enter", "attach"),
 				("n", "new"),
 				("r", "rename"),
+				("d", "dashboard"),
 				("/", "filter"),
 				("?", "help"),
 			]),

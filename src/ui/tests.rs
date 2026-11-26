@@ -153,7 +153,8 @@ fn screen(lines: &[String]) -> String {
 	lines.join("\n")
 }
 
-const HOME_FOOTER: &str = "enter attach  ·  n new  ·  r rename  ·  / filter  ·  ? help";
+const HOME_FOOTER: &str =
+	"enter attach  ·  n new  ·  r rename  ·  d dashboard  ·  / filter  ·  ? help";
 const DASH_FOOTER: &str = "enter attach  ·  d back  ·  / filter  ·  o sort  ·  ? help";
 
 #[test]
@@ -161,14 +162,14 @@ fn home_shows_groups_and_footer() {
 	let lines = render(&fixture(), 120, 30);
 	let s = screen(&lines);
 	assert!(s.contains("consultation"), "{s}");
-	assert!(s.contains("◆  vet partner"), "{s}");
+	assert!(s.contains("◆ vet partner"), "{s}");
 	assert!(lines[0].contains("◆ 2 waiting"), "{}", lines[0]);
 	assert!(lines[0].starts_with(" kaninabe"));
 	assert!(lines[29].contains(HOME_FOOTER), "{}", lines[29]);
 	let global = lines.iter().position(|l| l.contains("global")).unwrap();
 	let consult = lines
 		.iter()
-		.position(|l| l.trim_start().starts_with("▾ consultation"))
+		.position(|l| l.contains("▾ consultation"))
 		.unwrap();
 	assert!(global < consult);
 }
@@ -182,7 +183,7 @@ fn preview_shows_header_and_tail() {
 	let lines = render(&app, 120, 30);
 	let s = screen(&lines);
 	assert!(
-		s.contains("vet partner  elim/vet-partner  +214 −37  !961"),
+		s.contains("vet partner ─ elim/vet-partner ─ +214 −37 ─ !961"),
 		"{s}"
 	);
 	assert!(s.contains("line 80"), "{s}");
@@ -192,7 +193,7 @@ fn preview_shows_header_and_tail() {
 #[test]
 fn home_hides_preview_when_narrow() {
 	let s = screen(&render(&fixture(), 90, 30));
-	assert!(!s.contains('│'), "{s}");
+	assert!(!s.contains("elim/vet-partner"), "{s}");
 	assert!(s.contains("vet partner"));
 }
 
@@ -286,7 +287,7 @@ fn creating_session_shows_ellipsis() {
 	app.creating.insert(id);
 	let lines = render(&app, 120, 30);
 	let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
-	assert!(row.contains("…  vet radar dive"), "{row}");
+	assert!(row.contains("… vet radar dive"), "{row}");
 }
 
 #[test]
@@ -431,7 +432,7 @@ fn heading_selected_shows_group_summary() {
 	let out = screen(&render(&app, 120, 30));
 	let right: String = render(&app, 120, 30)
 		.iter()
-		.map(|l| l.chars().skip(32).collect::<String>())
+		.map(|l| l.chars().skip(37).collect::<String>())
 		.collect::<Vec<_>>()
 		.join("\n");
 	assert!(right.contains("consultation"), "{out}");
@@ -450,7 +451,7 @@ fn palette_follows_the_mockups() {
 		Some(Color::Cyan)
 	);
 	assert_eq!(style_of(&app, 120, 30, "squad clone").fg, Some(Color::Blue));
-	let sel = style_of(&app, 120, 30, "◆  vet partner");
+	let sel = style_of(&app, 120, 30, "◆ vet partner");
 	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
 	assert_eq!(style_of(&app, 120, 30, "enter").fg, Some(Color::Blue));
 	assert_eq!(style_of(&app, 120, 30, "attach").fg, Some(Color::Reset));
@@ -468,4 +469,52 @@ fn dashboard_palette_follows_the_mockups() {
 	assert_eq!(style_of(&app, 160, 30, "consult-ds").fg, Some(Color::Cyan));
 	let sel = style_of(&app, 160, 30, "vet partner");
 	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
+}
+
+#[test]
+fn home_draws_two_boxes() {
+	let lines = render(&fixture(), 120, 30);
+	assert!(lines[1].starts_with("┌ sessions [7] "), "{}", lines[1]);
+	let right: Vec<usize> = lines[1]
+		.chars()
+		.enumerate()
+		.filter(|(_, c)| *c == '┌')
+		.map(|(i, _)| i)
+		.collect();
+	assert_eq!(right, [0, 36], "{}", lines[1]);
+	assert!(lines[28].starts_with('└'), "{}", lines[28]);
+}
+
+#[test]
+fn home_row_shows_cost() {
+	let mut app = fixture();
+	let id = app.selected_session().unwrap().id;
+	app.costs.insert(id, 1.8);
+	let lines = render(&app, 120, 30);
+	let row = lines.iter().find(|l| l.contains("◆ vet partner")).unwrap();
+	let list: String = row.chars().take(36).collect();
+	assert!(list.contains("$1.80"), "{list}");
+	assert!(list.contains("3m"), "{list}");
+}
+
+#[test]
+fn preview_title_carries_details() {
+	let mut app = fixture();
+	let id = app.selected_session().unwrap().id;
+	app.costs.insert(id, 1.8);
+	let lines = render(&app, 120, 30);
+	assert!(
+		lines[1].contains("vet partner ─ elim/vet-partner ─ +214 −37 ─ !961 ─ $1.80"),
+		"{}",
+		lines[1]
+	);
+}
+
+#[test]
+fn preview_area_is_inside_box() {
+	assert_eq!(
+		preview_area(Rect::new(0, 0, 120, 30)),
+		Some(Rect::new(37, 2, 82, 26))
+	);
+	assert_eq!(preview_area(Rect::new(0, 0, 90, 30)), None);
 }

@@ -9,16 +9,18 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
-	LIST_WIDTH, WAITING, diff_spans, dim, heading, highlight, key, name, pad, pad_left,
+	LIST_WIDTH, WAITING, diff_spans, dim, heading, highlight, key, name, pad, pad_left, panel,
 	session_glyph,
 };
 use crate::app::{App, Selection};
+use crate::cost;
 use crate::format::{ago, now};
 use crate::lifecycle::worktree_missing;
 use crate::rows::{self, Row};
 use crate::state::Group;
 
 const AGO_WIDTH: usize = 4;
+const COST_WIDTH: usize = 6;
 
 pub fn draw(
 	f: &mut Frame,
@@ -33,20 +35,27 @@ pub fn draw(
 	let empty = app.state.sessions.is_empty() && app.state.projects.is_empty();
 	let preview = preview.filter(|_| !empty);
 	let list_w = if preview.is_some() {
-		LIST_WIDTH - 1
+		LIST_WIDTH
 	} else {
 		body.width
 	};
 	let list = Rect::new(body.x, body.y, list_w.min(body.width), body.height);
-	draw_list(f, app, list);
+	let title = Line::from(Span::styled(
+		format!(" sessions [{}] ", app.state.sessions.len()),
+		heading(),
+	));
+	let block = panel(title);
+	let inner = block.inner(list);
+	f.render_widget(block, list);
+	draw_list(f, app, inner);
 	if let Some(content) = preview {
-		let sep_x = body.x + LIST_WIDTH;
-		let sep: Vec<Line> = (0..body.height).map(|_| Line::styled("│", dim())).collect();
-		f.render_widget(
-			Paragraph::new(sep),
-			Rect::new(sep_x, body.y, 1, body.height),
+		let outer = Rect::new(
+			body.x + LIST_WIDTH,
+			body.y,
+			body.width.saturating_sub(LIST_WIDTH),
+			body.height,
 		);
-		draw_preview(f, app, labels, body, content);
+		draw_preview(f, app, labels, outer, content);
 	}
 }
 
@@ -76,30 +85,36 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
 
 fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
 	match row {
-		Row::Placeholder => Line::styled("  n start a session  ·  A add a project", dim()),
+		Row::Placeholder => Line::styled(" n start a session  ·  A add a project", dim()),
 		Row::Heading {
 			label, collapsed, ..
 		} => {
 			let chevron = if *collapsed { '▸' } else { '▾' };
-			let text = format!("  {chevron} {label}");
-			Line::styled(pad(&text, width), heading())
+			Line::styled(pad(&format!(" {chevron} {label}"), width), heading())
 		}
 		Row::Session(id) => {
 			let Some(s) = app.state.session(*id) else {
 				return Line::default();
 			};
 			let (glyph, gstyle) = session_glyph(app, s);
-			let name_w = width.saturating_sub(7 + AGO_WIDTH + 1);
+			let name_w = width.saturating_sub(5 + 1 + COST_WIDTH + 1 + AGO_WIDTH + 1);
 			let (age, age_style) = if worktree_missing(s) {
 				("gone".to_string(), Style::new().fg(WAITING))
 			} else {
 				(ago(now() - rows::active_at(s, &app.statuses)), dim())
 			};
+			let cost = app
+				.costs
+				.get(id)
+				.map(|c| cost::format(*c))
+				.unwrap_or_default();
 			Line::from(vec![
-				Span::raw("    "),
+				Span::raw("   "),
 				Span::styled(glyph, gstyle),
-				Span::raw("  "),
+				Span::raw(" "),
 				Span::styled(pad(&s.name, name_w), name()),
+				Span::raw(" "),
+				Span::raw(pad_left(&cost, COST_WIDTH)),
 				Span::raw(" "),
 				Span::styled(pad_left(&age, AGO_WIDTH), age_style),
 			])
@@ -107,17 +122,19 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
 	}
 }
 
-fn draw_heading_preview(
-	f: &mut Frame,
-	app: &App,
-	labels: &HashMap<PathBuf, String>,
-	group: &Group,
-	body: Rect,
-	content: Rect,
-) {
-	let header = Rect::new(content.x, body.y, content.width, 1);
-	let label = rows::group_label(group, labels);
-	f.render_widget(Paragraph::new(Span::styled(label, heading())), header);
+fn title_line(parts: Vec<Vec<Span<'static>>>) -> Line<'static> {
+	let mut spans = vec![Span::raw(" ")];
+	for (i, part) in parts.into_iter().filter(|p| !p.is_empty()).enumerate() {
+		if i > 0 {
+			spans.push(Span::styled(" ─ ", dim()));
+		}
+		spans.extend(part);
+	}
+	spans.push(Span::raw(" "));
+	Line::from(spans)
+}
+
+fn draw_heading_preview(f: &mut Frame, app: &App, group: &Group, content: Rect) {
 	let n = app.state.sessions_in(group).count();
 	let count = if n == 1 {
 		"1 session".to_string()
@@ -153,32 +170,41 @@ fn draw_preview(
 	f: &mut Frame,
 	app: &App,
 	labels: &HashMap<PathBuf, String>,
-	body: Rect,
+	outer: Rect,
 	content: Rect,
 ) {
 	if let Some(Selection::Heading(g)) = &app.selection {
-		draw_heading_preview(f, app, labels, g, body, content);
+		let title = title_line(vec![vec![Span::styled(
+			rows::group_label(g, labels),
+			heading(),
+		)]]);
+		f.render_widget(panel(title), outer);
+		draw_heading_preview(f, app, g, content);
 		return;
 	}
 	let Some(s) = app.selected_session() else {
+		f.render_widget(panel(Line::default()), outer);
 		return;
 	};
-	let mut header = vec![Span::styled(s.name.clone(), heading())];
-	if let Some(b) = &s.branch {
-		header.push(Span::raw("  "));
-		header.push(Span::styled(b.clone(), dim()));
-	}
-	let diff = diff_spans(app.stats.get(&s.id));
-	if !diff.is_empty() {
-		header.push(Span::raw("  "));
-		header.extend(diff);
-	}
-	if let Some(pr) = app.prs.get(&s.id) {
-		header.push(Span::raw("  "));
-		header.push(Span::styled(pr.clone(), Style::new().fg(Color::Cyan)));
-	}
-	let header_area = Rect::new(content.x, body.y, content.width, 1);
-	f.render_widget(Paragraph::new(Line::from(header)), header_area);
+	let title = title_line(vec![
+		vec![Span::styled(s.name.clone(), heading())],
+		s.branch
+			.iter()
+			.map(|b| Span::styled(b.clone(), dim()))
+			.collect(),
+		diff_spans(app.stats.get(&s.id)),
+		app.prs
+			.get(&s.id)
+			.map(|pr| Span::styled(pr.clone(), Style::new().fg(Color::Cyan)))
+			.into_iter()
+			.collect(),
+		app.costs
+			.get(&s.id)
+			.map(|c| Span::raw(cost::format(*c)))
+			.into_iter()
+			.collect(),
+	]);
+	f.render_widget(panel(title), outer);
 
 	let text = if s.paused {
 		Text::styled("paused", dim())
