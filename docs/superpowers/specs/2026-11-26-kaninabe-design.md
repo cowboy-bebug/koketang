@@ -1,0 +1,542 @@
+# kaninabe design
+
+## What it is
+
+kaninabe is a terminal UI for running many Claude Code sessions side by side,
+organised by project. Each project session gets its own git worktree. The
+author uses claude-squad today and wants kaninabe to replace it. The name is
+Japanese for crab hot pot (many crabs simmering in one pot), and the command
+is `kaninabe` (the author will alias it to `kn`).
+
+It is a personal project and lives at `~/github.com/cowboy-bebug/kaninabe`.
+It must stay generic, with nothing specific to the author's machine or
+directory layout.
+
+## Why
+
+claude-squad works, but its UI makes a busy day hard to follow.
+
+- Sessions sit in one flat list. Nothing groups them by repo, so it is hard to
+  recall what each one was about.
+- Sessions can't be renamed. claude-squad uses the title as the identity and
+  refuses to change it after start.
+- Sessions can't be reordered. They stay in creation order.
+- There is no search.
+- A session always starts in the directory claude-squad was launched from
+  (`"."` is hardcoded), so there is no way to start one under a chosen repo.
+- It keeps its own session state and worktrees under `~/.claude-squad`, apart
+  from Claude Code's own sessions and transcripts. The author dislikes this.
+
+Prior art the author has rejected or doesn't want to copy.
+
+- `claude agents`, Claude Code's built-in background-session view, felt messy
+  and unintuitive.
+- epilande/ccmux covers similar ground. It assumes you already live in tmux,
+  supports eight agents, and carries a daemon, notifications, a sidebar,
+  handoff between agents and more. kaninabe aims to be much smaller.
+
+The look the author wants is k9s. One dense, keyboard-driven screen, quiet
+colours, and a help overlay for anything beyond the five most used keys.
+
+Success means the author runs kaninabe every day instead of claude-squad, can
+find any session by project and name in a couple of seconds, and never loses
+work because of it.
+
+## Goals
+
+- Sessions grouped under their project, plus a separate group for global
+  sessions.
+- Rename, reorder and filter sessions.
+- Start a session under a chosen project, or as a global session.
+- Every project session isolated in its own worktree, branched from the
+  project's default branch.
+- See at a glance which sessions are running, waiting on the user, or idle,
+  and what each was last doing.
+- Attach to a session full screen and get back to kaninabe with one key.
+- Sessions survive quitting kaninabe. A session whose tmux process is gone can
+  be resumed with its Claude conversation intact.
+- Use Claude Code's own session IDs and transcripts. kaninabe keeps only the
+  small amount of metadata Claude doesn't (name, project, order, worktree).
+
+## Non-goals
+
+- Agents other than Claude Code (Codex, Cursor and so on).
+- Remote machines, phones, or anything over the network.
+- Desktop notifications.
+- Starting a session from an existing branch or PR. Sessions always branch from
+  the default branch (or the project's `base` override).
+- Plain-branch sessions without a worktree.
+- Managing ports, databases or other resources that parallel worktrees might
+  fight over. That is left to the user.
+- Committing, pushing or opening PRs on the user's behalf.
+- Searching transcript contents. The filter matches names, projects and
+  branches.
+- Windows support.
+- Importing existing claude-squad sessions. kaninabe starts clean, and the
+  author will move anything still open by hand.
+
+## Anti-goals
+
+These would make kaninabe a failure even if it technically works.
+
+- It gets busy. Every feature has to earn its place on the screen, and the
+  footer never shows more than five keys.
+- It loses work. Kill must never silently delete uncommitted changes or a
+  branch with unpushed commits.
+- It keeps its own copy of conversations or history alongside Claude's.
+- It touches the user's own tmux server, tmux config or Claude settings.
+- It bakes in the author's setup (hardcoded directories, scanning
+  `~/github.com`, assuming GitLab or GitHub).
+- The UI freezes while git, tmux or the network is slow.
+
+## Constraints
+
+- Rust, with ratatui 0.30 and crossterm 0.29.
+- tmux is a hard dependency. kaninabe checks for it at startup and exits with a
+  clear message if it is missing.
+- git is a hard dependency. `gh` and `glab` are optional and only power the PR
+  column.
+- macOS first, Linux should work.
+- Files follow the XDG base directory layout on both macOS and Linux (the
+  `etcetera` crate's XDG strategy, so macOS uses `~/.config` and friends instead
+  of `~/Library`).
+- The UI thread never waits on a subprocess. All git, tmux, gh and glab calls
+  run off the UI thread. (The author's earlier hn-tui awaited its fetch inside
+  the draw loop, which is the pattern to avoid.)
+
+## Approaches
+
+**1. tmux hosts interactive Claude sessions (picked).** Each session is a tmux
+session on kaninabe's private socket, running `claude --session-id <uuid>
+--name <name>` in the session's worktree. The preview comes from
+`capture-pane`. Status comes from Claude Code hooks that kaninabe injects with
+`--settings`, and the LAST column comes from those same hooks. Attaching
+hands the terminal to `tmux attach`, and `ctrl-q` detaches back. If tmux dies,
+`claude --resume <uuid>` in the same worktree brings the conversation back.
+The costs are the tmux dependency and polling for the preview.
+
+**2. A front end over Claude Code background sessions.** Sessions would start
+with `claude --bg`, be listed with `claude agents --json`, previewed with
+`claude logs` and opened with `claude attach`. No tmux needed. It was rejected
+because kaninabe would not control attach and detach (`claude attach` returns
+to the agent view on `←` and suspends on `ctrl-z`, neither of which comes back
+to kaninabe), the JSON shape is undocumented, and `claude logs` failed during
+testing (`connect ENOENT .../control.sock`) on a session `agents --json`
+listed as blocked.
+
+**Dropped early.** Screen-scraping the pane for status (claude-squad's way) is
+fragile and can't provide LAST. Running kaninabe's own PTY server would mean
+rebuilding a small tmux.
+
+The author picked approach 1.
+
+## Concepts
+
+**Project.** A git repository the user has added with `A`. kaninabe stores
+its path and lets the user set per-project options in the config file.
+Projects persist even with no sessions.
+
+**Global session.** A session for work that isn't tied to a repo, such as
+asking questions, feature-flag management, searching Confluence or using other
+MCP servers. Global sessions all run in `$XDG_DATA_HOME/kaninabe/global` and
+have no worktree or branch. Deep dives into a codebase belong in a project
+session.
+
+**Project session.** A session inside a project. It always gets its own
+worktree and branch.
+
+**Session identity.** A UUID generated by kaninabe and passed to Claude as
+`--session-id`, so kaninabe's ID and Claude's are the same. The name is a
+label and can change freely. tmux session names come from the UUID (for
+example `kn-1a2b3c4d`) so renaming never touches tmux.
+
+## Screens
+
+### Home
+
+A narrow session list on the left and a live preview of the selected session
+on the right. Rows are grouped under headings, with global sessions first and
+then each project in the user's order. Each row shows a status glyph, the
+name, and how long ago the session was last active. The preview's header line
+shows the session name, branch, diff stats against the base, and PR (if any).
+The top line shows the app name on the left and the number of waiting
+sessions on the right.
+
+```
+ kaninabe                                                     ◆ 2 waiting
+
+  global                    │ vet partner  elim/vet-partner  +214 −37  !961
+    ○  confluence        2d │
+  consultation              │ ● I've updated the referral summary to read
+    ●  squad clone      12s │   the vet partner from the consult context.
+    ◆  vet partner       3m │
+    ●  procedure flags   1s │ ╭─ Edit file  src/referral/ReferralSummary.tsx
+    ○  vet radar dive    1d │ │ -  const partner = props.partner
+  consult-ds                │ │ +  const partner = useConsultContext()...
+    ◆  diction followup 20m │ ╰─
+  ▸ org   ▸ docker-env      │ Do you want to make this edit?
+                            │ ❯ 1. Yes
+                            │   2. Yes, and don't ask again this session
+
+  enter attach  ·  n new  ·  r rename  ·  / filter  ·  ? help
+```
+
+- Status glyphs are `●` running, `◆` waiting, `○` idle and `‖` paused.
+- Groups can be collapsed. A collapsed group shows as `▸ name` on one line.
+- With no projects and no sessions, the list shows a placeholder line,
+  `n start a session  ·  A add a project`.
+- On a narrow terminal the preview is hidden and the list takes the full
+  width. The cut-off width is the builder's call (around 100 columns).
+
+### Dashboard
+
+`d` swaps the whole screen for a full-width table of every session, and `d`
+again returns home. Waiting sessions sort first by default. `o` cycles the
+sort order (status, project, last active). A totals strip sits at the top.
+
+```
+ kaninabe  dashboard                                          ◆ 2 waiting
+
+ ● 2 running    ◆ 2 waiting    ○ 3 idle    ‖ 1 paused     +541 −92   3 PRs
+ ─────────────────────────────────────────────────────────────────────────
+    NAME              REPO          BRANCH            DIFF      PR    AGE  ACTIVE  LAST
+ ◆  vet partner       consultation  elim/vet-partner  +214 −37  !961  1d   3m      Do you want to make this edit…
+ ◆  diction followup  consult-ds    elim/diction-f…   +41 −19   #118  9d   20m     Should I open a PR against main?
+ ●  procedure flags   consultation  el/proc-flags     +56 −11   !958  5h   1s      running pnpm test --filter …
+ ○  vet radar dive    consultation  elim/vet-radar    +12 −3          3d   1d      summarised how vet radar reads…
+ ‖  ezyvet-deepdive   docker-env    elim/ezyvet-deep…                 8d   8d      paused
+
+  enter attach  ·  d back  ·  / filter  ·  o sort  ·  ? help
+```
+
+- LAST says what the session is doing now, or else what Claude last said
+  (see LAST below), truncated to fit. Waiting rows show it in the waiting
+  colour.
+- AGE is time since the session was created. ACTIVE is time since its last
+  status change.
+- Global sessions show `global` under REPO and leave BRANCH, DIFF and PR
+  blank.
+
+### Dialogs
+
+- **New session.** A single text field for the name. Nothing else.
+- **Add project.** A path field pre-filled with the current working directory,
+  with tab completion. The path must be inside a git repository, and kaninabe
+  stores the repository's top level.
+- **Rename.** A text field pre-filled with the current name.
+- **Kill confirm.** States what will happen, including any uncommitted files
+  that will be lost and whether the branch will be kept.
+- **Help.** `?` shows every key.
+
+### Colours
+
+k9s-like and quiet. Plain names, dimmed metadata, a distinct colour per status
+with waiting the most prominent, and one highlight colour for the selected
+row. Exact palette is the builder's call.
+
+## Keys
+
+| Key | Where | Action |
+|---|---|---|
+| `j` `k` and arrows | lists | move |
+| `enter` | session | attach (resumes first if paused) |
+| `enter` | group heading | collapse or expand |
+| `ctrl-q` | inside a session | detach back to kaninabe |
+| `n` | on a project or its sessions | new project session |
+| `n` | anywhere else | new global session |
+| `A` | anywhere | add a project |
+| `r` | session | rename |
+| `J` `K` | session | move within its group |
+| `J` `K` | project heading | move the project |
+| `/` | lists | filter by name, project or branch |
+| `s` | session | open a shell in the session's directory |
+| `v` | project session | view the full diff against the base |
+| `p` | session | pause or resume |
+| `ctrl-d` | session | kill (with confirm) |
+| `ctrl-d` | project heading | remove the project, only when it has no sessions |
+| `d` | anywhere | toggle the dashboard |
+| `o` | dashboard | cycle sort order |
+| `?` | anywhere | help |
+| `q` | anywhere | quit (sessions keep running) |
+
+`esc` closes any dialog, filter or overlay.
+
+The keys beyond the agreed ones (`n`, `A`, `d`, the dashboard's `o`, and the
+home footer) were proposed during design and not explicitly confirmed. They
+follow k9s and claude-squad habits and the author can change them.
+
+## Session lifecycle
+
+### Creating a project session
+
+1. Ask for the name.
+2. Work out the base. Use the project's `base` setting if set. Otherwise run
+   `git fetch origin` and use the remote's default branch
+   (`refs/remotes/origin/HEAD`). If the fetch fails, fall back to the local
+   default branch and say so in the status line.
+3. Create the branch and worktree with `git worktree add -b <branch> <path>
+   <base>`. The branch is `<branch_prefix><slug-of-name>`. If that branch
+   already exists, add a short suffix.
+4. Copy each path in the project's `copy` list from the main checkout into the
+   worktree, keeping relative paths. Missing files are skipped with a warning.
+5. Start the tmux session in the worktree. If the project has a `setup`
+   command, run it first in the same pane so its output shows in the preview,
+   then start Claude. If setup fails, keep the pane open on a shell so the user
+   can see why.
+6. Start Claude with `claude --session-id <uuid> --name <name> --settings
+   <kaninabe hooks file>`.
+
+Creation runs in the background. The new row appears straight away with a
+"creating" state and fills in when ready.
+
+### Creating a global session
+
+Ask for the name, then start Claude in `$XDG_DATA_HOME/kaninabe/global` the
+same way, with no worktree, copy or setup.
+
+### Attaching and detaching
+
+`enter` restores the terminal (leaves the alternate screen and raw mode), runs
+`tmux -L kaninabe attach -t <session>` with inherited stdio, waits for it to
+exit, then re-enters the TUI and redraws. kaninabe's tmux config has no prefix
+key and binds `ctrl-q` in the root table to `detach-client`, so every other
+key goes straight to Claude. If kaninabe itself runs inside tmux, it clears
+`TMUX` for the attach so the nested attach works.
+
+### Shell
+
+`s` opens a shell (`$SHELL`) in a second tmux window of the same session,
+in the session's directory, and attaches to it. `ctrl-q` returns to kaninabe.
+Running `s` again reuses the window if it still exists. `enter` always
+attaches to the Claude window, and the preview always shows it.
+
+### Diff
+
+`v` suspends the TUI and runs `git diff <base>...` plus uncommitted changes in
+the worktree through the user's pager. Quitting the pager returns to
+kaninabe.
+
+### Rename
+
+Changes kaninabe's name for the session only. The branch, the worktree folder
+and the tmux session name stay as they are, which keeps pushed branches and
+open PRs intact. The new name is passed as `--name` the next time Claude is
+started or resumed for that session.
+
+### Reorder
+
+`J` and `K` swap a session with its neighbour inside its group, or a project
+with its neighbour. The order is saved immediately. Global stays at the top.
+
+### Filter
+
+`/` opens a filter line. Typing narrows both screens to sessions whose name,
+project or branch contains the text (case-insensitive). Groups with no matches
+are hidden. `esc` clears it. Fuzzy matching is the builder's call.
+
+### Pause and resume
+
+Pause stops Claude and kills the session's tmux session. The worktree, the
+branch and any uncommitted changes stay exactly as they are. kaninabe does not
+commit anything. Resume (`p` again, or `enter`) starts a new tmux session in
+the same directory running `claude --resume <uuid> --name <name> --settings
+<hooks file>`.
+
+### Kill
+
+Kill always asks first. After confirming, kaninabe
+
+1. kills the tmux session,
+2. removes the worktree (forcing past uncommitted changes, which the confirm
+   dialog listed),
+3. deletes the branch only when every commit on it beyond the base is also on
+   a remote. Otherwise the branch is kept and the status line says so,
+4. drops the session from state.
+
+Killing a global session only does steps 1 and 4. Claude's transcript is left
+alone in every case.
+
+### Quitting and starting kaninabe
+
+`q` quits kaninabe and leaves every tmux session running. On start, kaninabe
+loads its state and checks each session against tmux. A session whose tmux
+session is gone (after a reboot, say) is shown as paused and resumes the same
+way. Worktrees whose directory has disappeared stay in the list, flagged in
+the row.
+
+## Status, LAST, preview and stats
+
+### Status from hooks
+
+kaninabe writes a settings file containing hooks and passes it to Claude with
+`--settings`, so the user's own Claude settings are never edited. Each hook
+runs `<path to kaninabe> hook <event>`, which reads the hook's JSON from stdin
+(it includes Claude's `session_id`, which is kaninabe's UUID) and writes the
+new state to `$XDG_STATE_HOME/kaninabe/status/<uuid>.json` with a timestamp.
+
+| Hook | State |
+|---|---|
+| `UserPromptSubmit`, `PostToolUse` | running |
+| `PreToolUse` for `AskUserQuestion` or `ExitPlanMode` | waiting |
+| `PreToolUse` for any other tool | running |
+| `Notification` of type `permission_prompt` | waiting |
+| `Notification` of type `idle_prompt` | no change |
+| `Stop`, `SessionStart` | idle |
+
+Waiting means Claude is blocked on the user mid-turn (a permission prompt, a
+question, or a plan to approve). Idle means Claude finished its turn, and it
+stays idle however long the user takes to reply. `PostToolUse` moves a waiting
+session back to running once the user answers. This mapping is the designer's
+call.
+
+Each status file also records what the session is doing now, which feeds
+LAST. A waiting state stores the notification's `message`, or the question or
+plan text from the tool input. A running state stores a short summary of the
+tool in progress (for example `Bash(pnpm test)` or `Edit ReferralSummary.tsx`).
+
+The TUI picks up status files on each tick (or with a file watcher, builder's
+call). ACTIVE is the age of the latest status timestamp.
+
+### LAST
+
+LAST follows this order, first match wins.
+
+1. Paused sessions show "paused".
+2. Waiting sessions show what Claude is asking, from the status file.
+3. Running sessions show the tool in progress, from the status file. If the
+   latest event was a prompt with no tool yet, fall through.
+4. Otherwise, the first non-empty line of Claude's last message, which the
+   `Stop` hook delivers as `last_assistant_message`.
+
+This order matches the dashboard mockup the author picked, and is the
+designer's call.
+
+### Preview
+
+The selected session's pane, captured with `tmux capture-pane -p -e -J` about
+twice a second and converted with `ansi-to-tui`. Only the selected session is
+captured. Unchanged output skips the redraw.
+
+### Diff stats and PR
+
+Diff stats are `git diff --shortstat <base>...` plus uncommitted changes,
+refreshed every few seconds in the background for project sessions. The PR
+column uses `gh` for GitHub remotes and `glab` for GitLab remotes, looking up
+an open PR or MR for the session's branch. If neither tool is installed or the
+lookup fails, the column stays blank. PR lookups are cached and refreshed
+slowly (around a minute).
+
+## Files
+
+| Path | Contents |
+|---|---|
+| `$XDG_CONFIG_HOME/kaninabe/config.toml` | user settings, hand edited |
+| `$XDG_STATE_HOME/kaninabe/state.json` | projects, sessions, order |
+| `$XDG_STATE_HOME/kaninabe/status/` | per-session status from hooks |
+| `$XDG_STATE_HOME/kaninabe/log/` | logs |
+| `$XDG_STATE_HOME/kaninabe/tmux.conf` | generated tmux config |
+| `$XDG_STATE_HOME/kaninabe/claude-settings.json` | generated hooks |
+| `$XDG_DATA_HOME/kaninabe/global/` | working directory for global sessions |
+| `$XDG_DATA_HOME/kaninabe/worktrees/<project>/<slug>-<shortid>/` | worktrees |
+
+Worktrees live outside the repository so they never show up in the repo's
+`git status` or tooling. The worktree folder is never renamed.
+
+### config.toml
+
+```toml
+branch_prefix = ""
+
+[[project]]
+path          = "~/code/my-app"
+copy          = ["apps/web/.env.local", ".claude/settings.local.json"]
+setup         = "pnpm install"
+base          = "origin/develop"
+branch_prefix = "me/"
+```
+
+Every key is optional. `[[project]]` entries hold settings only and are
+matched to projects by path. A project is added with `A`, which records it in
+`state.json`. If a project has no entry in the config file it uses the
+defaults. Keeping the project list in state and settings in config means
+kaninabe never rewrites the user's hand-edited file. This split is the
+designer's call.
+
+### state.json
+
+Holds the ordered project list (path), and for each session its UUID, name,
+project (or global), branch, base, worktree path, created
+time, order within its group and whether it is paused. Writes are atomic
+(write a temp file, then rename).
+
+### tmux
+
+kaninabe always runs tmux as `tmux -L kaninabe -f <generated tmux.conf>`, a
+private server that never touches the user's own tmux. The generated config
+turns the status bar off, removes the prefix key, binds `ctrl-q` to
+`detach-client`, sets `escape-time 0`, and sets a generous history limit.
+
+## Decided by the author
+
+- Rust and ratatui. tmux as a hard dependency.
+- Home is the side-by-side layout above. The dashboard on `d` is the
+  full-width table with LAST.
+- `A` adds a project from a path prompt pre-filled with the current directory.
+  No scanning of hardcoded directories.
+- `n` on a project creates a project session, and `n` elsewhere creates a
+  global session. Global sessions get their own group at the top. Empty state
+  shows the placeholder line.
+- Global sessions are for non-code work. Deep dives go in projects.
+- XDG paths as listed above.
+- Every project session gets its own worktree, branched from the default
+  branch after a fetch, with a per-project `base` override.
+- Per-project `copy` and `setup`, plus `branch_prefix`. Port clashes are left
+  to the user.
+- The new-session dialog asks for the name only.
+- Kill removes the worktree and keeps the branch when it has unpushed commits.
+- Pause stops the session and keeps the worktree as it is, with no
+  auto-commit.
+- Approach 1 for the session backend.
+- The name `kaninabe`.
+
+## Left to the builder
+
+- Threads with channels or an async runtime, as long as the UI never blocks.
+- Module layout, error handling, logging crate.
+- Text input widget (tui-textarea is stale, so a small hand-rolled input or
+  `tui-input` both work).
+- Fuzzy or substring filtering.
+- Exact colours, the narrow-terminal cut-off, refresh intervals.
+- How the default branch is found when `origin/HEAD` is unset (try `main`,
+  then `master`).
+- How project headings tell apart two repos with the same folder name (for
+  example by adding the parent folder).
+- Guarding against two kaninabe instances writing state at once (a lock file
+  is enough).
+- Branch-name slugging and collision suffixes.
+- Formatting conventions. The author's earlier Rust TUIs used
+  `hard_tabs = true` in `.rustfmt.toml` and an App struct with a mode enum,
+  key enum and stateful lists, which are fine to follow.
+
+## Checked during planning
+
+These assumptions about Claude Code 2.1.332 were tested in a throwaway tmux
+session before planning.
+
+- **Trust prompt.** A worktree inherits trust from its main repository, even
+  when the worktree lives outside it. A plain folder inherits trust from a
+  trusted parent, so the global folder needs trusting once. A nested git
+  repository does not inherit and asks again.
+- **Hooks through `--settings`.** Hooks in a `--settings` file fire for every
+  event used here. The user's own hooks live in their settings file untouched.
+- **Notification type.** Permission prompts arrive as `Notification` with
+  `notification_type` set to `permission_prompt` and the generic message
+  "Claude needs your permission". The pending tool comes from the
+  `PreToolUse` event just before it.
+- **Session ID on resume.** `claude --resume <uuid>` reports the same
+  `session_id`, with `source` set to `resume`.
+- **Stop payload.** `Stop` carries `last_assistant_message`, so LAST is taken
+  from the hook and the transcript is never read.
+- **Resume before any prompt.** Still unverified. kaninabe records whether a
+  prompt was ever submitted and starts fresh with the same `--session-id`
+  when none was.
