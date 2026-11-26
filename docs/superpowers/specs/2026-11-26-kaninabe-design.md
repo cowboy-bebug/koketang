@@ -159,8 +159,8 @@ sessions grouped under headings, with global sessions first and then each
 project in the user's order. Each row shows a status glyph, the name, the
 session's cost and how long ago it was last active. The right box is a live
 preview of the selected session. Its top border holds the `preview` and `git`
-tabs and the session name; its bottom border, right-aligned, holds the branch,
-diff stats against the base, PR (if any), model, context and cost. The top line
+tabs and the session name. The selected session's branch, diff, PR, model,
+context and cost live in the details box under the session list. The top line
 shows the app name on the left and the number of waiting sessions on the right.
 
 ```
