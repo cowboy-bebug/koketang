@@ -219,11 +219,11 @@ fn tab_strip(app: &App, width: u16) -> Line<'static> {
 			)),
 			(true, false) => left.push(Span::styled(
 				format!("{n}{label} "),
-				heading().add_modifier(Modifier::UNDERLINED),
+				heading().add_modifier(Modifier::REVERSED),
 			)),
 			_ => {
 				left.push(Span::styled(n, key()));
-				left.push(Span::raw(format!("{label} ")));
+				left.push(Span::styled(format!("{label} "), dim()));
 			}
 		}
 	}

@@ -828,8 +828,10 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
 	assert_eq!((home.fg, home.bg), (Some(Color::Reset), Some(Color::Reset)));
 	assert!(
 		home.add_modifier
-			.contains(ratatui::style::Modifier::BOLD | ratatui::style::Modifier::UNDERLINED)
+			.contains(ratatui::style::Modifier::BOLD | ratatui::style::Modifier::REVERSED)
 	);
+	assert!(!home.add_modifier.contains(ratatui::style::Modifier::UNDERLINED));
+	assert_eq!(style_of(&app, 120, 30, "dashboard").fg, Some(Color::DarkGray));
 	assert_eq!(
 		style_of(&app, 120, 30, "◆ vet partner").bg,
 		Some(Color::Cyan)

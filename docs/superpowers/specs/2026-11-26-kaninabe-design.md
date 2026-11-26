@@ -189,9 +189,10 @@ name on the left and the number of waiting sessions on the right.
 - A tab strip sits between the header and the panels, reading `1 home   2
   dashboard`. It works like a row above the list. `k` at the top of the list
   moves the cursor onto it, `h` and `l` then switch tabs, and `j` goes back
-  down. Only the place holding the cursor gets the highlight bar; otherwise
-  the current tab shows in bold cyan. The digits jump to a tab from anywhere.
-  More tabs are expected, so the keys are not tied to a particular screen.
+  down. The current tab is a solid pill in reverse video, and turns into the
+  cyan cursor bar while the strip holds the cursor. Other tabs show their number
+  in blue and their name dimmed. The digits jump to a tab from anywhere. More
+  tabs are expected, so the keys are not tied to a particular screen.
 - Both screens sit under a boxed header in the style of k9s, titled
   `kaninabe <version>`. It shows the session and project count, the
   non-zero status counts, the total cost and any active filter on the left,
@@ -267,7 +268,7 @@ fixed 256 or RGB colours, and never white, light grey or black for text (they
 vanish on one of the two kinds of theme).
 
 - Structure (panel titles, group headings, help sections) is bold in the
-  normal text colour. The current tab is bold and underlined.
+  normal text colour. The current tab is a reverse-video pill.
 - Cyan only marks the cursor: the selected row, the focused tab and the
   picker's highlight, as a cyan bar with black text.
 - Yellow means attention: waiting sessions, context or limits at 80% or more,
