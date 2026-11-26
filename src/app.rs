@@ -337,7 +337,7 @@ impl App {
 			_ if ctrl => {}
 			KeyCode::Char('j') | KeyCode::Down => self.move_cursor(1),
 			KeyCode::Char('k') | KeyCode::Up => self.move_cursor(-1),
-			KeyCode::Enter => {
+			KeyCode::Enter | KeyCode::Char('l') => {
 				if let Some(s) = &session {
 					if s.paused {
 						out.push(Effect::Resume(s.id));
@@ -659,6 +659,16 @@ mod tests {
 		a.selection = Some(Selection::Heading(proj("/r/empty")));
 		assert_eq!(a.on_key(ch('K')), [Effect::Save]);
 		assert_eq!(a.state.projects[0].path, PathBuf::from("/r/empty"));
+	}
+
+	#[test]
+	fn l_attaches_like_enter() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		let v = id(&a, "vet partner");
+		assert_eq!(a.on_key(ch('l')), [Effect::Attach(v)]);
+		a.selection = Some(Selection::Heading(proj("/r/consultation")));
+		assert!(a.on_key(ch('l')).is_empty());
 	}
 
 	#[test]

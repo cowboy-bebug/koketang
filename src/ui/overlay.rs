@@ -5,7 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::{Block, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use super::{WAITING, dim, heading, key, key_hints, pad};
@@ -14,48 +14,132 @@ use crate::input::LineInput;
 use crate::rows::group_label;
 use crate::state::Group;
 
-const HELP: [(&str, &str); 22] = [
-	("j k ↑ ↓", "move"),
-	("enter", "attach"),
-	("tab", "collapse or expand a group"),
-	("ctrl-q", "detach back to kaninabe"),
-	("n", "new session in this project, or global"),
-	("A", "add a project"),
-	("r", "rename"),
-	("J K", "move a session or project"),
-	("/", "filter by name, project or branch"),
-	("s", "shell in the session's folder"),
-	("v", "full diff against the base"),
-	("p", "pause or resume"),
-	("ctrl-d", "kill a session, or remove an empty project"),
-	("d", "toggle the dashboard"),
-	("o", "cycle dashboard sort"),
-	("?", "this help"),
-	("esc", "close a dialog or clear the filter"),
-	("q", "quit (sessions keep running)"),
-	("", ""),
-	("●", "running"),
-	("◆ ○", "waiting, idle"),
-	("‖ …", "paused, starting"),
+type Section = (&'static str, &'static [(&'static str, &'static str)]);
+
+const LEFT: [Section; 2] = [
+	(
+		"Navigate",
+		&[
+			("j k ↑ ↓", "move"),
+			("enter l", "attach"),
+			("tab", "collapse or expand a group"),
+			("/", "filter by name, project or branch"),
+			("d", "toggle the dashboard"),
+			("o", "cycle dashboard sort"),
+			("esc", "close a dialog or clear the filter"),
+		],
+	),
+	(
+		"Sessions",
+		&[
+			("n", "new session here, or global"),
+			("r", "rename"),
+			("J K", "move up or down"),
+			("s", "shell in its folder"),
+			("v", "full diff against the base"),
+			("p", "pause or resume"),
+			("ctrl-d", "kill"),
+			("ctrl-q", "detach, from inside a session"),
+		],
+	),
 ];
+
+const RIGHT: [Section; 3] = [
+	(
+		"Projects",
+		&[
+			("A", "add a project"),
+			("J K", "move a project"),
+			("ctrl-d", "remove an empty project"),
+		],
+	),
+	(
+		"General",
+		&[
+			("?", "this help"),
+			("q", "quit, sessions keep running"),
+			("ctrl-c", "quit right away"),
+		],
+	),
+	(
+		"Status",
+		&[
+			("●", "running"),
+			("◆", "waiting for you"),
+			("○", "idle"),
+			("‖", "paused"),
+			("…", "starting or stopping"),
+		],
+	),
+];
+
+const KEY_W: usize = 9;
+const DESC_W: usize = 34;
+
+fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {
+	let mut lines = Vec::new();
+	for (i, (title, keys)) in sections.iter().enumerate() {
+		if i > 0 {
+			lines.push(Line::default());
+		}
+		lines.push(Line::styled(title.to_string(), heading()));
+		for (k, d) in keys.iter() {
+			lines.push(Line::from(vec![
+				Span::styled(pad(k, KEY_W), key()),
+				Span::raw(pad(d, DESC_W)),
+			]));
+		}
+	}
+	lines
+}
+
+fn draw_help(f: &mut Frame, size: Rect) {
+	let col_w = KEY_W + DESC_W;
+	let left = section_lines(&LEFT);
+	let right = section_lines(&RIGHT);
+	let two = size.width as usize >= col_w * 2 + 3 + 4;
+	let lines: Vec<Line<'static>> = if two {
+		(0..left.len().max(right.len()))
+			.map(|i| {
+				let mut spans = left.get(i).cloned().unwrap_or_default().spans;
+				let w: usize = spans.iter().map(|s| s.width()).sum();
+				spans.push(Span::raw(" ".repeat(col_w + 3 - w)));
+				spans.extend(right.get(i).cloned().unwrap_or_default().spans);
+				Line::from(spans)
+			})
+			.collect()
+	} else {
+		left.into_iter()
+			.chain([Line::default()])
+			.chain(right)
+			.collect()
+	};
+	let w = (lines.iter().map(Line::width).max().unwrap_or(0) as u16 + 4).min(size.width);
+	let h = (lines.len() as u16 + 4).min(size.height);
+	if w < 3 || h < 3 {
+		return;
+	}
+	let area = Rect::new(
+		size.x + (size.width - w) / 2,
+		size.y + (size.height - h) / 2,
+		w,
+		h,
+	);
+	f.render_widget(Clear, area);
+	let block = Block::default()
+		.borders(Borders::ALL)
+		.border_style(dim())
+		.padding(Padding::uniform(1))
+		.title(Span::styled(" help ", heading()));
+	f.render_widget(Paragraph::new(lines).block(block), area);
+}
 
 pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: Rect) {
 	let Some(dialog) = &app.dialog else {
 		return;
 	};
 	match dialog {
-		Dialog::Help => {
-			let lines: Vec<Line> = HELP
-				.iter()
-				.map(|(k, d)| {
-					Line::from(vec![
-						Span::styled(pad(k, 10), key()),
-						Span::styled(d.to_string(), dim()),
-					])
-				})
-				.collect();
-			boxed(f, size, " help ", lines, None);
-		}
+		Dialog::Help => draw_help(f, size),
 		Dialog::NewSession { group, input } => {
 			let title = match group {
 				Group::Global => " new global session ".to_string(),

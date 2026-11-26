@@ -598,3 +598,25 @@ fn totals_include_cost() {
 	let s = screen(&render(&app, 160, 30));
 	assert!(s.contains("$2.30"), "{s}");
 }
+
+#[test]
+fn help_has_sections() {
+	let mut app = fixture();
+	app.dialog = Some(Dialog::Help);
+	let lines = render(&app, 120, 40);
+	let s = screen(&lines);
+	for section in ["Navigate", "Sessions", "Projects", "General", "Status"] {
+		assert!(s.contains(section), "{s}");
+	}
+	assert!(s.contains("enter l"), "{s}");
+	assert!(
+		lines
+			.iter()
+			.any(|l| l.contains("Navigate") && l.contains("Projects")),
+		"{s}"
+	);
+	let narrow = screen(&render(&app, 60, 60));
+	for section in ["Navigate", "Sessions", "Projects", "General", "Status"] {
+		assert!(narrow.contains(section), "{narrow}");
+	}
+}
