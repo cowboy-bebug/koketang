@@ -72,6 +72,7 @@ fn conf_has_exact_lines() {
 	assert!(text.contains("set -g status-position top\n"));
 	assert!(text.contains("ctrl-q detach"));
 	assert!(text.contains("set -g mouse on\n"));
+	assert!(text.contains("set -g status-style \"bg=yellow,fg=black\"\n"));
 	assert!(text.contains("shift-↑ scroll"));
 }
 
