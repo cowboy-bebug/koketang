@@ -1,6 +1,7 @@
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::Read;
-use std::process::{Command, ExitCode};
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context, Result};
 use kaninabe::claude::write_hook_settings;
@@ -9,7 +10,7 @@ use kaninabe::lifecycle::{self, Ctx};
 use kaninabe::paths::Paths;
 use kaninabe::state::State;
 use kaninabe::tmux::{self, Tmux};
-use kaninabe::{format, runtime, status};
+use kaninabe::{cost, format, runtime, status};
 
 fn hook() -> ! {
 	std::panic::set_hook(Box::new(|_| {}));
@@ -28,6 +29,42 @@ fn hook() -> ! {
 		let id = std::env::var("KANINABE_ID").ok();
 		status::run_hook(&dir, &stdin, format::now(), id.as_deref());
 	});
+	std::process::exit(0);
+}
+
+fn statusline() -> ! {
+	std::panic::set_hook(Box::new(|_| {}));
+	let mut stdin = Vec::new();
+	let _ = std::io::stdin().read_to_end(&mut stdin);
+	let text = String::from_utf8_lossy(&stdin).into_owned();
+	let _ = std::panic::catch_unwind(|| {
+		if let (Some(dir), Ok(id)) = (
+			std::env::var_os("KANINABE_STATUS_DIR"),
+			std::env::var("KANINABE_ID"),
+		) {
+			let _ = cost::record(std::path::Path::new(&dir), &id, &text);
+		}
+	});
+	let project = serde_json::from_str::<serde_json::Value>(&text)
+		.ok()
+		.and_then(|v| v["workspace"]["project_dir"].as_str().map(PathBuf::from))
+		.or_else(|| std::env::current_dir().ok());
+	let config = std::env::var_os("CLAUDE_CONFIG_DIR")
+		.map(PathBuf::from)
+		.or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")));
+	if let (Some(project), Some(config)) = (project, config)
+		&& let Some(cmd) = cost::user_statusline(&project, &config)
+		&& let Ok(mut child) = Command::new("/bin/sh")
+			.arg("-c")
+			.arg(cmd)
+			.stdin(Stdio::piped())
+			.spawn()
+	{
+		if let Some(mut pipe) = child.stdin.take() {
+			let _ = pipe.write_all(&stdin);
+		}
+		let _ = child.wait();
+	}
 	std::process::exit(0);
 }
 
@@ -104,8 +141,10 @@ fn start() -> Result<ExitCode> {
 }
 
 fn main() -> ExitCode {
-	if std::env::args().nth(1).as_deref() == Some("hook") {
-		hook();
+	match std::env::args().nth(1).as_deref() {
+		Some("hook") => hook(),
+		Some("statusline") => statusline(),
+		_ => {}
 	}
 	match start() {
 		Ok(code) => code,

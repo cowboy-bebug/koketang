@@ -167,7 +167,7 @@ pub fn last_line(paused: bool, status: Option<&Status>) -> String {
 	s.last_message.clone().unwrap_or_default()
 }
 
-fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
 	!id.is_empty()
 		&& id
 			.chars()

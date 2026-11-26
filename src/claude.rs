@@ -70,6 +70,10 @@ pub fn write_hook_settings(path: &Path, exe: &Path) -> Result<()> {
 		}
 	};
 	let settings = serde_json::json!({
+		"statusLine": {
+			"type": "command",
+			"command": format!("{} statusline", quote(&exe.to_string_lossy())),
+		},
 		"hooks": {
 			"SessionStart": entry(false),
 			"UserPromptSubmit": entry(false),
@@ -237,5 +241,16 @@ mod tests {
 		}
 		assert_eq!(hooks["PreToolUse"][0]["matcher"], "*");
 		assert_eq!(hooks["PostToolUse"][0]["matcher"], "*");
+	}
+
+	#[test]
+	fn settings_include_statusline() {
+		let d = tempfile::tempdir().unwrap();
+		let path = d.path().join("s.json");
+		write_hook_settings(&path, Path::new("/bin/kn")).unwrap();
+		let v: serde_json::Value =
+			serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+		assert_eq!(v["statusLine"]["type"], "command");
+		assert_eq!(v["statusLine"]["command"], "/bin/kn statusline");
 	}
 }
