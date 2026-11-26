@@ -1,7 +1,9 @@
+pub mod app;
 pub mod claude;
 pub mod config;
 pub mod format;
 pub mod git;
+pub mod input;
 pub mod lifecycle;
 pub mod paths;
 pub mod pr;

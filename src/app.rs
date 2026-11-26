@@ -1,0 +1,857 @@
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use uuid::Uuid;
+
+use crate::config::expand_tilde;
+use crate::format::now;
+use crate::input::{LineInput, complete_path};
+use crate::lifecycle::KillPlan;
+use crate::rows::{self, Row, SortBy};
+use crate::state::{Group, Session, State};
+use crate::status::Status;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Screen {
+	Home,
+	Dashboard,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Selection {
+	Session(Uuid),
+	Heading(Group),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Dialog {
+	NewSession { group: Group, input: LineInput },
+	AddProject { input: LineInput },
+	Rename { id: Uuid, input: LineInput },
+	ConfirmKill { id: Uuid, plan: KillPlan },
+	Help,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+	Attach(Uuid),
+	Shell(Uuid),
+	Diff(Uuid),
+	Create { group: Group, name: String },
+	AddProject(PathBuf),
+	PrepareKill(Uuid),
+	Kill(Uuid),
+	Pause(Uuid),
+	Resume(Uuid),
+	Save,
+	Quit,
+}
+
+pub struct App {
+	pub state: State,
+	pub statuses: HashMap<Uuid, Status>,
+	pub stats: HashMap<Uuid, (u32, u32)>,
+	pub prs: HashMap<Uuid, String>,
+	pub previews: HashMap<Uuid, String>,
+	pub screen: Screen,
+	pub selection: Option<Selection>,
+	pub dialog: Option<Dialog>,
+	pub filter: Option<LineInput>,
+	pub filter_editing: bool,
+	pub collapsed: HashSet<Group>,
+	pub sort: SortBy,
+	pub message: Option<(String, i64)>,
+	pub creating: HashSet<Uuid>,
+	pub cwd: PathBuf,
+	pub home: PathBuf,
+	cursor: usize,
+}
+
+fn row_selection(r: &Row) -> Option<Selection> {
+	match r {
+		Row::Heading { group, .. } => Some(Selection::Heading(group.clone())),
+		Row::Session(id) => Some(Selection::Session(*id)),
+		Row::Placeholder => None,
+	}
+}
+
+fn same(r: &Row, sel: &Selection) -> bool {
+	row_selection(r).as_ref() == Some(sel)
+}
+
+impl App {
+	pub fn new(state: State, cwd: PathBuf, home: PathBuf) -> App {
+		let mut app = App {
+			state,
+			statuses: HashMap::new(),
+			stats: HashMap::new(),
+			prs: HashMap::new(),
+			previews: HashMap::new(),
+			screen: Screen::Home,
+			selection: None,
+			dialog: None,
+			filter: None,
+			filter_editing: false,
+			collapsed: HashSet::new(),
+			sort: SortBy::Status,
+			message: None,
+			creating: HashSet::new(),
+			cwd,
+			home,
+			cursor: 0,
+		};
+		app.sync_selection();
+		app
+	}
+
+	pub fn labels(&self) -> HashMap<PathBuf, String> {
+		rows::project_labels(&self.state.projects)
+	}
+
+	pub fn filter_text(&self) -> &str {
+		self.filter.as_ref().map_or("", |f| f.text.as_str())
+	}
+
+	pub fn visible_rows(&self) -> Vec<Row> {
+		let labels = self.labels();
+		match self.screen {
+			Screen::Home => {
+				rows::home_rows(&self.state, &labels, self.filter_text(), &self.collapsed)
+			}
+			Screen::Dashboard => rows::dashboard_rows(
+				&self.state,
+				&labels,
+				&self.statuses,
+				self.filter_text(),
+				self.sort,
+			)
+			.into_iter()
+			.map(Row::Session)
+			.collect(),
+		}
+	}
+
+	pub fn selected_index(&self) -> Option<usize> {
+		let sel = self.selection.as_ref()?;
+		self.visible_rows().iter().position(|r| same(r, sel))
+	}
+
+	pub fn sync_selection(&mut self) {
+		let rows = self.visible_rows();
+		if let Some(sel) = &self.selection
+			&& let Some(i) = rows.iter().position(|r| same(r, sel))
+		{
+			self.cursor = i;
+			return;
+		}
+		if rows.is_empty() {
+			self.selection = None;
+			return;
+		}
+		self.cursor = self.cursor.min(rows.len() - 1);
+		self.selection = row_selection(&rows[self.cursor]);
+	}
+
+	fn move_cursor(&mut self, delta: isize) {
+		let rows = self.visible_rows();
+		if rows.is_empty() {
+			return;
+		}
+		let i = (self.cursor as isize + delta).clamp(0, rows.len() as isize - 1) as usize;
+		self.cursor = i;
+		self.selection = row_selection(&rows[i]);
+	}
+
+	pub fn selected_session(&self) -> Option<&Session> {
+		match &self.selection {
+			Some(Selection::Session(id)) => self.state.session(*id),
+			_ => None,
+		}
+	}
+
+	pub fn flash(&mut self, msg: impl Into<String>) {
+		self.message = Some((msg.into(), now()));
+	}
+
+	pub fn open_kill_confirm(&mut self, id: Uuid, plan: KillPlan) {
+		self.dialog = Some(Dialog::ConfirmKill { id, plan });
+	}
+
+	fn tilde(&self, p: &std::path::Path) -> String {
+		match p.strip_prefix(&self.home) {
+			Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+			Ok(rest) => format!("~/{}", rest.display()),
+			Err(_) => p.display().to_string(),
+		}
+	}
+
+	pub fn on_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+		if key.kind == KeyEventKind::Release {
+			return vec![];
+		}
+		let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+		if ctrl && key.code == KeyCode::Char('c') {
+			return vec![Effect::Quit];
+		}
+		if let Some(dialog) = self.dialog.take() {
+			return self.dialog_key(dialog, key);
+		}
+		if self.filter_editing {
+			return self.filter_key(key);
+		}
+		self.list_key(key, ctrl)
+	}
+
+	fn dialog_key(&mut self, dialog: Dialog, key: KeyEvent) -> Vec<Effect> {
+		if key.code == KeyCode::Esc {
+			return vec![];
+		}
+		match dialog {
+			Dialog::Help => vec![],
+			Dialog::ConfirmKill { id, plan } => match key.code {
+				KeyCode::Char('y') | KeyCode::Enter => vec![Effect::Kill(id)],
+				KeyCode::Char('n') => vec![],
+				_ => {
+					self.dialog = Some(Dialog::ConfirmKill { id, plan });
+					vec![]
+				}
+			},
+			Dialog::NewSession { group, mut input } => {
+				if key.code == KeyCode::Enter {
+					let name = input.text.trim().to_string();
+					if !name.is_empty() {
+						return vec![Effect::Create { group, name }];
+					}
+				} else {
+					input.handle(key);
+				}
+				self.dialog = Some(Dialog::NewSession { group, input });
+				vec![]
+			}
+			Dialog::Rename { id, mut input } => {
+				if key.code == KeyCode::Enter {
+					let name = input.text.trim().to_string();
+					if !name.is_empty() {
+						self.state.rename(id, name);
+						return vec![Effect::Save];
+					}
+				} else {
+					input.handle(key);
+				}
+				self.dialog = Some(Dialog::Rename { id, input });
+				vec![]
+			}
+			Dialog::AddProject { mut input } => {
+				match key.code {
+					KeyCode::Enter => {
+						let text = input.text.trim();
+						if !text.is_empty() {
+							return vec![Effect::AddProject(expand_tilde(text, &self.home))];
+						}
+					}
+					KeyCode::Tab => {
+						input = LineInput::new(complete_path(&input.text, &self.home));
+					}
+					_ => {
+						input.handle(key);
+					}
+				}
+				self.dialog = Some(Dialog::AddProject { input });
+				vec![]
+			}
+		}
+	}
+
+	fn filter_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+		match key.code {
+			KeyCode::Enter => {
+				self.filter_editing = false;
+				if self.filter_text().is_empty() {
+					self.filter = None;
+				}
+			}
+			KeyCode::Esc => {
+				self.filter_editing = false;
+				self.filter = None;
+			}
+			_ => {
+				if let Some(f) = &mut self.filter {
+					f.handle(key);
+				}
+			}
+		}
+		self.sync_selection();
+		vec![]
+	}
+
+	fn list_key(&mut self, key: KeyEvent, ctrl: bool) -> Vec<Effect> {
+		let session = self.selected_session().cloned();
+		let heading = match &self.selection {
+			Some(Selection::Heading(g)) => Some(g.clone()),
+			_ => None,
+		};
+		let home = self.screen == Screen::Home;
+		let mut out = vec![];
+		match key.code {
+			KeyCode::Char('d') if ctrl => {
+				if let Some(s) = &session {
+					out.push(Effect::PrepareKill(s.id));
+				} else if let Some(Group::Project(p)) = &heading {
+					match self.state.remove_project(p) {
+						Ok(()) => out.push(Effect::Save),
+						Err(e) => self.flash(e),
+					}
+				}
+			}
+			_ if ctrl => {}
+			KeyCode::Char('j') | KeyCode::Down => self.move_cursor(1),
+			KeyCode::Char('k') | KeyCode::Up => self.move_cursor(-1),
+			KeyCode::Enter => {
+				if let Some(s) = &session {
+					if s.paused {
+						out.push(Effect::Resume(s.id));
+					}
+					out.push(Effect::Attach(s.id));
+				} else if let Some(g) = heading
+					&& !self.collapsed.remove(&g)
+				{
+					self.collapsed.insert(g);
+				}
+			}
+			KeyCode::Char('n') => {
+				let group = match (&heading, &session) {
+					_ if !home => Group::Global,
+					(Some(g @ Group::Project(_)), _) => g.clone(),
+					(_, Some(s)) => s.group.clone(),
+					_ => Group::Global,
+				};
+				self.dialog = Some(Dialog::NewSession {
+					group,
+					input: LineInput::default(),
+				});
+			}
+			KeyCode::Char('A') => {
+				self.dialog = Some(Dialog::AddProject {
+					input: LineInput::new(self.tilde(&self.cwd.clone())),
+				});
+			}
+			KeyCode::Char('r') => {
+				if let Some(s) = &session {
+					self.dialog = Some(Dialog::Rename {
+						id: s.id,
+						input: LineInput::new(s.name.clone()),
+					});
+				}
+			}
+			KeyCode::Char(c @ ('J' | 'K')) if home => {
+				let delta = if c == 'J' { 1 } else { -1 };
+				if let Some(s) = &session {
+					self.state.move_session(s.id, delta);
+					out.push(Effect::Save);
+				} else if let Some(Group::Project(p)) = &heading {
+					self.state.move_project(p, delta);
+					out.push(Effect::Save);
+				}
+			}
+			KeyCode::Char('p') => {
+				if let Some(s) = &session {
+					out.push(if s.paused {
+						Effect::Resume(s.id)
+					} else {
+						Effect::Pause(s.id)
+					});
+				}
+			}
+			KeyCode::Char('s') => {
+				if let Some(s) = &session {
+					if s.paused {
+						out.push(Effect::Resume(s.id));
+					}
+					out.push(Effect::Shell(s.id));
+				}
+			}
+			KeyCode::Char('v') => match &session {
+				Some(s) if s.group == Group::Global => self.flash("global sessions have no diff"),
+				Some(s) => out.push(Effect::Diff(s.id)),
+				None => {}
+			},
+			KeyCode::Char('d') => {
+				self.screen = if home {
+					Screen::Dashboard
+				} else {
+					Screen::Home
+				};
+			}
+			KeyCode::Char('o') if !home => self.sort = self.sort.next(),
+			KeyCode::Char('/') => {
+				self.filter = Some(self.filter.take().unwrap_or_default());
+				self.filter_editing = true;
+			}
+			KeyCode::Char('?') => self.dialog = Some(Dialog::Help),
+			KeyCode::Char('q') => out.push(Effect::Quit),
+			KeyCode::Esc => self.filter = None,
+			_ => {}
+		}
+		self.sync_selection();
+		out
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::state::Project;
+	use crate::status::Activity;
+
+	fn key(code: KeyCode) -> KeyEvent {
+		KeyEvent::new(code, KeyModifiers::NONE)
+	}
+
+	fn ch(c: char) -> KeyEvent {
+		key(KeyCode::Char(c))
+	}
+
+	fn ctrl(c: char) -> KeyEvent {
+		KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL)
+	}
+
+	fn sess(name: &str, group: Group) -> Session {
+		Session {
+			id: Uuid::new_v4(),
+			name: name.into(),
+			group,
+			branch: Some(format!("b/{name}")),
+			base: Some("origin/main".into()),
+			worktree: None,
+			created_at: 0,
+			paused: false,
+		}
+	}
+
+	fn proj(p: &str) -> Group {
+		Group::Project(PathBuf::from(p))
+	}
+
+	fn app() -> App {
+		let mut g = sess("confluence", Group::Global);
+		g.branch = None;
+		let state = State {
+			projects: vec![
+				Project {
+					path: "/r/consultation".into(),
+				},
+				Project {
+					path: "/r/empty".into(),
+				},
+			],
+			sessions: vec![
+				g,
+				sess("vet partner", proj("/r/consultation")),
+				sess("squad clone", proj("/r/consultation")),
+			],
+		};
+		App::new(state, "/h/code/app".into(), "/h".into())
+	}
+
+	fn id(a: &App, name: &str) -> Uuid {
+		a.state.sessions.iter().find(|s| s.name == name).unwrap().id
+	}
+
+	fn select(a: &mut App, name: &str) {
+		a.selection = Some(Selection::Session(id(a, name)));
+		a.sync_selection();
+	}
+
+	fn type_text(a: &mut App, text: &str) {
+		for c in text.chars() {
+			a.on_key(ch(c));
+		}
+	}
+
+	fn selected_name(a: &App) -> Option<String> {
+		a.selected_session().map(|s| s.name.clone())
+	}
+
+	#[test]
+	fn starts_on_first_row_and_moves() {
+		let mut a = app();
+		assert_eq!(a.selection, Some(Selection::Heading(Group::Global)));
+		a.on_key(ch('j'));
+		assert_eq!(selected_name(&a).as_deref(), Some("confluence"));
+		a.on_key(key(KeyCode::Down));
+		a.on_key(ch('j'));
+		assert_eq!(selected_name(&a).as_deref(), Some("vet partner"));
+		a.on_key(ch('k'));
+		a.on_key(key(KeyCode::Up));
+		a.on_key(ch('k'));
+		a.on_key(ch('k'));
+		assert_eq!(a.selection, Some(Selection::Heading(Group::Global)));
+	}
+
+	#[test]
+	fn n_on_project_session_targets_project() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		a.on_key(ch('n'));
+		assert!(
+			matches!(&a.dialog, Some(Dialog::NewSession { group, .. }) if *group == proj("/r/consultation"))
+		);
+	}
+
+	#[test]
+	fn n_on_project_heading_targets_project() {
+		let mut a = app();
+		a.selection = Some(Selection::Heading(proj("/r/empty")));
+		a.on_key(ch('n'));
+		assert!(
+			matches!(&a.dialog, Some(Dialog::NewSession { group, .. }) if *group == proj("/r/empty"))
+		);
+	}
+
+	#[test]
+	fn n_elsewhere_targets_global() {
+		let mut a = app();
+		select(&mut a, "confluence");
+		a.on_key(ch('n'));
+		assert!(matches!(
+			&a.dialog,
+			Some(Dialog::NewSession {
+				group: Group::Global,
+				..
+			})
+		));
+		let mut a = app();
+		select(&mut a, "vet partner");
+		a.on_key(ch('d'));
+		a.on_key(ch('n'));
+		assert!(matches!(
+			&a.dialog,
+			Some(Dialog::NewSession {
+				group: Group::Global,
+				..
+			})
+		));
+		let mut a = App::new(State::default(), "/x".into(), "/h".into());
+		a.on_key(ch('n'));
+		assert!(matches!(
+			&a.dialog,
+			Some(Dialog::NewSession {
+				group: Group::Global,
+				..
+			})
+		));
+	}
+
+	#[test]
+	fn new_session_enter_creates_and_empty_does_nothing() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		a.on_key(ch('n'));
+		assert!(a.on_key(key(KeyCode::Enter)).is_empty());
+		type_text(&mut a, "   ");
+		assert!(a.on_key(key(KeyCode::Enter)).is_empty());
+		assert!(a.dialog.is_some());
+		type_text(&mut a, "q fix ");
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::Create {
+				group: proj("/r/consultation"),
+				name: "q fix".into()
+			}]
+		);
+		assert!(a.dialog.is_none());
+	}
+
+	#[test]
+	fn a_prefills_cwd_with_tilde() {
+		let mut a = app();
+		a.on_key(ch('A'));
+		assert!(
+			matches!(&a.dialog, Some(Dialog::AddProject { input }) if input.text == "~/code/app")
+		);
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::AddProject("/h/code/app".into())]
+		);
+	}
+
+	#[test]
+	fn add_project_tab_completes() {
+		let d = tempfile::tempdir().unwrap();
+		std::fs::create_dir(d.path().join("kaninabe")).unwrap();
+		let mut a = App::new(State::default(), d.path().into(), d.path().into());
+		a.on_key(ch('A'));
+		type_text(&mut a, "/kan");
+		a.on_key(key(KeyCode::Tab));
+		assert!(
+			matches!(&a.dialog, Some(Dialog::AddProject { input }) if input.text == "~/kaninabe/")
+		);
+	}
+
+	#[test]
+	fn rename_prefills_and_saves() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		a.on_key(ch('r'));
+		assert!(
+			matches!(&a.dialog, Some(Dialog::Rename { input, .. }) if input.text == "vet partner")
+		);
+		a.on_key(ctrl('u'));
+		type_text(&mut a, "referrals");
+		assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::Save]);
+		assert_eq!(selected_name(&a).as_deref(), Some("referrals"));
+	}
+
+	#[test]
+	fn reorder_emits_save() {
+		let mut a = app();
+		select(&mut a, "squad clone");
+		assert_eq!(a.on_key(ch('K')), [Effect::Save]);
+		let names: Vec<_> = a.state.sessions.iter().map(|s| s.name.as_str()).collect();
+		assert_eq!(names, ["confluence", "squad clone", "vet partner"]);
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+		a.selection = Some(Selection::Heading(proj("/r/empty")));
+		assert_eq!(a.on_key(ch('K')), [Effect::Save]);
+		assert_eq!(a.state.projects[0].path, PathBuf::from("/r/empty"));
+	}
+
+	#[test]
+	fn enter_on_running_attaches() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		let v = id(&a, "vet partner");
+		assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::Attach(v)]);
+	}
+
+	#[test]
+	fn enter_on_paused_resumes_then_attaches() {
+		let mut a = app();
+		let v = id(&a, "vet partner");
+		a.state.session_mut(v).unwrap().paused = true;
+		select(&mut a, "vet partner");
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::Resume(v), Effect::Attach(v)]
+		);
+	}
+
+	#[test]
+	fn enter_on_heading_toggles_collapse() {
+		let mut a = app();
+		a.selection = Some(Selection::Heading(proj("/r/consultation")));
+		assert!(a.on_key(key(KeyCode::Enter)).is_empty());
+		assert!(a.collapsed.contains(&proj("/r/consultation")));
+		a.on_key(key(KeyCode::Enter));
+		assert!(!a.collapsed.contains(&proj("/r/consultation")));
+	}
+
+	#[test]
+	fn p_toggles_pause() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		let v = id(&a, "vet partner");
+		assert_eq!(a.on_key(ch('p')), [Effect::Pause(v)]);
+		a.state.session_mut(v).unwrap().paused = true;
+		assert_eq!(a.on_key(ch('p')), [Effect::Resume(v)]);
+	}
+
+	#[test]
+	fn s_and_v_on_sessions() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		let v = id(&a, "vet partner");
+		assert_eq!(a.on_key(ch('s')), [Effect::Shell(v)]);
+		assert_eq!(a.on_key(ch('v')), [Effect::Diff(v)]);
+		a.state.session_mut(v).unwrap().paused = true;
+		assert_eq!(a.on_key(ch('s')), [Effect::Resume(v), Effect::Shell(v)]);
+	}
+
+	#[test]
+	fn v_on_global_flashes() {
+		let mut a = app();
+		select(&mut a, "confluence");
+		assert!(a.on_key(ch('v')).is_empty());
+		assert_eq!(
+			a.message.as_ref().unwrap().0,
+			"global sessions have no diff"
+		);
+	}
+
+	#[test]
+	fn ctrl_d_on_session_confirms_kill() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		let v = id(&a, "vet partner");
+		assert_eq!(a.on_key(ctrl('d')), [Effect::PrepareKill(v)]);
+		a.open_kill_confirm(v, KillPlan::default());
+		assert!(a.on_key(ch('n')).is_empty());
+		assert!(a.dialog.is_none());
+		a.open_kill_confirm(v, KillPlan::default());
+		assert!(a.on_key(key(KeyCode::Esc)).is_empty());
+		a.open_kill_confirm(v, KillPlan::default());
+		assert_eq!(a.on_key(ch('y')), [Effect::Kill(v)]);
+		a.open_kill_confirm(v, KillPlan::default());
+		assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::Kill(v)]);
+		assert!(a.dialog.is_none());
+	}
+
+	#[test]
+	fn ctrl_d_on_busy_project_flashes() {
+		let mut a = app();
+		a.selection = Some(Selection::Heading(proj("/r/consultation")));
+		assert!(a.on_key(ctrl('d')).is_empty());
+		assert_eq!(a.message.as_ref().unwrap().0, "project has sessions");
+		assert_eq!(a.state.projects.len(), 2);
+	}
+
+	#[test]
+	fn ctrl_d_on_empty_project_removes_and_saves() {
+		let mut a = app();
+		a.selection = Some(Selection::Heading(proj("/r/empty")));
+		assert_eq!(a.on_key(ctrl('d')), [Effect::Save]);
+		assert_eq!(a.state.projects.len(), 1);
+		assert!(a.selection.is_some());
+	}
+
+	#[test]
+	fn filter_typing_enter_and_esc() {
+		let mut a = app();
+		a.on_key(ch('/'));
+		type_text(&mut a, "squad");
+		assert_eq!(a.filter.as_ref().unwrap().text, "squad");
+		assert_eq!(selected_name(&a).as_deref(), None);
+		a.on_key(key(KeyCode::Enter));
+		assert!(!a.filter_editing);
+		assert_eq!(a.filter.as_ref().unwrap().text, "squad");
+		a.on_key(ch('j'));
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+		a.on_key(key(KeyCode::Esc));
+		assert!(a.filter.is_none());
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+	}
+
+	#[test]
+	fn q_inside_filter_is_text() {
+		let mut a = app();
+		a.on_key(ch('/'));
+		assert!(a.on_key(ch('q')).is_empty());
+		assert_eq!(a.filter.as_ref().unwrap().text, "q");
+		a.on_key(key(KeyCode::Esc));
+		assert_eq!(a.on_key(ch('q')), [Effect::Quit]);
+	}
+
+	#[test]
+	fn q_inside_dialog_is_text() {
+		let mut a = app();
+		a.on_key(ch('n'));
+		assert!(a.on_key(ch('q')).is_empty());
+		assert!(matches!(&a.dialog, Some(Dialog::NewSession { input, .. }) if input.text == "q"));
+	}
+
+	#[test]
+	fn selection_survives_filter() {
+		let mut a = app();
+		select(&mut a, "squad clone");
+		a.on_key(ch('/'));
+		type_text(&mut a, "clone");
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+		a.on_key(key(KeyCode::Esc));
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+	}
+
+	#[test]
+	fn removed_selection_falls_back_to_same_index() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		let v = id(&a, "vet partner");
+		a.state.remove_session(v);
+		a.sync_selection();
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+		let s = id(&a, "squad clone");
+		a.state.remove_session(s);
+		a.sync_selection();
+		assert_eq!(a.selection, Some(Selection::Heading(proj("/r/empty"))));
+	}
+
+	#[test]
+	fn d_toggles_screen_and_o_sorts() {
+		let mut a = app();
+		select(&mut a, "squad clone");
+		a.on_key(ch('d'));
+		assert_eq!(a.screen, Screen::Dashboard);
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+		a.on_key(ch('o'));
+		assert_eq!(a.sort, SortBy::Project);
+		a.on_key(ch('d'));
+		assert_eq!(a.screen, Screen::Home);
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+		a.on_key(ch('o'));
+		assert_eq!(a.sort, SortBy::Project);
+	}
+
+	#[test]
+	fn dashboard_from_heading_selects_a_session() {
+		let mut a = app();
+		a.on_key(ch('d'));
+		assert!(a.selected_session().is_some());
+	}
+
+	#[test]
+	fn dashboard_moves_in_sorted_order() {
+		let mut a = app();
+		let sq = id(&a, "squad clone");
+		a.statuses.insert(
+			sq,
+			Status {
+				activity: Activity::Waiting,
+				at: 1,
+				detail: None,
+				pending_tool: None,
+				last_message: None,
+				prompted: true,
+			},
+		);
+		a.on_key(ch('d'));
+		a.selection = None;
+		a.sync_selection();
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+		a.on_key(ch('j'));
+		assert_eq!(selected_name(&a).as_deref(), Some("confluence"));
+	}
+
+	#[test]
+	fn help_opens_and_any_key_closes() {
+		let mut a = app();
+		a.on_key(ch('?'));
+		assert_eq!(a.dialog, Some(Dialog::Help));
+		assert!(a.on_key(ch('q')).is_empty());
+		assert!(a.dialog.is_none());
+	}
+
+	#[test]
+	fn esc_closes_dialogs() {
+		let mut a = app();
+		for k in ['n', 'A'] {
+			a.on_key(ch(k));
+			assert!(a.dialog.is_some());
+			a.on_key(key(KeyCode::Esc));
+			assert!(a.dialog.is_none());
+		}
+	}
+
+	#[test]
+	fn quit_keys() {
+		let mut a = app();
+		assert_eq!(a.on_key(ch('q')), [Effect::Quit]);
+		assert_eq!(a.on_key(ctrl('c')), [Effect::Quit]);
+	}
+
+	#[test]
+	fn key_release_is_ignored() {
+		let mut a = app();
+		let mut k = ch('q');
+		k.kind = KeyEventKind::Release;
+		assert!(a.on_key(k).is_empty());
+	}
+}
