@@ -283,17 +283,17 @@ fn poller(ctx: Arc<Ctx>, targets: Arc<Mutex<PollTargets>>, tx: Sender<Msg>) {
 
 pub fn less_without_quit(current: Option<&str>) -> String {
 	let Some(current) = current else {
-		return "RX".into();
+		return "R".into();
 	};
 	current
 		.split_whitespace()
 		.filter_map(|tok| {
-			if tok == "--quit-if-one-screen" {
+			if tok == "--quit-if-one-screen" || tok == "--no-init" {
 				None
 			} else if tok.starts_with("--") {
 				Some(tok.to_string())
 			} else {
-				let t = tok.replace('F', "");
+				let t = tok.replace(['F', 'X'], "");
 				(!t.is_empty() && t != "-").then_some(t)
 			}
 		})
@@ -322,9 +322,20 @@ fn err(e: anyhow::Error) -> String {
 }
 
 fn suspend(terminal: &mut DefaultTerminal, mut cmd: Command) -> Result<()> {
+	suspend_then(terminal, &mut cmd, false)
+}
+
+fn suspend_then(terminal: &mut DefaultTerminal, cmd: &mut Command, erase_line: bool) -> Result<()> {
 	disable_raw_mode()?;
 	execute!(std::io::stdout(), LeaveAlternateScreen)?;
 	let result = cmd.status();
+	if erase_line {
+		execute!(
+			std::io::stdout(),
+			crossterm::cursor::MoveToPreviousLine(1),
+			crossterm::terminal::Clear(crossterm::terminal::ClearType::CurrentLine)
+		)?;
+	}
 	enable_raw_mode()?;
 	execute!(std::io::stdout(), EnterAlternateScreen)?;
 	terminal.clear()?;
@@ -400,7 +411,11 @@ impl Runtime {
 			s.name,
 			rows::group_label(&s.group, &self.app.labels())
 		);
-		suspend(terminal, self.ctx.tmux.attach_command(&name, index, &label))?;
+		suspend_then(
+			terminal,
+			&mut self.ctx.tmux.attach_command(&name, index, &label),
+			true,
+		)?;
 		self.bump_resize();
 		Ok(())
 	}
@@ -807,8 +822,9 @@ mod tests {
 
 	#[test]
 	fn diff_pager_never_quits_early() {
-		assert_eq!(less_without_quit(None), "RX");
-		assert_eq!(less_without_quit(Some("FRX")), "RX");
+		assert_eq!(less_without_quit(None), "R");
+		assert_eq!(less_without_quit(Some("FRX")), "R");
+		assert_eq!(less_without_quit(Some("-X --no-init -R")), "-R");
 		assert_eq!(less_without_quit(Some("-F -R --mouse")), "-R --mouse");
 		assert_eq!(less_without_quit(Some("--quit-if-one-screen -R")), "-R");
 		assert_eq!(less_without_quit(Some("")), "");
