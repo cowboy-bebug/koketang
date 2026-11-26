@@ -16,6 +16,16 @@ pub fn slugify(name: &str) -> String {
 			gap = true;
 		}
 	}
+	if let Some((key, rest)) = out.split_once('-')
+		&& !key.is_empty()
+		&& key.bytes().all(|b| b.is_ascii_alphabetic())
+		&& rest
+			.split('-')
+			.next()
+			.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+	{
+		out = format!("{}-{rest}", key.to_ascii_uppercase());
+	}
 	out.truncate(MAX);
 	let out = out.trim_end_matches('-');
 	if out.is_empty() {
@@ -56,6 +66,22 @@ mod tests {
 		assert_eq!(slugify("a--b__c"), "a-b-c");
 		assert_eq!(slugify(&"x".repeat(80)).len(), 50);
 		assert!(!slugify(&format!("{}-b", "a".repeat(49))).ends_with('-'));
+	}
+
+	#[test]
+	fn leading_ticket_keys_stay_uppercase() {
+		assert_eq!(
+			slugify("EZ-89311 dictation double words"),
+			"EZ-89311-dictation-double-words"
+		);
+		assert_eq!(slugify("ez-89311: Fix it"), "EZ-89311-fix-it");
+		assert_eq!(slugify("chore bump go"), "chore-bump-go");
+		assert_eq!(slugify("fix EZ-1 thing"), "fix-ez-1-thing");
+		assert_eq!(slugify("v2-beta plan"), "v2-beta-plan");
+		assert_eq!(
+			branch_name("whisper/el/", "EZ-89311 dictation", |_| false),
+			"whisper/el/EZ-89311-dictation"
+		);
 	}
 
 	#[test]
