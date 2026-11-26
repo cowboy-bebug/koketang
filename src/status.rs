@@ -90,6 +90,9 @@ pub fn apply(prev: Option<&Status>, input: &HookInput, now: i64) -> Option<Statu
 			s.pending_tool = None;
 		}
 		"Notification" if input.notification_type.as_deref() == Some("permission_prompt") => {
+			if s.activity == Activity::Waiting && s.detail.is_some() {
+				return Some(s);
+			}
 			s.activity = Activity::Waiting;
 			s.detail = match &s.pending_tool {
 				Some(t) => Some(format!("needs permission: {t}")),
@@ -348,6 +351,28 @@ mod tests {
 			s.detail.as_deref(),
 			Some("needs permission: Write written.txt")
 		);
+	}
+
+	#[test]
+	fn permission_after_question_keeps_question() {
+		let pre = apply(
+			None,
+			&input(
+				r#"{"session_id":"s","hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"hi or bye?"}]}}"#,
+			),
+			1,
+		)
+		.unwrap();
+		let s = apply(
+			Some(&pre),
+			&input(
+				r#"{"session_id":"s","hook_event_name":"Notification","message":"Claude needs your permission","notification_type":"permission_prompt"}"#,
+			),
+			2,
+		)
+		.unwrap();
+		assert_eq!(s.activity, Activity::Waiting);
+		assert_eq!(s.detail.as_deref(), Some("hi or bye?"));
 	}
 
 	#[test]
