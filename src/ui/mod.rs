@@ -87,7 +87,7 @@ pub fn glyph_style(g: Glyph) -> Style {
 		Glyph::Running => Style::new().fg(Color::Green),
 		Glyph::Waiting => waiting_style(),
 		Glyph::Idle => Style::new().fg(Color::Green),
-		Glyph::Paused => Style::new().fg(Color::DarkGray),
+		Glyph::Paused => Style::new().fg(Color::Green),
 	}
 }
 

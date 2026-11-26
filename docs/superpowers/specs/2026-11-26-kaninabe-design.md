@@ -177,7 +177,7 @@ name on the left and the number of waiting sessions on the right.
 ```
 
 - Status glyphs: a turning half circle (`◐◓◑◒`) for running, `◆` waiting, a
-  filled green `●` idle (Claude is up and it is the user's turn) and an empty, dim
+  filled green `●` idle (Claude is up and it is the user's turn) and an empty green
   `○` paused (no Claude running). Filled means alive, empty means asleep.
 - Headings show `▾` when open and `▸` when collapsed, so the label never
   moves.
@@ -278,10 +278,10 @@ vanish on one of the two kinds of theme).
   and the logo.
 - Blue means something you can press (keys in footers and help), and also
   PR numbers.
-- Green means alive: running and idle sessions. Green and red are also diff
+- Green is the session glyph colour for running, idle and paused; the shape
+  tells them apart. Green and red are also diff
   lines added and removed. Magenta is the model.
-- Dark grey (bright black) is metadata, borders, per-session costs and paused
-  sessions. The header total stays in the normal text colour.
+- Dark grey (bright black) is metadata, borders and per-session costs. The header total stays in the normal text colour.
 
 ### Animation
 

@@ -1272,6 +1272,6 @@ fn idle_is_filled_and_paused_is_empty() {
 	let s = screen(&render(&app, 120, 30));
 	assert!(s.contains("● confluence"), "{s}");
 	assert!(s.contains("○ ezyvet-deepdive"), "{s}");
-	assert_eq!(style_of(&app, 120, 30, "○ ezyvet").fg, Some(Color::DarkGray));
+	assert_eq!(style_of(&app, 120, 30, "○ ezyvet").fg, Some(Color::Green));
 	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Green));
 }
