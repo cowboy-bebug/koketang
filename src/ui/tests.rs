@@ -34,6 +34,7 @@ fn status(activity: Activity, ago: i64, detail: Option<&str>, last: Option<&str>
 		pending_tool: None,
 		last_message: last.map(String::from),
 		prompted: true,
+		resume_id: None,
 	}
 }
 
@@ -307,12 +308,22 @@ fn dialogs_render() {
 		plan: KillPlan {
 			uncommitted: vec!["src/a.rs".into(), "notes.txt".into()],
 			keep_branch: true,
+			warnings: vec![],
 		},
 	});
 	let s = screen(&render(&app, 120, 30));
 	assert!(s.contains("kill vet partner"), "{s}");
 	assert!(s.contains("src/a.rs"), "{s}");
 	assert!(s.contains("elim/vet-partner is kept"), "{s}");
+	app.dialog = Some(Dialog::ConfirmKill {
+		id,
+		plan: KillPlan {
+			uncommitted: vec![],
+			keep_branch: true,
+			warnings: vec!["project folder is missing".into()],
+		},
+	});
+	assert!(screen(&render(&app, 120, 30)).contains("project folder is missing"));
 	app.dialog = Some(Dialog::Help);
 	let s = screen(&render(&app, 120, 40));
 	assert!(s.contains("ctrl-q"), "{s}");
@@ -359,6 +370,7 @@ fn tiny_terminal_does_not_panic() {
 			plan: KillPlan {
 				uncommitted: (0..20).map(|i| format!("f{i}")).collect(),
 				keep_branch: false,
+				warnings: vec![],
 			},
 		}),
 	];

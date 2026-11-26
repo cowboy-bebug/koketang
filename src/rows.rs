@@ -243,6 +243,7 @@ mod tests {
 			pending_tool: None,
 			last_message: None,
 			prompted: true,
+			resume_id: None,
 		}
 	}
 

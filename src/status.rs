@@ -32,6 +32,8 @@ pub struct Status {
 	pub pending_tool: Option<String>,
 	pub last_message: Option<String>,
 	pub prompted: bool,
+	#[serde(default)]
+	pub resume_id: Option<String>,
 }
 
 pub fn apply(prev: Option<&Status>, input: &HookInput, now: i64) -> Option<Status> {
@@ -42,6 +44,7 @@ pub fn apply(prev: Option<&Status>, input: &HookInput, now: i64) -> Option<Statu
 		pending_tool: None,
 		last_message: None,
 		prompted: false,
+		resume_id: None,
 	});
 	s.at = now;
 	let tool = input.tool_name.as_deref().unwrap_or("");
@@ -54,6 +57,7 @@ pub fn apply(prev: Option<&Status>, input: &HookInput, now: i64) -> Option<Statu
 		"UserPromptSubmit" => {
 			s.activity = Activity::Running;
 			s.prompted = true;
+			s.resume_id = Some(input.session_id.clone());
 			s.detail = None;
 			s.pending_tool = None;
 		}
@@ -98,6 +102,14 @@ pub fn apply(prev: Option<&Status>, input: &HookInput, now: i64) -> Option<Statu
 				Some(t) => Some(format!("needs permission: {t}")),
 				None => input.message.clone(),
 			};
+		}
+		"Notification"
+			if input.notification_type.as_deref() == Some("idle_prompt")
+				&& s.activity == Activity::Running =>
+		{
+			s.activity = Activity::Idle;
+			s.detail = None;
+			s.pending_tool = None;
 		}
 		"Stop" => {
 			s.activity = Activity::Idle;
@@ -181,16 +193,17 @@ pub fn write(dir: &Path, id: &str, s: &Status) -> Result<()> {
 	Ok(())
 }
 
-pub fn run_hook(dir: &Path, stdin: &str, now: i64) {
+pub fn run_hook(dir: &Path, stdin: &str, now: i64, id_override: Option<&str>) {
 	let Ok(input) = serde_json::from_str::<HookInput>(stdin) else {
 		return;
 	};
-	if !valid_id(&input.session_id) {
+	let id = id_override.unwrap_or(&input.session_id);
+	if !valid_id(id) {
 		return;
 	}
-	let prev = read(dir, &input.session_id);
+	let prev = read(dir, id);
 	if let Some(next) = apply(prev.as_ref(), &input, now) {
-		let _ = write(dir, &input.session_id, &next);
+		let _ = write(dir, id, &next);
 	}
 }
 
@@ -210,6 +223,7 @@ mod tests {
 			pending_tool: Some("Bash(ls)".into()),
 			last_message: Some("earlier".into()),
 			prompted: true,
+			resume_id: None,
 		}
 	}
 
@@ -404,6 +418,20 @@ mod tests {
 	}
 
 	#[test]
+	fn idle_prompt_settles_a_stuck_running_session() {
+		let idle = r#"{"session_id":"s","hook_event_name":"Notification","message":"Claude is waiting for your input","notification_type":"idle_prompt"}"#;
+		let s = apply(Some(&status(Activity::Running)), &input(idle), 5).unwrap();
+		assert_eq!(s.activity, Activity::Idle);
+		assert_eq!(s.detail, None);
+		assert_eq!(s.pending_tool, None);
+		assert_eq!(s.last_message.as_deref(), Some("earlier"));
+		assert_eq!(
+			apply(Some(&status(Activity::Waiting)), &input(idle), 5),
+			None
+		);
+	}
+
+	#[test]
 	fn stop_takes_first_line() {
 		let s = apply(
 			Some(&status(Activity::Running)),
@@ -476,13 +504,61 @@ mod tests {
 	}
 
 	#[test]
+	fn prompt_records_resume_id_and_clear_keeps_it() {
+		let s = apply(
+			None,
+			&input(r#"{"session_id":"orig","hook_event_name":"UserPromptSubmit","prompt":"hi"}"#),
+			1,
+		)
+		.unwrap();
+		assert_eq!(s.resume_id.as_deref(), Some("orig"));
+		let s = apply(
+			Some(&s),
+			&input(r#"{"session_id":"fresh","hook_event_name":"SessionStart","source":"clear"}"#),
+			2,
+		)
+		.unwrap();
+		assert_eq!(s.resume_id.as_deref(), Some("orig"));
+		let s = apply(
+			Some(&s),
+			&input(
+				r#"{"session_id":"fresh","hook_event_name":"UserPromptSubmit","prompt":"again"}"#,
+			),
+			3,
+		)
+		.unwrap();
+		assert_eq!(s.resume_id.as_deref(), Some("fresh"));
+	}
+
+	#[test]
+	fn hook_prefers_kaninabe_id_over_claude_id() {
+		let dir = tempfile::tempdir().unwrap();
+		run_hook(
+			dir.path(),
+			r#"{"session_id":"after-clear","hook_event_name":"Stop","last_assistant_message":"hi"}"#,
+			7,
+			Some("1a2b3c4d-0000-4000-8000-000000000000"),
+		);
+		assert!(read(dir.path(), "1a2b3c4d-0000-4000-8000-000000000000").is_some());
+		assert!(read(dir.path(), "after-clear").is_none());
+		run_hook(
+			dir.path(),
+			r#"{"session_id":"x","hook_event_name":"Stop"}"#,
+			7,
+			Some("../bad"),
+		);
+		assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+	}
+
+	#[test]
 	fn hook_ignores_garbage() {
 		let dir = tempfile::tempdir().unwrap();
-		run_hook(dir.path(), "not json", 0);
+		run_hook(dir.path(), "not json", 0, None);
 		run_hook(
 			dir.path(),
 			r#"{"session_id":"../evil","hook_event_name":"Stop"}"#,
 			0,
+			None,
 		);
 		assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 		std::fs::write(dir.path().join("t.json"), r#"{"activity":"#).unwrap();
@@ -497,6 +573,7 @@ mod tests {
 			&status_dir,
 			r#"{"session_id":"s","hook_event_name":"Stop","last_assistant_message":"hi"}"#,
 			7,
+			None,
 		);
 		let s = read(&status_dir, "s").unwrap();
 		assert_eq!(s.activity, Activity::Idle);

@@ -302,6 +302,19 @@ impl App {
 		};
 		let home = self.screen == Screen::Home;
 		let mut out = vec![];
+		let busy = session
+			.as_ref()
+			.is_some_and(|s| self.creating.contains(&s.id));
+		let guarded =
+			(ctrl && key.code == KeyCode::Char('d')) || (!ctrl && key.code == KeyCode::Char('p'));
+		if busy && guarded {
+			self.flash("still busy, try again in a moment");
+			return out;
+		}
+		if !ctrl && key.code == KeyCode::Char('q') && !self.creating.is_empty() {
+			self.flash("sessions are still starting or stopping");
+			return out;
+		}
 		match key.code {
 			KeyCode::Char('d') if ctrl => {
 				if let Some(s) = &session {
@@ -819,6 +832,7 @@ mod tests {
 				pending_tool: None,
 				last_message: None,
 				prompted: true,
+				resume_id: None,
 			},
 		);
 		a.on_key(ch('d'));
@@ -853,6 +867,33 @@ mod tests {
 	fn quit_keys() {
 		let mut a = app();
 		assert_eq!(a.on_key(ch('q')), [Effect::Quit]);
+		assert_eq!(a.on_key(ctrl('c')), [Effect::Quit]);
+	}
+
+	#[test]
+	fn busy_session_ignores_kill_and_pause() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		let v = id(&a, "vet partner");
+		a.creating.insert(v);
+		assert!(a.on_key(ctrl('d')).is_empty());
+		assert!(a.on_key(ch('p')).is_empty());
+		assert_eq!(
+			a.message.as_ref().unwrap().0,
+			"still busy, try again in a moment"
+		);
+	}
+
+	#[test]
+	fn q_waits_for_busy_sessions_but_ctrl_c_quits() {
+		let mut a = app();
+		let v = id(&a, "vet partner");
+		a.creating.insert(v);
+		assert!(a.on_key(ch('q')).is_empty());
+		assert_eq!(
+			a.message.as_ref().unwrap().0,
+			"sessions are still starting or stopping"
+		);
 		assert_eq!(a.on_key(ctrl('c')), [Effect::Quit]);
 	}
 

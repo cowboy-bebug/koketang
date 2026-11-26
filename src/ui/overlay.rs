@@ -119,6 +119,9 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
 				}
 				_ => lines.push(Line::raw("Stops Claude. The transcript stays.")),
 			}
+			for w in &plan.warnings {
+				lines.push(Line::styled(w.clone(), Style::new().fg(WAITING)));
+			}
 			lines.push(Line::raw(""));
 			lines.push(key_hints(&[("y", "kill"), ("n", "cancel")]));
 			boxed(f, size, &format!(" kill {}? ", s.name), lines, None);

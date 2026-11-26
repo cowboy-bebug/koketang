@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use uuid::Uuid;
 
 use crate::claude::{claude_command, launch_kind, pane_command};
@@ -29,6 +29,7 @@ pub struct Created {
 pub struct KillPlan {
 	pub uncommitted: Vec<String>,
 	pub keep_branch: bool,
+	pub warnings: Vec<String>,
 }
 
 pub fn create_project_session(ctx: &Ctx, id: Uuid, repo: &Path, name: &str) -> Result<Created> {
@@ -114,13 +115,16 @@ fn launch(ctx: &Ctx, s: &Session, setup: Option<&str>) -> Result<()> {
 	let status = status::read(&ctx.paths.status_dir, &s.id.to_string());
 	let claude = claude_command(
 		&ctx.claude_program,
-		launch_kind(status.as_ref()),
+		launch_kind(status.as_ref(), &s.id),
 		&s.id,
 		&s.name,
 		&ctx.paths.claude_settings,
 	);
-	ctx.tmux
-		.new_session(&s.tmux_name(), &cwd, &pane_command(setup, &claude))
+	ctx.tmux.new_session(
+		&s.tmux_name(),
+		&cwd,
+		&pane_command(&s.id, &ctx.paths.status_dir, setup, &claude),
+	)
 }
 
 pub fn start(ctx: &Ctx, s: &Session) -> Result<()> {
@@ -138,12 +142,25 @@ fn project_parts(s: &Session) -> Option<(&Path, &Path, &str)> {
 	}
 }
 
+const REPO_MISSING: &str = "project folder is missing, the worktree folder is left in place";
+
 pub fn kill_plan(_ctx: &Ctx, s: &Session) -> Result<KillPlan> {
 	let Some((repo, worktree, branch)) = project_parts(s) else {
 		return Ok(KillPlan::default());
 	};
+	if !repo.is_dir() {
+		return Ok(KillPlan {
+			uncommitted: Vec::new(),
+			keep_branch: true,
+			warnings: vec![REPO_MISSING.into()],
+		});
+	}
+	let mut warnings = Vec::new();
 	let uncommitted = if worktree.is_dir() {
-		git::uncommitted(worktree)?
+		git::uncommitted(worktree).unwrap_or_else(|e| {
+			warnings.push(format!("could not list uncommitted files: {e:#}"));
+			Vec::new()
+		})
 	} else {
 		Vec::new()
 	};
@@ -153,16 +170,24 @@ pub fn kill_plan(_ctx: &Ctx, s: &Session) -> Result<KillPlan> {
 	Ok(KillPlan {
 		uncommitted,
 		keep_branch,
+		warnings,
 	})
 }
 
 pub fn kill(ctx: &Ctx, s: &Session) -> Result<KillPlan> {
-	let plan = kill_plan(ctx, s)?;
+	let mut plan = kill_plan(ctx, s)?;
 	ctx.tmux.kill_session(&s.tmux_name())?;
-	if let Some((repo, worktree, branch)) = project_parts(s) {
-		git::worktree_remove(repo, worktree).context("removing worktree")?;
-		if !plan.keep_branch {
-			git::delete_branch(repo, branch).context("deleting branch")?;
+	if let Some((repo, worktree, branch)) = project_parts(s)
+		&& repo.is_dir()
+	{
+		if let Err(e) = git::worktree_remove(repo, worktree) {
+			plan.warnings.push(format!("worktree not removed: {e:#}"));
+		}
+		if !plan.keep_branch
+			&& let Err(e) = git::delete_branch(repo, branch)
+		{
+			plan.keep_branch = true;
+			plan.warnings.push(format!("branch not deleted: {e:#}"));
 		}
 	}
 	Ok(plan)

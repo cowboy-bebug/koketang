@@ -18,9 +18,15 @@ fn hook() -> ! {
 		if std::io::stdin().read_to_string(&mut stdin).is_err() {
 			return;
 		}
-		if let Ok(paths) = Paths::from_env() {
-			status::run_hook(&paths.status_dir, &stdin, format::now());
-		}
+		let dir = match std::env::var_os("KANINABE_STATUS_DIR") {
+			Some(d) => std::path::PathBuf::from(d),
+			None => match Paths::from_env() {
+				Ok(p) => p.status_dir,
+				Err(_) => return,
+			},
+		};
+		let id = std::env::var("KANINABE_ID").ok();
+		status::run_hook(&dir, &stdin, format::now(), id.as_deref());
 	});
 	std::process::exit(0);
 }

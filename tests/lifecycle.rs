@@ -226,6 +226,7 @@ fn pause_then_resume_fresh() {
 		pending_tool: None,
 		last_message: None,
 		prompted: true,
+		resume_id: None,
 	};
 	status::write(&e.ctx.paths.status_dir, &id.to_string(), &st).unwrap();
 	lifecycle::start(&e.ctx, &s).unwrap();
@@ -295,6 +296,33 @@ fn kill_after_manual_cleanup() {
 	git(&e.repo.work, &["branch", "-q", "-D", "manual"]);
 	let plan = lifecycle::kill(&e.ctx, &s).unwrap();
 	assert!(plan.uncommitted.is_empty());
+}
+
+#[test]
+fn kill_with_missing_repo_drops_session_and_keeps_folder() {
+	let e = env(&[], None);
+	let created =
+		lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "moved").unwrap();
+	let s = created.session;
+	let wt = s.worktree.clone().unwrap();
+	std::fs::write(wt.join("precious.txt"), "keep\n").unwrap();
+	std::fs::rename(&e.repo.work, e.repo.work.with_file_name("moved-away")).unwrap();
+	let plan = lifecycle::kill_plan(&e.ctx, &s).unwrap();
+	assert!(plan.keep_branch);
+	assert!(!plan.warnings.is_empty());
+	let done = lifecycle::kill(&e.ctx, &s).unwrap();
+	assert!(
+		done.warnings
+			.iter()
+			.any(|w| w.contains("project folder is missing")),
+		"{:?}",
+		done.warnings
+	);
+	assert!(!live(&e, &s));
+	assert_eq!(
+		std::fs::read_to_string(wt.join("precious.txt")).unwrap(),
+		"keep\n"
+	);
 }
 
 #[test]

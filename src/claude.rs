@@ -5,15 +5,17 @@ use uuid::Uuid;
 
 use crate::status::Status;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Launch {
 	Fresh,
-	Resume,
+	Resume(String),
 }
 
-pub fn launch_kind(status: Option<&Status>) -> Launch {
+pub fn launch_kind(status: Option<&Status>, id: &Uuid) -> Launch {
 	match status {
-		Some(s) if s.prompted => Launch::Resume,
+		Some(s) if s.prompted => {
+			Launch::Resume(s.resume_id.clone().unwrap_or_else(|| id.to_string()))
+		}
 		_ => Launch::Fresh,
 	}
 }
@@ -31,23 +33,28 @@ pub fn claude_command(
 	name: &str,
 	settings: &Path,
 ) -> String {
-	let flag = match launch {
-		Launch::Fresh => "--session-id",
-		Launch::Resume => "--resume",
+	let (flag, target) = match launch {
+		Launch::Fresh => ("--session-id", id.to_string()),
+		Launch::Resume(rid) => ("--resume", rid),
 	};
 	format!(
-		"{} {flag} {id} --name {} --settings {}",
+		"{} {flag} {} --name {} --settings {}",
 		quote(program),
+		quote(&target),
 		quote(name),
 		quote(&settings.to_string_lossy())
 	)
 }
 
-pub fn pane_command(setup: Option<&str>, claude: &str) -> String {
+pub fn pane_command(id: &Uuid, status_dir: &Path, setup: Option<&str>, claude: &str) -> String {
+	let env = format!(
+		"export KANINABE_ID={id} KANINABE_STATUS_DIR={}; ",
+		quote(&status_dir.to_string_lossy())
+	);
 	match setup {
-		None => format!("exec {claude}"),
+		None => format!("{env}exec {claude}"),
 		Some(setup) => format!(
-			"{setup} && exec {claude} || {{ echo; echo 'kaninabe: setup failed'; exec \"${{SHELL:-sh}}\"; }}"
+			"{env}{setup} && exec {claude} || {{ echo; echo 'kaninabe: setup failed'; exec \"${{SHELL:-sh}}\"; }}"
 		),
 	}
 }
@@ -106,7 +113,7 @@ mod tests {
 	fn resume_command() {
 		let cmd = claude_command(
 			"/opt/my claude",
-			Launch::Resume,
+			Launch::Resume(id().to_string()),
 			&id(),
 			"vet partner",
 			Path::new("/s/h.json"),
@@ -141,6 +148,36 @@ mod tests {
 	}
 
 	#[test]
+	fn launch_resumes_last_prompted_conversation() {
+		let mut s = Status {
+			activity: Activity::Idle,
+			at: 0,
+			detail: None,
+			pending_tool: None,
+			last_message: None,
+			prompted: true,
+			resume_id: Some("after-clear".into()),
+		};
+		assert_eq!(
+			launch_kind(Some(&s), &id()),
+			Launch::Resume("after-clear".into())
+		);
+		s.resume_id = None;
+		assert_eq!(
+			launch_kind(Some(&s), &id()),
+			Launch::Resume(id().to_string())
+		);
+	}
+
+	#[test]
+	fn pane_exports_kaninabe_env() {
+		assert_eq!(
+			pane_command(&id(), Path::new("/s/status dir"), None, "claude --x"),
+			"export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR='/s/status dir'; exec claude --x"
+		);
+	}
+
+	#[test]
 	fn launch_kind_needs_prompt() {
 		let mut s = Status {
 			activity: Activity::Idle,
@@ -149,23 +186,30 @@ mod tests {
 			pending_tool: None,
 			last_message: None,
 			prompted: false,
+			resume_id: None,
 		};
-		assert_eq!(launch_kind(None), Launch::Fresh);
-		assert_eq!(launch_kind(Some(&s)), Launch::Fresh);
+		assert_eq!(launch_kind(None, &id()), Launch::Fresh);
+		assert_eq!(launch_kind(Some(&s), &id()), Launch::Fresh);
 		s.prompted = true;
-		assert_eq!(launch_kind(Some(&s)), Launch::Resume);
+		assert_eq!(
+			launch_kind(Some(&s), &id()),
+			Launch::Resume(id().to_string())
+		);
 	}
 
 	#[test]
 	fn pane_without_setup() {
-		assert_eq!(pane_command(None, "claude --x"), "exec claude --x");
+		assert_eq!(
+			pane_command(&id(), Path::new("/s"), None, "claude --x"),
+			"export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s; exec claude --x"
+		);
 	}
 
 	#[test]
 	fn pane_with_setup() {
 		assert_eq!(
-			pane_command(Some("pnpm install"), "claude --x"),
-			"pnpm install && exec claude --x || { echo; echo 'kaninabe: setup failed'; exec \"${SHELL:-sh}\"; }"
+			pane_command(&id(), Path::new("/s"), Some("pnpm install"), "claude --x"),
+			"export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s; pnpm install && exec claude --x || { echo; echo 'kaninabe: setup failed'; exec \"${SHELL:-sh}\"; }"
 		);
 	}
 

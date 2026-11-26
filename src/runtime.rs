@@ -376,15 +376,14 @@ impl Runtime {
 			self.app.flash("worktree is missing");
 			return Ok(());
 		}
-		let mb = match git::merge_base(wt, base) {
-			Ok(mb) => mb,
+		let mut cmd = match git::diff_command(wt, base) {
+			Ok(cmd) => cmd,
 			Err(e) => {
 				self.app.flash(err(e));
 				return Ok(());
 			}
 		};
-		let mut cmd = Command::new("git");
-		cmd.arg("-C").arg(wt).args(["diff", &mb]).env(
+		cmd.env(
 			"LESS",
 			less_without_quit(std::env::var("LESS").ok().as_deref()),
 		);
@@ -489,6 +488,13 @@ impl Runtime {
 				self.app.creating.remove(&id);
 				self.placeholders.remove(&id);
 				match result {
+					Ok(created) if self.app.state.session(id).is_none() => {
+						let ctx = self.ctx.clone();
+						let s = created.session;
+						spawn(&self.tx, move || {
+							Msg::Killed(s.id, lifecycle::kill(&ctx, &s).map_err(err))
+						});
+					}
 					Ok(created) => {
 						if let Some(s) = self.app.state.session_mut(id) {
 							let name = s.name.clone();
@@ -521,11 +527,15 @@ impl Runtime {
 							self.ctx.paths.status_dir.join(format!("{id}.json")),
 						);
 						self.save();
-						match s.and_then(|s| s.branch).filter(|_| plan.keep_branch) {
-							Some(b) => self
-								.app
-								.flash(format!("branch {b} kept, it has unpushed commits")),
-							None => self.app.flash("killed"),
+						if !plan.warnings.is_empty() {
+							self.app.flash(plan.warnings.join("; "));
+						} else if let Some(b) =
+							s.and_then(|s| s.branch).filter(|_| plan.keep_branch)
+						{
+							self.app
+								.flash(format!("branch {b} kept, it has unpushed commits"));
+						} else {
+							self.app.flash("killed");
 						}
 					}
 					Err(e) => {
