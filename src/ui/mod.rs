@@ -37,7 +37,7 @@ pub fn logo() -> Style {
 }
 
 pub fn heading() -> Style {
-	bold()
+	bold().fg(Color::Reset)
 }
 
 pub fn pr() -> Style {

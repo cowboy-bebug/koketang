@@ -878,3 +878,21 @@ fn cyan_only_marks_the_cursor() {
 		}
 	}
 }
+
+#[test]
+fn panel_titles_use_the_text_colour_not_the_border_colour() {
+	use ratatui::style::Color;
+	let mut app = fixture();
+	for needle in ["sessions [7]", "vet partner ─"] {
+		assert_eq!(
+			style_of(&app, 120, 30, needle).fg,
+			Some(Color::Reset),
+			"{needle}"
+		);
+	}
+	let id = app.selected_session().unwrap().id;
+	app.costs.insert(id, 1.8);
+	assert_eq!(style_of(&app, 140, 30, "$1.80 ─").fg, Some(Color::Reset));
+	app.dialog = Some(Dialog::Help);
+	assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Reset));
+}

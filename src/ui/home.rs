@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use ansi_to_tui::IntoText;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
@@ -212,7 +212,7 @@ fn draw_preview(
 			.collect(),
 		app.costs
 			.get(&s.id)
-			.map(|c| Span::raw(cost::format(*c)))
+			.map(|c| Span::styled(cost::format(*c), Style::new().fg(Color::Reset)))
 			.into_iter()
 			.collect(),
 	]);
