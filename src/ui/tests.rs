@@ -396,6 +396,66 @@ fn dialogs_render() {
     assert!(s.contains("new idea"), "{s}");
 }
 
+fn kill_dialog(app: &mut App) {
+    let id = app.state.sessions[2].id;
+    app.dialog = Some(Dialog::ConfirmKill {
+        id,
+        plan: KillPlan {
+            uncommitted: vec![],
+            keep_branch: false,
+            warnings: vec![],
+        },
+    });
+}
+
+#[test]
+fn kill_dialog_is_drawn_in_red() {
+    use ratatui::style::{Color, Modifier};
+    let mut app = fixture();
+    kill_dialog(&mut app);
+    let title = style_of(&app, 120, 30, "kill vet partner?");
+    assert_eq!(title.fg, Some(Color::Red));
+    assert!(title.add_modifier.contains(Modifier::BOLD));
+    let lines = render(&app, 120, 30);
+    let y = lines
+        .iter()
+        .position(|l| l.contains("kill vet partner?"))
+        .unwrap();
+    let x = lines[y].chars().position(|c| c == '┌').unwrap();
+    let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, &app, &labels)).unwrap();
+    assert_eq!(t.backend().buffer()[(x as u16, y as u16)].fg, Color::Red);
+    assert_eq!(style_of(&app, 120, 30, "y kill").fg, Some(Color::Red));
+}
+
+#[test]
+fn dialogs_fade_the_screen_behind_them() {
+    use ratatui::style::Modifier;
+    let mut app = fixture();
+    kill_dialog(&mut app);
+    let behind = style_of(&app, 120, 30, "sessions [7]");
+    assert!(behind.add_modifier.contains(Modifier::DIM));
+    let inside = style_of(&app, 120, 30, "Stops Claude");
+    assert!(!inside.add_modifier.contains(Modifier::DIM));
+    app.dialog = None;
+    let plain = style_of(&app, 120, 30, "sessions [7]");
+    assert!(!plain.add_modifier.contains(Modifier::DIM));
+}
+
+#[test]
+fn dialogs_have_breathing_room() {
+    let mut app = fixture();
+    kill_dialog(&mut app);
+    let lines = render(&app, 120, 30);
+    let y = lines
+        .iter()
+        .position(|l| l.contains("kill vet partner?"))
+        .unwrap();
+    assert!(!lines[y + 1].contains("Stops Claude"), "{}", lines[y + 1]);
+    assert!(lines[y + 2].contains("Stops Claude"), "{}", lines[y + 2]);
+}
+
 #[test]
 fn long_input_scrolls_to_cursor() {
     let mut app = fixture();
@@ -696,7 +756,7 @@ fn dialogs_have_side_padding() {
         input: LineInput::new("vet partner"),
     });
     let s = screen(&render(&app, 120, 30));
-    assert!(s.contains("│ vet partner"), "{s}");
+    assert!(s.contains("│  vet partner"), "{s}");
 }
 
 #[test]

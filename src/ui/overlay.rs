@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{WAITING, dim, key, key_hints, pad, title};
+use super::{WAITING, bold, dim, key, key_hints, pad, title};
 use crate::app::{App, Dialog, PICKER_ROWS};
 use crate::input::LineInput;
 use crate::picker;
@@ -142,6 +142,8 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
     let Some(dialog) = &app.dialog else {
         return;
     };
+    f.buffer_mut()
+        .set_style(size, Style::new().add_modifier(Modifier::DIM));
     match dialog {
         Dialog::Help => draw_help(f, size),
         Dialog::NewSession { group, input } => {
@@ -206,8 +208,17 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
                 lines.push(Line::styled(w.clone(), Style::new().fg(WAITING)));
             }
             lines.push(Line::raw(""));
-            lines.push(key_hints(&[("y", "kill"), ("n", "cancel")]));
-            boxed(f, size, &format!(" kill {}? ", s.name), lines, None);
+            let mut hints = key_hints(&[("y", "kill"), ("n", "cancel")]);
+            hints.spans[1].style = bold().fg(Color::Red);
+            lines.push(hints);
+            boxed(
+                f,
+                size,
+                &format!(" kill {}? ", s.name),
+                lines,
+                None,
+                Color::Red,
+            );
         }
     }
 }
@@ -218,7 +229,7 @@ fn input_box(f: &mut Frame, size: Rect, title: &str, input: &LineInput, hints: &
     let room = INPUT_WIDTH.min((size.width as usize).saturating_sub(4));
     let (shown, col) = input.visible(room);
     let lines = vec![Line::raw(shown), Line::raw(""), key_hints(hints)];
-    boxed(f, size, title, lines, Some(col));
+    boxed(f, size, title, lines, Some(col), Color::Cyan);
 }
 
 const PICKER_WIDTH: usize = 64;
@@ -283,18 +294,25 @@ fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected
         ("enter", "add"),
         ("esc", "cancel"),
     ]));
-    boxed(f, size, " add project ", lines, Some(col));
+    boxed(f, size, " add project ", lines, Some(col), Color::Cyan);
 }
 
-fn boxed(f: &mut Frame, size: Rect, title: &str, lines: Vec<Line<'static>>, cursor: Option<usize>) {
+fn boxed(
+    f: &mut Frame,
+    size: Rect,
+    title: &str,
+    lines: Vec<Line<'static>>,
+    cursor: Option<usize>,
+    accent: Color,
+) {
     let content_w = lines
         .iter()
         .map(Line::width)
         .max()
         .unwrap_or(0)
         .max(title.width());
-    let w = (content_w as u16 + 4).clamp(44, 72).min(size.width);
-    let h = (lines.len() as u16 + 2).min(size.height);
+    let w = (content_w as u16 + 6).clamp(44, 74).min(size.width);
+    let h = (lines.len() as u16 + 4).min(size.height);
     if w < 3 || h < 3 {
         return;
     }
@@ -307,9 +325,9 @@ fn boxed(f: &mut Frame, size: Rect, title: &str, lines: Vec<Line<'static>>, curs
     f.render_widget(Clear, area);
     let block = Block::default()
         .borders(Borders::ALL)
-        .border_style(dim())
-        .padding(Padding::horizontal(1))
-        .title(Span::styled(title.to_string(), super::title()));
+        .border_style(Style::new().fg(accent))
+        .padding(Padding::new(2, 2, 1, 1))
+        .title(Span::styled(title.to_string(), bold().fg(accent)));
     let inner = block.inner(area);
     f.render_widget(Paragraph::new(lines).block(block), area);
     if let Some(col) = cursor {
