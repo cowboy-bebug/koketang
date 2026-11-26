@@ -142,8 +142,6 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
     let Some(dialog) = &app.dialog else {
         return;
     };
-    f.buffer_mut()
-        .set_style(size, Style::new().add_modifier(Modifier::DIM));
     match dialog {
         Dialog::Help => draw_help(f, size),
         Dialog::NewSession { group, input } => {

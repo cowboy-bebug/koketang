@@ -430,17 +430,11 @@ fn kill_dialog_is_drawn_in_red() {
 }
 
 #[test]
-fn dialogs_fade_the_screen_behind_them() {
-    use ratatui::style::Modifier;
+fn dialogs_leave_the_screen_behind_them_alone() {
     let mut app = fixture();
-    kill_dialog(&mut app);
-    let behind = style_of(&app, 120, 30, "sessions [7]");
-    assert!(behind.add_modifier.contains(Modifier::DIM));
-    let inside = style_of(&app, 120, 30, "Stops Claude");
-    assert!(!inside.add_modifier.contains(Modifier::DIM));
-    app.dialog = None;
     let plain = style_of(&app, 120, 30, "sessions [7]");
-    assert!(!plain.add_modifier.contains(Modifier::DIM));
+    kill_dialog(&mut app);
+    assert_eq!(style_of(&app, 120, 30, "sessions [7]"), plain);
 }
 
 #[test]
