@@ -219,9 +219,10 @@ every five seconds while the view is open. Global sessions have no git view.
 
 ### Dashboard
 
-The dashboard is the second tab, a boxed, full-width table of every session.
-The box title shows the session count and the sort order. Waiting sessions sort first by default. `o` cycles the sort order
-(status, project, last active). A totals strip sits at the top of the box.
+The dashboard is the second tab, a boxed, full-width table of every session. The
+box title shows the session count and the sort order. Waiting sessions sort
+first by default. `o` cycles the sort order (status, project, last active). A
+totals strip sits at the top of the box.
 
 ```
  kaninabe                                                     ◎ 1 waiting
