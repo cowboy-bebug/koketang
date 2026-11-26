@@ -260,3 +260,23 @@ fn strip(s: &str) -> String {
 	}
 	out
 }
+
+#[test]
+fn detail_shows_the_patch_a_merge_brought_in() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/merge");
+	kg::worktree_add(&r.work, &wt, "merge", "origin/main").unwrap();
+	git(&wt, &["checkout", "-qb", "side"]);
+	std::fs::write(wt.join("SIDE"), "from the side branch\n").unwrap();
+	git(&wt, &["add", "SIDE"]);
+	git(&wt, &["commit", "-qm", "side work"]);
+	git(&wt, &["checkout", "-q", "merge"]);
+	std::fs::write(wt.join("MAIN"), "main line\n").unwrap();
+	git(&wt, &["add", "MAIN"]);
+	git(&wt, &["commit", "-qm", "main work"]);
+	git(&wt, &["merge", "-q", "--no-ff", "-m", "merge side", "side"]);
+	let s = kg::status(&wt, "origin/main", 10).unwrap();
+	assert_eq!(s.commits[0].subject, "merge side");
+	let merge = strip(&kg::detail(&wt, &kg::Item::Commit(s.commits[0].hash.clone())).unwrap());
+	assert!(merge.contains("+from the side branch"), "{merge}");
+}

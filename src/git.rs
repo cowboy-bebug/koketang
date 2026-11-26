@@ -291,7 +291,14 @@ fn item_args(item: &Item, color: bool) -> Vec<String> {
 		"--color=auto"
 	};
 	let v: Vec<&str> = match item {
-		Item::Commit(h) => vec!["show", color, "--format=medium", "--patch-with-stat", h],
+		Item::Commit(h) => vec![
+			"show",
+			color,
+			"--format=medium",
+			"--patch-with-stat",
+			"--diff-merges=first-parent",
+			h,
+		],
 		Item::Change(p) => vec!["diff", color, "HEAD", "--", p],
 		Item::Untracked(p) => vec!["diff", color, "--no-index", "--", "/dev/null", p],
 	};
