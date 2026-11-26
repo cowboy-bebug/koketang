@@ -234,7 +234,12 @@ fn dashboard_waiting_first() {
 	app.screen = Screen::Dashboard;
 	app.sync_selection();
 	let lines = render(&app, 160, 30);
-	assert!(lines[0].contains("dashboard"));
+	assert!(
+		lines[1].contains("dashboard [7] · sort status"),
+		"{}",
+		lines[1]
+	);
+	assert!(!lines[0].contains("dashboard"), "{}", lines[0]);
 	let header = lines
 		.iter()
 		.position(|l| l.contains("NAME") && l.contains("LAST"))
@@ -258,7 +263,10 @@ fn dashboard_waiting_first() {
 		.iter()
 		.find(|l| l.contains("ezyvet-deepdive"))
 		.unwrap();
-	assert!(paused.trim_end().ends_with("paused"), "{paused}");
+	assert!(
+		paused.trim_end_matches(['│', ' ']).ends_with("paused"),
+		"{paused}"
+	);
 }
 
 #[test]
@@ -517,4 +525,76 @@ fn preview_area_is_inside_box() {
 		Some(Rect::new(37, 2, 82, 26))
 	);
 	assert_eq!(preview_area(Rect::new(0, 0, 90, 30)), None);
+}
+
+fn global_only() -> App {
+	let state = State {
+		projects: vec![],
+		sessions: vec![
+			sess("test", Group::Global, None),
+			sess("notes", Group::Global, None),
+		],
+	};
+	let mut app = App::new(state, "/h".into(), "/h".into());
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	app
+}
+
+fn header_of(lines: &[String]) -> String {
+	lines
+		.iter()
+		.find(|l| l.contains("NAME") && l.contains("LAST"))
+		.unwrap()
+		.clone()
+}
+
+#[test]
+fn dashboard_hides_empty_columns() {
+	let lines = render(&global_only(), 160, 30);
+	let header = header_of(&lines);
+	for gone in ["BRANCH", "DIFF", "PR", "COST"] {
+		assert!(!header.contains(gone), "{header}");
+	}
+	for kept in ["NAME", "REPO", "AGE", "ACTIVE", "LAST"] {
+		assert!(header.contains(kept), "{header}");
+	}
+}
+
+#[test]
+fn dashboard_shows_cost_column() {
+	let mut app = fixture();
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	let id = app.selected_session().unwrap().id;
+	app.costs.insert(id, 1.8);
+	let lines = render(&app, 160, 30);
+	assert!(header_of(&lines).contains("COST"));
+	let row = lines.iter().find(|l| l.contains("vet partner")).unwrap();
+	assert!(row.contains("$1.80"), "{row}");
+}
+
+#[test]
+fn last_falls_back_to_state() {
+	let lines = render(&global_only(), 160, 30);
+	let row = lines.iter().find(|l| l.contains("notes")).unwrap();
+	assert!(
+		row.trim_end()
+			.trim_end_matches('│')
+			.trim_end()
+			.ends_with("idle"),
+		"{row}"
+	);
+}
+
+#[test]
+fn totals_include_cost() {
+	let mut app = fixture();
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+	app.costs.insert(ids[1], 1.8);
+	app.costs.insert(ids[2], 0.5);
+	let s = screen(&render(&app, 160, 30));
+	assert!(s.contains("$2.30"), "{s}");
 }

@@ -7,47 +7,95 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::{WAITING, bold, dim, glyph_style, highlight, name, pad, repo, session_glyph};
+use super::{
+	WAITING, bold, dim, glyph_style, heading, highlight, name, pad, panel, repo, session_glyph,
+};
 use crate::app::App;
+use crate::cost;
 use crate::format::{ago, now};
 use crate::lifecycle::worktree_missing;
 use crate::rows::{self, Glyph, Row};
 use crate::state::Session;
 use crate::status::last_line;
 
-const COLUMNS: [(&str, usize); 7] = [
-	("NAME", 20),
-	("REPO", 14),
-	("BRANCH", 20),
-	("DIFF", 11),
-	("PR", 7),
-	("AGE", 5),
-	("ACTIVE", 8),
+#[derive(Clone, Copy, PartialEq)]
+enum Col {
+	Name,
+	Repo,
+	Branch,
+	Diff,
+	Pr,
+	Cost,
+	Age,
+	Active,
+}
+
+const COLUMNS: [(Col, &str, usize, bool); 8] = [
+	(Col::Name, "NAME", 20, false),
+	(Col::Repo, "REPO", 14, false),
+	(Col::Branch, "BRANCH", 20, true),
+	(Col::Diff, "DIFF", 11, true),
+	(Col::Pr, "PR", 7, true),
+	(Col::Cost, "COST", 8, true),
+	(Col::Age, "AGE", 5, false),
+	(Col::Active, "ACTIVE", 8, false),
 ];
 const PREFIX: usize = 4;
+
+struct Cells {
+	text: HashMap<usize, String>,
+	active_style: Style,
+	last: String,
+	last_style: Style,
+}
 
 pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: Rect) {
 	if body.height == 0 {
 		return;
 	}
-	let width = body.width as usize;
+	let rows = app.visible_rows();
+	let title = Line::from(Span::styled(
+		format!(" dashboard [{}] · sort {} ", rows.len(), app.sort.label()),
+		heading(),
+	));
+	let block = panel(title);
+	let inner = block.inner(body);
+	f.render_widget(block, body);
+	let width = inner.width as usize;
+
+	let sessions: Vec<&Session> = rows
+		.iter()
+		.filter_map(|r| match r {
+			Row::Session(id) => app.state.session(*id),
+			_ => None,
+		})
+		.collect();
+	let cells: Vec<Cells> = sessions.iter().map(|s| cells(app, labels, s)).collect();
+	let shown: Vec<usize> = COLUMNS
+		.iter()
+		.enumerate()
+		.filter(|(i, (_, _, _, optional))| !optional || cells.iter().any(|c| !c.text[i].is_empty()))
+		.map(|(i, _)| i)
+		.collect();
+
 	let mut lines = vec![
 		totals(app),
 		Line::styled("─".repeat(width), dim()),
-		header(),
+		header(&shown),
 	];
-	let fixed: usize = PREFIX + COLUMNS.iter().map(|(_, w)| w).sum::<usize>();
+	let fixed: usize = PREFIX + shown.iter().map(|i| COLUMNS[*i].2).sum::<usize>();
 	let last_w = width.saturating_sub(fixed);
-	let room = (body.height as usize).saturating_sub(lines.len());
-	let rows = app.visible_rows();
+	let room = (inner.height as usize).saturating_sub(lines.len());
 	let selected = app.selected_index();
 	let offset = selected.map_or(0, |i| (i + 1).saturating_sub(room));
-	for (i, row) in rows.iter().enumerate().skip(offset).take(room) {
-		let Row::Session(id) = row else { continue };
-		let Some(s) = app.state.session(*id) else {
-			continue;
-		};
-		let line = session_line(app, labels, s, last_w);
+	for (i, (s, c)) in sessions
+		.iter()
+		.zip(&cells)
+		.enumerate()
+		.skip(offset)
+		.take(room)
+	{
+		let line = session_line(app, s, c, &shown, last_w);
 		if Some(i) == selected {
 			let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
 			lines.push(Line::styled(pad(&text, width), highlight()));
@@ -55,7 +103,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
 			lines.push(line);
 		}
 	}
-	f.render_widget(Paragraph::new(lines), body);
+	f.render_widget(Paragraph::new(lines), inner);
 }
 
 fn totals(app: &App) -> Line<'static> {
@@ -92,68 +140,111 @@ fn totals(app: &App) -> Line<'static> {
 		format!("   {} PRs", app.prs.len()),
 		Style::new().fg(Color::Cyan),
 	));
+	if !app.costs.is_empty() {
+		spans.push(Span::raw(format!(
+			"   {}",
+			cost::format(app.costs.values().sum())
+		)));
+	}
 	Line::from(spans)
 }
 
-fn header() -> Line<'static> {
+fn header(shown: &[usize]) -> Line<'static> {
 	let mut text = " ".repeat(PREFIX);
-	for (name, w) in COLUMNS {
-		text.push_str(&pad(name, w));
+	for i in shown {
+		let (_, label, w, _) = COLUMNS[*i];
+		text.push_str(&pad(label, w));
 	}
 	text.push_str("LAST");
 	Line::styled(text, bold())
 }
 
-fn session_line(
-	app: &App,
-	labels: &HashMap<PathBuf, String>,
-	s: &Session,
-	last_w: usize,
-) -> Line<'static> {
-	let (glyph, gstyle) = session_glyph(app, s);
+fn cells(app: &App, labels: &HashMap<PathBuf, String>, s: &Session) -> Cells {
 	let t = now();
-	let cell = |text: &str, i: usize| {
-		let w = COLUMNS[i].1;
-		pad(text, w.saturating_sub(2)) + "  "
-	};
-	let diff = app
-		.stats
-		.get(&s.id)
-		.map(|(a, d)| format!("+{a} −{d}"))
-		.unwrap_or_default();
+	let status = app.statuses.get(&s.id);
+	let glyph = rows::glyph(s, status);
 	let (active, active_style) = if worktree_missing(s) {
 		("gone".to_string(), Style::new().fg(WAITING))
 	} else {
 		(ago(t - rows::active_at(s, &app.statuses)), dim())
 	};
-	let status = app.statuses.get(&s.id);
-	let waiting = rows::glyph(s, status) == Glyph::Waiting;
-	let last = if app.creating.contains(&s.id) {
+	let mut last = if app.creating.contains(&s.id) {
 		"starting".to_string()
 	} else {
 		last_line(s.paused, status)
 	};
-	Line::from(vec![
-		Span::raw(" "),
-		Span::styled(glyph, gstyle),
-		Span::raw("  "),
-		Span::styled(cell(&s.name, 0), name()),
-		Span::styled(cell(&rows::group_label(&s.group, labels), 1), repo()),
-		Span::styled(cell(s.branch.as_deref().unwrap_or(""), 2), dim()),
-		Span::raw(cell(&diff, 3)),
-		Span::styled(
-			cell(app.prs.get(&s.id).map_or("", String::as_str), 4),
-			Style::new().fg(Color::Cyan),
-		),
-		Span::styled(cell(&ago(t - s.created_at), 5), dim()),
-		Span::styled(cell(&active, 6), active_style),
-		Span::styled(
-			pad(&last, last_w).trim_end().to_string(),
-			if waiting {
-				Style::new().fg(WAITING)
-			} else {
-				Style::new()
-			},
-		),
-	])
+	let last_style = if last.is_empty() {
+		last = match glyph {
+			Glyph::Running => "running",
+			Glyph::Waiting => "waiting",
+			Glyph::Idle => "idle",
+			Glyph::Paused => "paused",
+		}
+		.to_string();
+		dim()
+	} else if glyph == Glyph::Waiting {
+		Style::new().fg(WAITING)
+	} else {
+		Style::new()
+	};
+	let text = COLUMNS
+		.iter()
+		.enumerate()
+		.map(|(i, (col, ..))| {
+			let v = match col {
+				Col::Name => s.name.clone(),
+				Col::Repo => rows::group_label(&s.group, labels),
+				Col::Branch => s.branch.clone().unwrap_or_default(),
+				Col::Diff => app
+					.stats
+					.get(&s.id)
+					.map(|(a, d)| format!("+{a} −{d}"))
+					.unwrap_or_default(),
+				Col::Pr => app.prs.get(&s.id).cloned().unwrap_or_default(),
+				Col::Cost => app
+					.costs
+					.get(&s.id)
+					.map(|c| cost::format(*c))
+					.unwrap_or_default(),
+				Col::Age => ago(t - s.created_at),
+				Col::Active => active.clone(),
+			};
+			(i, v)
+		})
+		.collect();
+	Cells {
+		text,
+		active_style,
+		last,
+		last_style,
+	}
+}
+
+fn session_line(
+	app: &App,
+	s: &Session,
+	c: &Cells,
+	shown: &[usize],
+	last_w: usize,
+) -> Line<'static> {
+	let (glyph, gstyle) = session_glyph(app, s);
+	let mut spans = vec![Span::raw(" "), Span::styled(glyph, gstyle), Span::raw("  ")];
+	for i in shown {
+		let (col, _, w, _) = COLUMNS[*i];
+		let text = pad(&c.text[i], w.saturating_sub(2)) + "  ";
+		let style = match col {
+			Col::Name => name(),
+			Col::Repo => repo(),
+			Col::Pr => Style::new().fg(Color::Cyan),
+			Col::Active => c.active_style,
+			Col::Diff | Col::Cost => Style::new(),
+			Col::Branch | Col::Age => dim(),
+		};
+		spans.push(Span::styled(text, style));
+	}
+	spans.push(Span::styled(
+		pad(&c.last, last_w).trim_end().to_string(),
+		c.last_style,
+	));
+	Line::from(spans)
 }
