@@ -1,0 +1,207 @@
+mod dashboard;
+mod home;
+mod overlay;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use ratatui::Frame;
+use ratatui::layout::Rect;
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
+use unicode_width::UnicodeWidthStr;
+
+use crate::app::{App, Screen};
+use crate::format::{now, truncate};
+use crate::rows::{self, Glyph};
+use crate::state::Session;
+
+pub const LIST_WIDTH: u16 = 30;
+pub const PREVIEW_MIN_WIDTH: u16 = 100;
+pub const FLASH_SECS: i64 = 5;
+
+pub const WAITING: Color = Color::Rgb(255, 165, 0);
+
+pub fn dim() -> Style {
+	Style::new().fg(Color::DarkGray)
+}
+
+pub fn bold() -> Style {
+	Style::new().add_modifier(Modifier::BOLD)
+}
+
+pub fn glyph_style(g: Glyph) -> Style {
+	match g {
+		Glyph::Running => Style::new().fg(Color::Green),
+		Glyph::Waiting => Style::new().fg(WAITING),
+		Glyph::Idle => Style::new().fg(Color::Gray),
+		Glyph::Paused => Style::new().fg(Color::DarkGray),
+	}
+}
+
+pub fn pad(s: &str, width: usize) -> String {
+	let t = truncate(s, width);
+	let w = UnicodeWidthStr::width(t.as_str());
+	format!("{t}{}", " ".repeat(width.saturating_sub(w)))
+}
+
+pub fn pad_left(s: &str, width: usize) -> String {
+	let t = truncate(s, width);
+	let w = UnicodeWidthStr::width(t.as_str());
+	format!("{}{t}", " ".repeat(width.saturating_sub(w)))
+}
+
+pub fn session_glyph(app: &App, s: &Session) -> (String, Style) {
+	if app.creating.contains(&s.id) {
+		return ("…".into(), dim());
+	}
+	let g = rows::glyph(s, app.statuses.get(&s.id));
+	(g.char().to_string(), glyph_style(g))
+}
+
+pub fn diff_spans(stats: Option<&(u32, u32)>) -> Vec<Span<'static>> {
+	match stats {
+		Some((a, d)) => vec![
+			Span::styled(format!("+{a}"), Style::new().fg(Color::Green)),
+			Span::raw(" "),
+			Span::styled(format!("−{d}"), Style::new().fg(Color::Red)),
+		],
+		None => vec![],
+	}
+}
+
+struct Areas {
+	top: Rect,
+	body: Rect,
+	footer: Rect,
+}
+
+fn areas(size: Rect) -> Areas {
+	let row = |y: u16, h: u16| Rect::new(size.x, size.y + y, size.width, h).intersection(size);
+	Areas {
+		top: row(0, 1.min(size.height)),
+		body: row(2.min(size.height), size.height.saturating_sub(4)),
+		footer: row(size.height.saturating_sub(1), 1.min(size.height)),
+	}
+}
+
+pub fn preview_area(size: Rect) -> Option<Rect> {
+	if size.width < PREVIEW_MIN_WIDTH {
+		return None;
+	}
+	let body = areas(size).body;
+	let r = Rect::new(
+		body.x + LIST_WIDTH + 2,
+		body.y + 2,
+		body.width.saturating_sub(LIST_WIDTH + 2),
+		body.height.saturating_sub(2),
+	);
+	(r.width > 0 && r.height > 0).then_some(r)
+}
+
+fn right_aligned(left: Vec<Span<'static>>, right: Vec<Span<'static>>, width: u16) -> Line<'static> {
+	let lw: usize = left.iter().map(|s| s.width()).sum();
+	let rw: usize = right.iter().map(|s| s.width()).sum();
+	let gap = (width as usize).saturating_sub(lw + rw).max(1);
+	let mut spans = left;
+	spans.push(Span::raw(" ".repeat(gap)));
+	spans.extend(right);
+	Line::from(spans)
+}
+
+fn top_line(app: &App, width: u16) -> Line<'static> {
+	let mut left = vec![Span::styled(" kaninabe", bold())];
+	if app.screen == Screen::Dashboard {
+		left.push(Span::styled(
+			format!("  dashboard · sort {}", app.sort.label()),
+			dim(),
+		));
+	}
+	if let Some(f) = &app.filter
+		&& !app.filter_editing
+	{
+		left.push(Span::styled(format!("  /{}", f.text), dim()));
+	}
+	let waiting = rows::waiting_count(&app.state, &app.statuses);
+	let right = if waiting > 0 {
+		vec![Span::styled(
+			format!("◆ {waiting} waiting "),
+			Style::new().fg(WAITING),
+		)]
+	} else {
+		vec![]
+	};
+	right_aligned(left, right, width)
+}
+
+pub fn key_hints(pairs: &[(&str, &str)]) -> Line<'static> {
+	let mut spans = vec![Span::raw("  ")];
+	for (i, (k, d)) in pairs.iter().enumerate() {
+		if i > 0 {
+			spans.push(Span::styled("  ·  ", dim()));
+		}
+		spans.push(Span::styled(k.to_string(), bold()));
+		spans.push(Span::styled(format!(" {d}"), dim()));
+	}
+	Line::from(spans)
+}
+
+fn footer(f: &mut Frame, app: &App, area: Rect) {
+	let line = if app.filter_editing {
+		Line::from(vec![
+			Span::styled("  /", bold()),
+			Span::raw(app.filter_text().to_string()),
+		])
+	} else if let Some((msg, at)) = &app.message
+		&& now() - at < FLASH_SECS
+	{
+		Line::from(Span::styled(format!("  {msg}"), Style::new().fg(WAITING)))
+	} else {
+		match app.screen {
+			Screen::Home => key_hints(&[
+				("enter", "attach"),
+				("n", "new"),
+				("r", "rename"),
+				("/", "filter"),
+				("?", "help"),
+			]),
+			Screen::Dashboard => key_hints(&[
+				("enter", "attach"),
+				("d", "back"),
+				("/", "filter"),
+				("o", "sort"),
+				("?", "help"),
+			]),
+		}
+	};
+	f.render_widget(Paragraph::new(line), area);
+	if app.filter_editing
+		&& let Some(input) = &app.filter
+		&& app.dialog.is_none()
+	{
+		let before: String = input.text.chars().take(input.cursor).collect();
+		let x = area.x + 3 + UnicodeWidthStr::width(before.as_str()) as u16;
+		if x < area.right() {
+			f.set_cursor_position((x, area.y));
+		}
+	}
+}
+
+pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>) {
+	let size = f.area();
+	if size.width == 0 || size.height == 0 {
+		return;
+	}
+	let a = areas(size);
+	f.render_widget(Paragraph::new(top_line(app, size.width)), a.top);
+	match app.screen {
+		Screen::Home => home::draw(f, app, labels, a.body, preview_area(size)),
+		Screen::Dashboard => dashboard::draw(f, app, labels, a.body),
+	}
+	footer(f, app, a.footer);
+	overlay::draw(f, app, labels, size);
+}
+
+#[cfg(test)]
+mod tests;

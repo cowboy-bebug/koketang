@@ -1,0 +1,370 @@
+use std::path::PathBuf;
+
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use uuid::Uuid;
+
+use super::*;
+use crate::app::{Dialog, Screen};
+use crate::input::LineInput;
+use crate::lifecycle::KillPlan;
+use crate::state::{Group, Project, Session, State};
+use crate::status::{Activity, Status};
+
+fn sess(name: &str, group: Group, branch: Option<&str>) -> Session {
+	Session {
+		id: Uuid::new_v4(),
+		name: name.into(),
+		group,
+		branch: branch.map(String::from),
+		base: Some("origin/main".into()),
+		worktree: None,
+		created_at: format::now() - 86_400,
+		paused: false,
+	}
+}
+
+use crate::format;
+
+fn status(activity: Activity, ago: i64, detail: Option<&str>, last: Option<&str>) -> Status {
+	Status {
+		activity,
+		at: format::now() - ago,
+		detail: detail.map(String::from),
+		pending_tool: None,
+		last_message: last.map(String::from),
+		prompted: true,
+	}
+}
+
+fn proj(p: &str) -> Group {
+	Group::Project(PathBuf::from(p))
+}
+
+fn fixture() -> App {
+	let c = "/r/consultation";
+	let mut sessions = vec![
+		sess("confluence", Group::Global, None),
+		sess("squad clone", proj(c), Some("elim/squad-clone")),
+		sess("vet partner", proj(c), Some("elim/vet-partner")),
+		sess("procedure flags", proj(c), Some("el/proc-flags")),
+		sess("vet radar dive", proj(c), Some("elim/vet-radar")),
+		sess(
+			"wording followup",
+			proj("/r/consult-ds"),
+			Some("elim/wording"),
+		),
+		sess(
+			"ezyvet-deepdive",
+			proj("/r/docker-env"),
+			Some("elim/ezyvet-deep"),
+		),
+	];
+	sessions[6].paused = true;
+	let state = State {
+		projects: ["consultation", "consult-ds", "org", "docker-env"]
+			.iter()
+			.map(|n| Project {
+				path: PathBuf::from(format!("/r/{n}")),
+			})
+			.collect(),
+		sessions,
+	};
+	let ids: Vec<Uuid> = state.sessions.iter().map(|s| s.id).collect();
+	let mut app = App::new(state, "/h".into(), "/h".into());
+	app.statuses.insert(
+		ids[0],
+		status(Activity::Idle, 2 * 86_400, None, Some("found the runbook")),
+	);
+	app.statuses.insert(
+		ids[1],
+		status(Activity::Running, 12, Some("Write gen_layout.py"), None),
+	);
+	app.statuses.insert(
+		ids[2],
+		status(
+			Activity::Waiting,
+			180,
+			Some("needs permission: Edit ReferralSummary.tsx"),
+			None,
+		),
+	);
+	app.statuses.insert(
+		ids[3],
+		status(Activity::Running, 1, Some("Bash(pnpm test)"), None),
+	);
+	app.statuses.insert(
+		ids[4],
+		status(
+			Activity::Idle,
+			86_400,
+			None,
+			Some("summarised how vet radar reads notes"),
+		),
+	);
+	app.statuses.insert(
+		ids[5],
+		status(
+			Activity::Waiting,
+			1200,
+			Some("Should I open a PR against main?"),
+			None,
+		),
+	);
+	app.stats.insert(ids[2], (214, 37));
+	app.prs.insert(ids[2], "!961".into());
+	app.selection = Some(crate::app::Selection::Session(ids[2]));
+	app.sync_selection();
+	app
+}
+
+fn render(app: &App, w: u16, h: u16) -> Vec<String> {
+	let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+	let labels = app.labels();
+	t.draw(|f| draw(f, app, &labels)).unwrap();
+	let buf = t.backend().buffer().clone();
+	(0..h)
+		.map(|y| {
+			(0..w)
+				.map(|x| buf[(x, y)].symbol().to_string())
+				.collect::<String>()
+		})
+		.collect()
+}
+
+fn screen(lines: &[String]) -> String {
+	lines.join("\n")
+}
+
+const HOME_FOOTER: &str = "enter attach  ·  n new  ·  r rename  ·  / filter  ·  ? help";
+const DASH_FOOTER: &str = "enter attach  ·  d back  ·  / filter  ·  o sort  ·  ? help";
+
+#[test]
+fn home_shows_groups_and_footer() {
+	let lines = render(&fixture(), 120, 30);
+	let s = screen(&lines);
+	assert!(s.contains("consultation"), "{s}");
+	assert!(s.contains("◆  vet partner"), "{s}");
+	assert!(lines[0].contains("◆ 2 waiting"), "{}", lines[0]);
+	assert!(lines[0].starts_with(" kaninabe"));
+	assert!(lines[29].contains(HOME_FOOTER), "{}", lines[29]);
+	let global = lines.iter().position(|l| l.contains("global")).unwrap();
+	let consult = lines
+		.iter()
+		.position(|l| l.trim_start().starts_with("consultation"))
+		.unwrap();
+	assert!(global < consult);
+}
+
+#[test]
+fn preview_shows_header_and_tail() {
+	let mut app = fixture();
+	let id = app.selected_session().unwrap().id;
+	let pane: String = (1..=80).map(|i| format!("line {i}\n")).collect::<String>() + "\n\n\n";
+	app.previews.insert(id, pane);
+	let lines = render(&app, 120, 30);
+	let s = screen(&lines);
+	assert!(
+		s.contains("vet partner  elim/vet-partner  +214 −37  !961"),
+		"{s}"
+	);
+	assert!(s.contains("line 80"), "{s}");
+	assert!(!s.contains("line 1 "), "{s}");
+}
+
+#[test]
+fn home_hides_preview_when_narrow() {
+	let s = screen(&render(&fixture(), 90, 30));
+	assert!(!s.contains('│'), "{s}");
+	assert!(s.contains("vet partner"));
+}
+
+#[test]
+fn empty_state_placeholder() {
+	let app = App::new(State::default(), "/h".into(), "/h".into());
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("n start a session  ·  A add a project"), "{s}");
+	assert!(!s.contains("waiting"));
+}
+
+#[test]
+fn collapsed_group_shows_arrow() {
+	let mut app = fixture();
+	app.collapsed.insert(proj("/r/org"));
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("▸ org"), "{s}");
+}
+
+#[test]
+fn dashboard_waiting_first() {
+	let mut app = fixture();
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	let lines = render(&app, 160, 30);
+	assert!(lines[0].contains("dashboard"));
+	let header = lines
+		.iter()
+		.position(|l| l.contains("NAME") && l.contains("LAST"))
+		.unwrap();
+	let first = &lines[header + 1];
+	assert!(first.contains("vet partner"), "{first}");
+	assert!(
+		first.contains("needs permission: Edit ReferralSummary.tsx"),
+		"{first}"
+	);
+	assert!(first.contains("+214 −37"), "{first}");
+	assert!(first.contains("!961"), "{first}");
+	assert!(lines[29].contains(DASH_FOOTER), "{}", lines[29]);
+	let s = screen(&lines);
+	assert!(s.contains("● 2 running"), "{s}");
+	assert!(s.contains("◆ 2 waiting"));
+	assert!(s.contains("○ 2 idle"));
+	assert!(s.contains("‖ 1 paused"));
+	assert!(s.contains("+214 −37   1 PRs"), "{s}");
+	let paused = lines
+		.iter()
+		.find(|l| l.contains("ezyvet-deepdive"))
+		.unwrap();
+	assert!(paused.trim_end().ends_with("paused"), "{paused}");
+}
+
+#[test]
+fn long_names_truncate() {
+	let mut app = fixture();
+	let long = "a".repeat(60);
+	app.state.sessions[1].name = long.clone();
+	let s = screen(&render(&app, 120, 30));
+	assert!(!s.contains(&long));
+	assert!(s.contains(&format!("{}…", "a".repeat(10))), "{s}");
+}
+
+#[test]
+fn missing_worktree_shows_gone() {
+	let mut app = fixture();
+	app.state.sessions[4].worktree = Some("/nonexistent/kaninabe/wt".into());
+	let lines = render(&app, 120, 30);
+	let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
+	assert!(row.contains("gone"), "{row}");
+}
+
+#[test]
+fn creating_session_shows_ellipsis() {
+	let mut app = fixture();
+	let id = app.state.sessions[4].id;
+	app.creating.insert(id);
+	let lines = render(&app, 120, 30);
+	let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
+	assert!(row.contains("…  vet radar dive"), "{row}");
+}
+
+#[test]
+fn global_row_on_dashboard() {
+	let mut app = fixture();
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	let lines = render(&app, 160, 30);
+	let header = lines
+		.iter()
+		.find(|l| l.contains("NAME") && l.contains("LAST"))
+		.unwrap();
+	let row = lines.iter().find(|l| l.contains("confluence")).unwrap();
+	let col = |name: &str| header.chars().collect::<String>().find(name).unwrap();
+	let chars: Vec<char> = row.chars().collect();
+	let hchars: String = header.clone();
+	let at = |byte: usize| hchars[..byte].chars().count();
+	let (repo, branch, age) = (at(col("REPO")), at(col("BRANCH")), at(col("AGE")));
+	let cell = |a: usize, b: usize| chars[a..b].iter().collect::<String>();
+	assert_eq!(cell(repo, branch).trim(), "global", "{row}");
+	assert_eq!(cell(branch, age).trim(), "", "{row}");
+}
+
+#[test]
+fn flash_replaces_footer() {
+	let mut app = fixture();
+	app.flash("project has sessions");
+	let lines = render(&app, 120, 30);
+	assert!(lines[29].contains("project has sessions"));
+	assert!(!lines[29].contains("enter attach"));
+}
+
+#[test]
+fn filter_line_while_typing() {
+	let mut app = fixture();
+	app.filter = Some(LineInput::new("vet"));
+	app.filter_editing = true;
+	app.sync_selection();
+	let lines = render(&app, 120, 30);
+	assert!(lines[29].contains("/vet"), "{}", lines[29]);
+	assert!(!screen(&lines).contains("squad clone"));
+}
+
+#[test]
+fn dialogs_render() {
+	let mut app = fixture();
+	let id = app.state.sessions[2].id;
+	app.dialog = Some(Dialog::ConfirmKill {
+		id,
+		plan: KillPlan {
+			uncommitted: vec!["src/a.rs".into(), "notes.txt".into()],
+			keep_branch: true,
+		},
+	});
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("kill vet partner"), "{s}");
+	assert!(s.contains("src/a.rs"), "{s}");
+	assert!(s.contains("elim/vet-partner is kept"), "{s}");
+	app.dialog = Some(Dialog::Help);
+	let s = screen(&render(&app, 120, 40));
+	assert!(s.contains("ctrl-q"), "{s}");
+	assert!(s.contains("toggle the dashboard"), "{s}");
+	app.dialog = Some(Dialog::NewSession {
+		group: proj("/r/consultation"),
+		input: LineInput::new("new idea"),
+	});
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("new session in consultation"), "{s}");
+	assert!(s.contains("new idea"), "{s}");
+}
+
+#[test]
+fn tiny_terminal_does_not_panic() {
+	let id = Uuid::new_v4();
+	let dialogs = [
+		None,
+		Some(Dialog::Help),
+		Some(Dialog::AddProject {
+			input: LineInput::new("~/code/a/very/long/path/that/keeps/going/and/going"),
+		}),
+		Some(Dialog::Rename {
+			id,
+			input: LineInput::new("x"),
+		}),
+		Some(Dialog::NewSession {
+			group: Group::Global,
+			input: LineInput::new("蟹🦀"),
+		}),
+		Some(Dialog::ConfirmKill {
+			id,
+			plan: KillPlan {
+				uncommitted: (0..20).map(|i| format!("f{i}")).collect(),
+				keep_branch: false,
+			},
+		}),
+	];
+	for screen_kind in [Screen::Home, Screen::Dashboard] {
+		for d in &dialogs {
+			for (w, h) in [(40, 10), (1, 1), (2, 3), (100, 5), (120, 30)] {
+				let mut app = fixture();
+				app.screen = screen_kind;
+				app.dialog = d.clone();
+				app.filter = Some(LineInput::new("v"));
+				app.filter_editing = true;
+				app.previews.insert(
+					app.state.sessions[2].id,
+					"\u{1b}[31mred\u{1b}[0m\n".repeat(80),
+				);
+				render(&app, w, h);
+			}
+		}
+	}
+}
