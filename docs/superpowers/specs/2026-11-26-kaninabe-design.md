@@ -258,7 +258,7 @@ The box title shows the session count and the sort order. Waiting sessions sort 
 - **Kill confirm.** States what will happen, including any uncommitted files
   that will be lost and whether the branch will be kept.
 - **Help.** `?` shows every key, grouped under Navigate, Sessions,
-  Projects, General and Status.
+  Projects, Git view and General.
 
 ### Colours
 

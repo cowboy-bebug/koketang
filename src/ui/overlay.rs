@@ -36,7 +36,7 @@ const LEFT: [Section; 2] = [
 		&[
 			("n", "new session"),
 			("r", "rename"),
-			("M-j/k M-↑↓", "move up or down"),
+			("M-jk M-↑↓", "move up or down"),
 			("s", "shell in its folder"),
 			("v", "full diff against the base"),
 			("p", "pause or resume"),
@@ -47,12 +47,12 @@ const LEFT: [Section; 2] = [
 	),
 ];
 
-const RIGHT: [Section; 4] = [
+const RIGHT: [Section; 3] = [
 	(
 		"Projects",
 		&[
 			("A", "add a project"),
-			("M-j/k M-↑↓", "move a project"),
+			("M-jk M-↑↓", "move a project"),
 			("D", "remove an empty project"),
 		],
 	),
@@ -70,15 +70,6 @@ const RIGHT: [Section; 4] = [
 			("?", "this help"),
 			("Q", "quit (sessions keep going)"),
 			("ctrl-c", "quit right away"),
-		],
-	),
-	(
-		"Status",
-		&[
-			("●", "running"),
-			("◆", "waiting for you"),
-			("○ ◌", "idle, paused"),
-			("…", "starting or stopping"),
 		],
 	),
 ];

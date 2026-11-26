@@ -620,9 +620,11 @@ fn help_has_sections() {
 	app.dialog = Some(Dialog::Help);
 	let lines = render(&app, 120, 40);
 	let s = screen(&lines);
-	for section in ["Navigate", "Sessions", "Projects", "General", "Status"] {
+	for section in ["Navigate", "Sessions", "Projects", "General"] {
 		assert!(s.contains(section), "{s}");
 	}
+	assert!(!s.contains("Status"), "{s}");
+	assert!(s.contains("M-jk M-↑↓ move"), "{s}");
 	assert!(s.contains("jump to a tab"), "{s}");
 	assert!(
 		lines
@@ -632,13 +634,11 @@ fn help_has_sections() {
 	);
 	let small = render(&app, 80, 24);
 	let small_s = screen(&small);
-	for line in [
-		"Navigate", "Projects", "General", "Status", "ctrl-q", "starting",
-	] {
+	for line in ["Navigate", "Projects", "General", "ctrl-q", "Git view"] {
 		assert!(small_s.contains(line), "{small_s}");
 	}
 	let narrow = screen(&render(&app, 60, 60));
-	for section in ["Navigate", "Sessions", "Projects", "General", "Status"] {
+	for section in ["Navigate", "Sessions", "Projects", "General"] {
 		assert!(narrow.contains(section), "{narrow}");
 	}
 }
@@ -735,7 +735,7 @@ fn help_section_labels_stand_out() {
 	use ratatui::style::{Color, Modifier};
 	let mut app = fixture();
 	app.dialog = Some(Dialog::Help);
-	for label in ["Navigate", "Projects", "Status"] {
+	for label in ["Navigate", "Projects", "General"] {
 		let st = style_of(&app, 120, 40, label);
 		assert_eq!(st.fg, Some(Color::Reset), "{label}");
 		assert!(
