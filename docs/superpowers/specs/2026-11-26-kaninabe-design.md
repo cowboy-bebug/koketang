@@ -209,8 +209,8 @@ base history dimmed. The bottom half shows the selected commit (`git show`)
 or file diff in colour and follows the cursor.
 
 In the view, `j` `k` move, `tab` folds the section, `J` `K` scroll the
-detail, `enter` opens the item in the pager, and `g` or `esc` returns to the
-session list. The data refreshes every five seconds while the view is open.
+detail, `enter` opens the item in the pager, and `g`, `q` or `esc` returns to
+the session list. Short hashes are yellow, as git colours them. The data refreshes every five seconds while the view is open.
 Global sessions have no git view.
 
 ### Dashboard
@@ -320,7 +320,7 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 | `1` `2` | anywhere | jump to the home or dashboard tab |
 | `o` | dashboard | cycle sort order |
 | `?` | anywhere | help |
-| `q` | anywhere | quit (sessions keep running) |
+| `Q` | anywhere | quit (sessions keep running); plain `q` says so |
 
 `esc` closes any dialog, filter or overlay.
 

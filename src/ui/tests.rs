@@ -1170,3 +1170,12 @@ fn costs_are_dimmed_like_metadata() {
 	app.sync_selection();
 	assert_eq!(style_of(&app, 160, 30, "$4.20  ").fg, Some(Color::DarkGray));
 }
+
+#[test]
+fn commit_hashes_are_yellow() {
+	use ratatui::style::{Color, Modifier};
+	let app = with_git_view();
+	let st = style_of(&app, 140, 40, "b1 subject b1");
+	assert_eq!(st.fg, Some(Color::Yellow));
+	assert!(!st.add_modifier.contains(Modifier::BOLD));
+}

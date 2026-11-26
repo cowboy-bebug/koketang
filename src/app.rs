@@ -322,7 +322,7 @@ impl App {
 	fn git_key(&mut self, key: KeyEvent, ctrl: bool) -> Vec<Effect> {
 		let id = self.git.as_ref().map(|g| g.id).unwrap_or_default();
 		match key.code {
-			KeyCode::Char('g') | KeyCode::Esc => {
+			KeyCode::Char('g' | 'q') | KeyCode::Esc => {
 				self.git = None;
 				self.git_detail = None;
 				vec![]
@@ -370,7 +370,7 @@ impl App {
 					.into_iter()
 					.collect()
 			}
-			KeyCode::Char('q') | KeyCode::Char('?') => self.list_key(key, ctrl),
+			KeyCode::Char('Q') | KeyCode::Char('?') => self.list_key(key, ctrl),
 			_ => vec![],
 		}
 	}
@@ -609,7 +609,7 @@ impl App {
 			self.flash("still busy, try again in a moment");
 			return out;
 		}
-		if !ctrl && key.code == KeyCode::Char('q') && !self.creating.is_empty() {
+		if !ctrl && key.code == KeyCode::Char('Q') && !self.creating.is_empty() {
 			self.flash("sessions are still starting or stopping");
 			return out;
 		}
@@ -723,7 +723,8 @@ impl App {
 				self.filter_editing = true;
 			}
 			KeyCode::Char('?') => self.dialog = Some(Dialog::Help),
-			KeyCode::Char('q') => out.push(Effect::Quit),
+			KeyCode::Char('Q') => out.push(Effect::Quit),
+			KeyCode::Char('q') => self.flash("press Q to quit"),
 			KeyCode::Esc => self.filter = None,
 			_ => {}
 		}
@@ -1260,7 +1261,7 @@ mod tests {
 		assert!(a.on_key(ch('q')).is_empty());
 		assert_eq!(a.filter.as_ref().unwrap().text, "q");
 		a.on_key(key(KeyCode::Esc));
-		assert_eq!(a.on_key(ch('q')), [Effect::Quit]);
+		assert_eq!(a.on_key(ch('Q')), [Effect::Quit]);
 	}
 
 	#[test]
@@ -1408,7 +1409,7 @@ mod tests {
 	#[test]
 	fn quit_keys() {
 		let mut a = app();
-		assert_eq!(a.on_key(ch('q')), [Effect::Quit]);
+		assert_eq!(a.on_key(ch('Q')), [Effect::Quit]);
 		assert_eq!(a.on_key(ctrl('c')), [Effect::Quit]);
 	}
 
@@ -1427,11 +1428,33 @@ mod tests {
 	}
 
 	#[test]
+	fn shift_q_quits_and_plain_q_does_not() {
+		let mut a = app();
+		assert!(a.on_key(ch('q')).is_empty());
+		assert!(a.message.as_ref().unwrap().0.contains("Q"));
+		assert_eq!(a.on_key(ch('Q')), [Effect::Quit]);
+	}
+
+	#[test]
+	fn q_and_esc_close_the_git_view() {
+		let mut a = app();
+		select(&mut a, "vet partner");
+		a.on_key(ch('g'));
+		assert!(a.on_key(ch('q')).is_empty());
+		assert!(a.git.is_none());
+		a.on_key(ch('g'));
+		a.on_key(key(KeyCode::Esc));
+		assert!(a.git.is_none());
+		a.on_key(ch('g'));
+		assert_eq!(a.on_key(ch('Q')), [Effect::Quit]);
+	}
+
+	#[test]
 	fn q_waits_for_busy_sessions_but_ctrl_c_quits() {
 		let mut a = app();
 		let v = id(&a, "vet partner");
 		a.creating.insert(v);
-		assert!(a.on_key(ch('q')).is_empty());
+		assert!(a.on_key(ch('Q')).is_empty());
 		assert_eq!(
 			a.message.as_ref().unwrap().0,
 			"sessions are still starting or stopping"

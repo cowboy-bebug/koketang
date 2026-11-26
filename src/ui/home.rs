@@ -298,7 +298,10 @@ fn git_row(app: &App, status: &GitStatus, row: &GitRow) -> Line<'static> {
 		]),
 		GitRow::Commit(c) => Line::from(vec![
 			Span::raw("    "),
-			Span::styled(c.hash.clone(), dim()),
+			Span::styled(
+				c.hash.clone(),
+				Style::new().fg(ratatui::style::Color::Yellow),
+			),
 			Span::raw(" "),
 			if c.ahead {
 				Span::raw(c.subject.clone())

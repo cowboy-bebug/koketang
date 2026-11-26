@@ -68,7 +68,7 @@ const RIGHT: [Section; 4] = [
 		"General",
 		&[
 			("?", "this help"),
-			("q", "quit (sessions keep going)"),
+			("Q", "quit (sessions keep going)"),
 			("ctrl-c", "quit right away"),
 		],
 	),
