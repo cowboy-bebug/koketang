@@ -203,12 +203,11 @@ name on the left and the number of waiting sessions on the right.
 
 `g` on a project session opens a magit-style, read-only git view inside the
 preview box. Its title holds `preview` and `git` as tabs, the active one a
-reverse-video pill like the top tabs. The
-top half lists `Head:` and `Base:` lines, then foldable sections for
-untracked files, changes and recent commits. Recent commits is one log: the
-branch's own commits, a `── <base> ──` divider at the fork point, then the
-base history dimmed. The bottom half shows the selected commit (`git show`)
-or file diff in colour and follows the cursor.
+reverse-video pill like the top tabs. The top half lists `Head:` and `Base:`
+lines, then foldable sections for untracked files, changes and recent commits.
+Recent commits is one log: the branch's own commits, a `── <base> ──` divider at
+the fork point, then the base history dimmed. The bottom half shows the selected
+commit (`git show`) or file diff in colour and follows the cursor.
 
 In the view, `j` `k` move, `tab` folds the section, `J` `K` scroll the
 detail, `enter` opens the item in the pager, and `g`, `q` or `esc` returns to
