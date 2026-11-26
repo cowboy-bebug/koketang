@@ -683,7 +683,7 @@ fn header_shows_logo_counts_and_cost() {
 	assert!(lines[0].starts_with("┌ kaninabe "), "{header}");
 	assert!(lines[5].starts_with('└'), "{header}");
 	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
-	assert!(header.contains("▄▄██████████████████▄▄  | / /"), "{header}");
+	assert!(header.contains("▀████████████████▀    | / /"), "{header}");
 	assert!(header.contains("7 sessions in 4 projects"), "{header}");
 	assert!(header.contains("● 2 running"), "{header}");
 	assert!(header.contains("◆ 2 waiting"), "{header}");
@@ -704,8 +704,10 @@ fn crab_is_red() {
 	use ratatui::style::Color;
 	let claw = style_of(&fixture(), 140, 30, "▄▀▀▄          ▄▀▀▄");
 	assert_eq!((claw.fg, claw.bg), (Some(Color::Red), Some(Color::Reset)));
-	let rim = style_of(&fixture(), 140, 30, "▄▄██████████████████▄▄");
+	let rim = style_of(&fixture(), 140, 30, "▀████████████████▀");
 	assert_eq!(rim.fg, Some(Color::DarkGray));
+	let ears = style_of(&fixture(), 140, 30, "▀▀▀▀████████████▀▀▀▀");
+	assert_eq!(ears.fg, Some(Color::DarkGray));
 }
 
 #[test]

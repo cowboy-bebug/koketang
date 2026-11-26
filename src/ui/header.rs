@@ -24,8 +24,8 @@ const ICON: [&str; 8] = [
 	"...RR...RRRRRR...RR...",
 	".....R.RRKRRKRR.R.....",
 	"..PPPPPPPPPPPPPPPPPP..",
-	"PPPPPPPPPPPPPPPPPPPPPP",
-	"....PPPPPPPPPPPPPP....",
+	"...PPPPPPPPPPPPPPPP...",
+	".PPPPPPPPPPPPPPPPPPPP.",
 	".....PPPPPPPPPPPP.....",
 ];
 const ICON_W: u16 = ICON[0].len() as u16;
