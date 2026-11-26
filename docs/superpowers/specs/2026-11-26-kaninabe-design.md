@@ -550,7 +550,7 @@ kaninabe always runs tmux as `tmux -L kaninabe -f <generated tmux.conf>`, a
 private server that never touches the user's own tmux. The generated config
 removes the prefix key, binds `ctrl-q` to `detach-client`, sets `escape-time
 0`, and sets a generous history limit. It also puts a one-line status bar at
-the top of every attached session, so it never looks like a bare Claude. The
+the bottom of every attached session, as tmux and claude-squad do, so it never looks like a bare Claude. The
 bar shows a `kaninabe` badge, the session name and project (and `shell` in
 the shell window) on the left, and `ctrl-q detach` on the right. Attaching
 sets the label, and kaninabe reloads the config into a running server at

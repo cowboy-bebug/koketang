@@ -4,7 +4,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 
 pub const TMUX_CONF: &str = "set -g status on
-set -g status-position top
+set -g status-position bottom
 set -g status-style \"bg=yellow,fg=black\"
 set -g status-left-length 120
 set -g status-left \" kaninabe │ #[bold]#{@kn_label}#[nobold]#{?#{==:#{window_index},1}, · shell,} \"
