@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{
-	WAITING, bold, context_style, dim, heading, highlight, model, name, pad, panel, pr, repo,
+	WAITING, bold, context_style, cursor_line, dim, heading, model, name, pad, panel, pr, repo,
 	session_glyph,
 };
 use crate::app::App;
@@ -103,8 +103,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
 	{
 		let line = session_line(app, s, c, &shown, last_w);
 		if Some(i) == selected && !app.tabs_focused {
-			let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-			lines.push(Line::styled(pad(&text, width), highlight()));
+			lines.push(cursor_line(line));
 		} else {
 			lines.push(line);
 		}

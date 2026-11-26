@@ -150,6 +150,29 @@ fn style_of(app: &App, w: u16, h: u16, needle: &str) -> ratatui::style::Style {
 	panic!("{needle:?} not on screen");
 }
 
+fn marked(app: &App, w: u16, h: u16, needle: &str) -> bool {
+	use ratatui::style::{Color, Modifier};
+	let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+	let labels = app.labels();
+	t.draw(|f| draw(f, app, &labels)).unwrap();
+	let buf = t.backend().buffer().clone();
+	for y in 0..h {
+		let cells: Vec<String> = (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect();
+		let joined = cells.concat();
+		let Some(byte) = joined.find(needle) else {
+			continue;
+		};
+		let col = joined[..byte].chars().count() as u16;
+		let at = &buf[(col, y)];
+		let marker = (0..col).any(|x| {
+			let c = &buf[(x, y)];
+			c.symbol() == "▌" && c.fg == Color::Cyan
+		});
+		return marker && at.modifier.contains(Modifier::BOLD) && at.bg != Color::Cyan;
+	}
+	false
+}
+
 fn screen(lines: &[String]) -> String {
 	lines.join("\n")
 }
@@ -466,10 +489,14 @@ fn palette_follows_the_mockups() {
 	);
 	assert_eq!(style_of(&app, 120, 30, "!961").fg, Some(Color::Blue));
 	let sel = style_of(&app, 120, 30, "◎ vet partner");
-	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
+	assert_eq!((sel.fg, sel.bg), (Some(Color::Green), Some(Color::Reset)));
+	assert!(marked(&app, 120, 30, "◎ vet partner"));
 	assert_eq!(style_of(&app, 120, 30, "enter").fg, Some(Color::Blue));
 	assert_eq!(style_of(&app, 120, 30, "attach").fg, Some(Color::Reset));
-	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Green));
+	assert_eq!(
+		style_of(&app, 120, 30, "● confluence").fg,
+		Some(Color::Green)
+	);
 }
 
 #[test]
@@ -484,8 +511,7 @@ fn dashboard_palette_follows_the_mockups() {
 		Some(Color::Reset)
 	);
 	assert_eq!(style_of(&app, 160, 30, "consult-ds").fg, Some(Color::Reset));
-	let sel = style_of(&app, 160, 30, "vet partner");
-	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
+	assert!(marked(&app, 160, 30, "vet partner"));
 }
 
 #[test]
@@ -646,7 +672,6 @@ fn help_has_sections() {
 
 #[test]
 fn picker_lists_matches() {
-	use ratatui::style::Color;
 	let mut app = fixture();
 	app.repos = vec!["/h/x/kaninabe".into(), "/h/notes".into()];
 	app.dialog = Some(Dialog::AddProject {
@@ -656,10 +681,7 @@ fn picker_lists_matches() {
 	let s = screen(&render(&app, 120, 30));
 	assert!(s.contains("~/x/kaninabe"), "{s}");
 	assert!(!s.contains("~/notes"), "{s}");
-	assert_eq!(
-		style_of(&app, 120, 30, "~/x/kaninabe").bg,
-		Some(Color::Cyan)
-	);
+	assert!(marked(&app, 120, 30, "~/x/kaninabe"));
 }
 
 #[test]
@@ -840,25 +862,19 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
 		style_of(&app, 120, 30, "dashboard").fg,
 		Some(Color::DarkGray)
 	);
-	assert_eq!(
-		style_of(&app, 120, 30, "◎ vet partner").bg,
-		Some(Color::Cyan)
-	);
+	assert!(marked(&app, 120, 30, "◎ vet partner"));
 
 	app.tabs_focused = true;
 	let lines = render(&app, 120, 30);
 	assert!(lines[6].contains("h l switch"), "{}", lines[6]);
 	assert_eq!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
 	assert_ne!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
-	assert_ne!(
-		style_of(&app, 120, 30, "◎ vet partner").bg,
-		Some(Color::Cyan)
-	);
+	assert!(!marked(&app, 120, 30, "◎ vet partner"));
 
 	app.screen = Screen::Dashboard;
 	app.sync_selection();
 	assert_eq!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
-	assert_ne!(style_of(&app, 120, 30, "vet partner").bg, Some(Color::Cyan));
+	assert!(!marked(&app, 120, 30, "◎ vet partner"));
 }
 
 #[test]
@@ -878,14 +894,10 @@ fn cyan_only_marks_the_cursor() {
 	for y in 0..30 {
 		for x in 0..120 {
 			let c = &buf[(x, y)];
-			assert_ne!(c.fg, Color::Cyan, "cyan text at {x},{y}");
-			if c.bg == Color::Cyan {
-				let row: String = (0..120).map(|x| buf[(x, y)].symbol().to_string()).collect();
-				assert!(
-					row.contains("vet partner"),
-					"cyan background off the cursor: {row}"
-				);
+			if c.fg == Color::Cyan {
+				assert_eq!(c.symbol(), "▌", "cyan text at {x},{y}");
 			}
+			assert_ne!(c.bg, Color::Cyan, "cyan background at {x},{y}");
 		}
 	}
 }
@@ -1062,7 +1074,6 @@ fn with_git_view() -> App {
 
 #[test]
 fn git_view_renders_in_the_preview_pane() {
-	use ratatui::style::Color;
 	let app = with_git_view();
 	let s = screen(&render(&app, 140, 40));
 	for want in [
@@ -1081,14 +1092,8 @@ fn git_view_renders_in_the_preview_pane() {
 	] {
 		assert!(s.contains(want), "{want}\n{s}");
 	}
-	assert_eq!(
-		style_of(&app, 140, 40, "a1 subject a1").bg,
-		Some(Color::Cyan)
-	);
-	assert_ne!(
-		style_of(&app, 140, 40, "◎ vet partner").bg,
-		Some(Color::Cyan)
-	);
+	assert!(marked(&app, 140, 40, "a1 subject a1"));
+	assert!(!marked(&app, 140, 40, "vet partner"));
 }
 
 #[test]
@@ -1273,7 +1278,10 @@ fn idle_is_filled_and_paused_is_empty() {
 	assert!(s.contains("● confluence"), "{s}");
 	assert!(s.contains("○ ezyvet-deepdive"), "{s}");
 	assert_eq!(style_of(&app, 120, 30, "○ ezyvet").fg, Some(Color::Green));
-	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Green));
+	assert_eq!(
+		style_of(&app, 120, 30, "● confluence").fg,
+		Some(Color::Green)
+	);
 }
 
 #[test]
@@ -1281,6 +1289,10 @@ fn every_status_glyph_is_green() {
 	use ratatui::style::Color;
 	let app = fixture();
 	for needle in ["● confluence", "◎ wording", "◐ squad clone", "○ ezyvet"] {
-		assert_eq!(style_of(&app, 120, 30, needle).fg, Some(Color::Green), "{needle}");
+		assert_eq!(
+			style_of(&app, 120, 30, needle).fg,
+			Some(Color::Green),
+			"{needle}"
+		);
 	}
 }

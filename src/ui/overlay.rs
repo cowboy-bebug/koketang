@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{WAITING, dim, heading, highlight, key, key_hints, pad};
+use super::{WAITING, dim, heading, key, key_hints, pad};
 use crate::app::{App, Dialog, PICKER_ROWS};
 use crate::input::LineInput;
 use crate::picker;
@@ -252,7 +252,7 @@ fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected
 		let (shown, skipped) = keep_end(m, room.saturating_sub(2));
 		let text = pad(&format!("  {shown}"), room);
 		if i == selected {
-			lines.push(Line::styled(text, highlight()));
+			lines.push(super::cursor_line(Line::raw(text)));
 			continue;
 		}
 		let hits = picker::score(input.text.trim(), m)

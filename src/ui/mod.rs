@@ -78,6 +78,25 @@ pub fn context_style(pct: u8) -> Style {
 	}
 }
 
+pub fn cursor_line(line: Line<'static>) -> Line<'static> {
+	let mut spans: Vec<Span<'static>> = line
+		.spans
+		.into_iter()
+		.map(|s| {
+			let style = s.style.add_modifier(Modifier::BOLD);
+			Span::styled(s.content, style)
+		})
+		.collect();
+	if let Some(first) = spans.first_mut()
+		&& first.content.starts_with(' ')
+	{
+		let rest: String = first.content.chars().skip(1).collect();
+		first.content = rest.into();
+	}
+	spans.insert(0, Span::styled("▌", Style::new().fg(Color::Cyan)));
+	Line::from(spans)
+}
+
 pub fn highlight() -> Style {
 	Style::new().fg(Color::Black).bg(Color::Cyan)
 }

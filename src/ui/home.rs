@@ -9,8 +9,8 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
-	WAITING, context_style, diff_spans, dim, heading, highlight, key, list_width, model, name, pad,
-	pad_left, panel, pr, session_glyph,
+	WAITING, context_style, cursor_line, diff_spans, dim, heading, key, list_width, model, name,
+	pad, pad_left, panel, pr, session_glyph,
 };
 use crate::app::{App, Selection};
 use crate::cost;
@@ -76,8 +76,7 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
 		if Some(i) == selected {
 			selected_line = lines.len();
 			if !app.tabs_focused && app.git.is_none() {
-				let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-				lines.push(Line::styled(pad(&text, width), highlight()));
+				lines.push(cursor_line(line));
 				continue;
 			}
 		}
@@ -351,8 +350,7 @@ fn draw_git(f: &mut Frame, app: &App, content: Rect) {
 	let line = |i: usize, row: &GitRow| {
 		let line = git_row(app, status, row);
 		if i == view.cursor {
-			let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-			Line::styled(pad(&text, width), highlight())
+			cursor_line(line)
 		} else {
 			line
 		}

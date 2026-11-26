@@ -273,8 +273,10 @@ vanish on one of the two kinds of theme).
 
 - Structure (panel titles, group headings, help sections) is bold in the
   normal text colour. The current tab is a reverse-video pill.
-- Cyan only marks the cursor: the selected row, the focused tab and the
-  picker's highlight, as a cyan bar with black text.
+- Cyan only marks the cursor. The selected row in the session list, the
+  dashboard, the git view and the picker gets a cyan `▌` at its left edge and
+  turns bold, keeping all its own colours. A focused tab is the one place that
+  uses a cyan background.
 - Yellow means attention: a waiting session's LAST text, context or limits at
   80% or more, and the logo.
 - Blue means something you can press (keys in footers and help), and also
