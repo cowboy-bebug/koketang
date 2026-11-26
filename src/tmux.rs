@@ -81,7 +81,11 @@ impl Tmux {
 			.output()
 			.context("running tmux")?;
 		if !out.status.success() {
-			return Ok(Vec::new());
+			let stderr = String::from_utf8_lossy(&out.stderr);
+			if means_no_server(&stderr) {
+				return Ok(Vec::new());
+			}
+			bail!("tmux list-sessions failed: {}", stderr.trim());
 		}
 		Ok(String::from_utf8_lossy(&out.stdout)
 			.lines()
@@ -161,5 +165,29 @@ impl Tmux {
 		c.args(["select-window", "-t", &format!("={name}:{window}"), ";"]);
 		c.args(["attach-session", "-t", &format!("={name}")]);
 		c
+	}
+}
+
+pub fn means_no_server(stderr: &str) -> bool {
+	stderr.contains("no server running")
+		|| (stderr.contains("error connecting to") && stderr.contains("No such file or directory"))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn only_missing_server_means_no_sessions() {
+		assert!(means_no_server(
+			"no server running on /private/tmp/tmux-502/kaninabe\n"
+		));
+		assert!(means_no_server(
+			"error connecting to /private/tmp/tmux-502/kaninabe (No such file or directory)\n"
+		));
+		assert!(!means_no_server(
+			"protocol version mismatch (client 8, server 7)\n"
+		));
+		assert!(!means_no_server("server exited unexpectedly\n"));
 	}
 }
