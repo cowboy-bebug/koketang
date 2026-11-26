@@ -716,3 +716,19 @@ fn header_drops_the_icon_before_the_counts() {
 	assert!(!header.contains("▄▀▀▄"), "{header}");
 	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
 }
+
+#[test]
+fn help_section_labels_stand_out() {
+	use ratatui::style::{Color, Modifier};
+	let mut app = fixture();
+	app.dialog = Some(Dialog::Help);
+	for label in ["Navigate", "Projects", "Status"] {
+		let st = style_of(&app, 120, 40, label);
+		assert_eq!(st.fg, Some(Color::Cyan), "{label}");
+		assert!(
+			st.add_modifier
+				.contains(Modifier::BOLD | Modifier::UNDERLINED),
+			"{label}"
+		);
+	}
+}

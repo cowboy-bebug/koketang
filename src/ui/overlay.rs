@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
@@ -83,7 +83,10 @@ fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {
 		if i > 0 {
 			lines.push(Line::default());
 		}
-		lines.push(Line::styled(title.to_string(), heading()));
+		lines.push(Line::from(Span::styled(
+			title.to_string(),
+			heading().add_modifier(Modifier::UNDERLINED),
+		)));
 		for (k, d) in keys.iter() {
 			lines.push(Line::from(vec![
 				Span::styled(pad(k, KEY_W), key()),
