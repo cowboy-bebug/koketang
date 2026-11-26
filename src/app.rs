@@ -586,7 +586,10 @@ impl App {
                 KeyCode::Char('h') | KeyCode::Left => {
                     return self.after(|a| a.shift_tab(TABS.len() - 1));
                 }
-                KeyCode::Char('l') | KeyCode::Right => return self.after(|a| a.shift_tab(1)),
+                KeyCode::Char('l') | KeyCode::Right | KeyCode::Tab => {
+                    return self.after(|a| a.shift_tab(1));
+                }
+                KeyCode::BackTab => return self.after(|a| a.shift_tab(TABS.len() - 1)),
                 KeyCode::Char('k') | KeyCode::Up => return vec![],
                 KeyCode::Char('j') | KeyCode::Down | KeyCode::Enter => {
                     return self.after(|a| {
@@ -1332,6 +1335,25 @@ mod tests {
         a.on_key(ch('k'));
         a.on_key(key(KeyCode::Enter));
         assert!(!a.tabs_focused);
+    }
+
+    #[test]
+    fn tab_on_the_tabs_switches_tabs_without_folding() {
+        let mut a = app();
+        select(&mut a, "confluence");
+        a.on_key(ch('k'));
+        a.on_key(ch('k'));
+        assert!(a.tabs_focused);
+        let before = a.visible_rows().len();
+        a.on_key(key(KeyCode::Tab));
+        assert_eq!(a.screen, Screen::Dashboard);
+        assert!(a.tabs_focused);
+        a.on_key(key(KeyCode::Tab));
+        assert_eq!(a.screen, Screen::Home);
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.screen, Screen::Dashboard);
+        a.on_key(ch('1'));
+        assert_eq!(a.visible_rows().len(), before);
     }
 
     #[test]

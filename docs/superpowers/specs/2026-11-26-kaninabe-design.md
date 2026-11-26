@@ -332,7 +332,7 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 | `x` | session | kill (with confirm) |
 | `D` | project heading or session | remove the project, only when it has no sessions |
 | `k` | top of a list | move the cursor up onto the tab strip |
-| `h` `l` | tab strip | previous or next tab (wraps) |
+| `h` `l` `tab` `shift-tab` | tab strip | previous or next tab (wraps) |
 | `j` or `enter` | tab strip | back down to the top of the list |
 | `1` `2` | anywhere | jump to the home or dashboard tab |
 | `o` | dashboard | cycle sort order |

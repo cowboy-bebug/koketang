@@ -25,7 +25,7 @@ const LEFT: [Section; 2] = [
             ("enter l", "attach"),
             ("tab", "collapse or expand a group"),
             ("/", "filter sessions"),
-            ("h l", "switch tabs, on the tabs"),
+            ("h l tab", "switch tabs, on the tabs"),
             ("1 2", "jump to a tab"),
             ("o", "cycle dashboard sort"),
             ("esc", "close dialog, clear filter"),
