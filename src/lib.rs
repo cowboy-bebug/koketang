@@ -4,3 +4,4 @@ pub mod git;
 pub mod paths;
 pub mod slug;
 pub mod state;
+pub mod tmux;
