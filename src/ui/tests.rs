@@ -182,10 +182,7 @@ fn preview_shows_header_and_tail() {
 	app.previews.insert(id, pane);
 	let lines = render(&app, 120, 30);
 	let s = screen(&lines);
-	assert!(
-		s.contains("vet partner ─ elim/vet-partner ─ +214 −37 ─ !961"),
-		"{s}"
-	);
+	assert!(s.contains("elim/vet-partner · +214 −37 · !961"), "{s}");
 	assert!(s.contains("line 80"), "{s}");
 	assert!(!s.contains("line 1 "), "{s}");
 }
@@ -258,7 +255,7 @@ fn dashboard_waiting_first() {
 	assert!(s.contains("◆ 2 waiting"));
 	assert!(s.contains("○ 2 idle"));
 	assert!(s.contains("◌ 1 paused"));
-	assert!(s.contains("+214 −37   1 PRs"), "{s}");
+	assert!(s.contains("+214 −37   1 PR"), "{s}");
 	let paused = lines
 		.iter()
 		.find(|l| l.contains("ezyvet-deepdive"))
@@ -525,11 +522,15 @@ fn preview_title_carries_details() {
 	app.usage.insert(id, usage(Some("Opus 5.5"), Some(6), 0));
 	let lines = render(&app, 140, 30);
 	assert!(
-		lines[7].contains(
-			"vet partner ─ elim/vet-partner ─ +214 −37 ─ !961 ─ Opus 5.5 ─ 6% ctx ─ $1.80"
-		),
+		lines[7].contains("preview  git ─ vet partner ─"),
 		"{}",
 		lines[7]
+	);
+	assert!(!lines[7].contains("elim/vet-partner"), "{}", lines[7]);
+	assert!(
+		lines[28].contains("elim/vet-partner · +214 −37 · !961 · Opus 5.5 · 6% ctx · $1.80 ┘"),
+		"{}",
+		lines[28]
 	);
 }
 
@@ -902,7 +903,7 @@ fn panel_titles_use_the_text_colour_not_the_border_colour() {
 	}
 	let id = app.selected_session().unwrap().id;
 	app.costs.insert(id, 1.8);
-	assert_eq!(style_of(&app, 140, 30, "$1.80 ─").fg, Some(Color::DarkGray));
+	assert_eq!(style_of(&app, 140, 30, "$1.80 ┘").fg, Some(Color::DarkGray));
 	app.dialog = Some(Dialog::Help);
 	assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Reset));
 }
@@ -1226,4 +1227,40 @@ fn preview_and_git_tabs_match_the_top_tabs() {
 			.contains(Modifier::REVERSED | Modifier::BOLD)
 	);
 	assert!(!preview.add_modifier.contains(Modifier::UNDERLINED));
+}
+
+#[test]
+fn git_view_keeps_head_and_base_in_view() {
+	use crate::git::Commit;
+	let mut app = with_git_view();
+	let id = app.git.as_ref().unwrap().id;
+	let status = app.git_status.get_mut(&id).unwrap();
+	status.commits = (0..60)
+		.map(|i| Commit {
+			hash: format!("h{i:02}"),
+			subject: format!("subject {i}"),
+			ahead: i < 3,
+		})
+		.collect();
+	let last = app.git_rows().len() - 1;
+	app.git.as_mut().unwrap().cursor = last;
+	let s = screen(&render(&app, 140, 40));
+	assert!(s.contains("Head:"), "{s}");
+	assert!(s.contains("Base:"), "{s}");
+	assert!(s.contains("h59 subject 59"), "{s}");
+}
+
+#[test]
+fn dashboard_strip_leaves_counts_and_cost_to_the_header() {
+	let mut app = fixture();
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+	app.costs.insert(ids[1], 2.0);
+	let lines = render(&app, 160, 30);
+	let strip = &lines[8];
+	assert!(strip.contains("+214 −37"), "{strip}");
+	assert!(strip.contains("1 PR"), "{strip}");
+	assert!(!strip.contains("running"), "{strip}");
+	assert!(!strip.contains("$2.00"), "{strip}");
 }

@@ -202,9 +202,14 @@ fn draw_preview(
 			Span::styled(format!(" {label} "), dim())
 		}
 	};
-	let title = title_line(vec![
-		vec![tab("preview", !git_open), tab("git", git_open)],
-		vec![Span::styled(s.name.clone(), heading())],
+	let title = Line::from(vec![
+		tab("preview", !git_open),
+		tab("git", git_open),
+		Span::styled("─ ", dim()),
+		Span::styled(s.name.clone(), heading()),
+		Span::raw(" "),
+	]);
+	let mut facts: Vec<Vec<Span<'static>>> = vec![
 		s.branch
 			.iter()
 			.map(|b| Span::styled(b.clone(), dim()))
@@ -232,8 +237,18 @@ fn draw_preview(
 			.map(|c| Span::styled(cost::format(*c), dim()))
 			.into_iter()
 			.collect(),
-	]);
-	f.render_widget(panel(title), outer);
+	];
+	facts.retain(|f| !f.is_empty());
+	let mut bottom = vec![Span::raw(" ")];
+	for (i, f) in facts.into_iter().enumerate() {
+		if i > 0 {
+			bottom.push(Span::styled(" · ", dim()));
+		}
+		bottom.extend(f);
+	}
+	bottom.push(Span::raw(" "));
+	let block = panel(title).title_bottom(Line::from(bottom).right_aligned());
+	f.render_widget(block, outer);
 	if git_open {
 		draw_git(f, app, content);
 		return;
@@ -326,21 +341,33 @@ fn draw_git(f: &mut Frame, app: &App, content: Rect) {
 		.max(8)
 		.min(content.height.saturating_sub(2));
 	let list_h = (rows.len() as u16).min(max_list);
-	let offset = (view.cursor + 1).saturating_sub(list_h as usize);
-	let lines: Vec<Line> = rows
+	let fixed = rows
+		.iter()
+		.take_while(|r| matches!(r, GitRow::Head | GitRow::Base | GitRow::Blank))
+		.count()
+		.min(list_h as usize);
+	let room = list_h as usize - fixed;
+	let offset = (view.cursor.saturating_sub(fixed) + 1).saturating_sub(room);
+	let line = |i: usize, row: &GitRow| {
+		let line = git_row(app, status, row);
+		if i == view.cursor {
+			let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+			Line::styled(pad(&text, width), highlight())
+		} else {
+			line
+		}
+	};
+	let lines: Vec<Line> = rows[..fixed]
 		.iter()
 		.enumerate()
-		.skip(offset)
-		.take(list_h as usize)
-		.map(|(i, row)| {
-			let line = git_row(app, status, row);
-			if i == view.cursor {
-				let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-				Line::styled(pad(&text, width), highlight())
-			} else {
-				line
-			}
-		})
+		.map(|(i, r)| line(i, r))
+		.chain(
+			rows.iter()
+				.enumerate()
+				.skip(fixed + offset)
+				.take(room)
+				.map(|(i, r)| line(i, r)),
+		)
 		.collect();
 	f.render_widget(
 		Paragraph::new(lines),

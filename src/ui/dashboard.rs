@@ -8,8 +8,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{
-	WAITING, bold, context_style, dim, glyph_style, heading, highlight, model, name, pad, panel,
-	pr, repo, session_glyph,
+	WAITING, bold, context_style, dim, heading, highlight, model, name, pad, panel, pr, repo,
+	session_glyph,
 };
 use crate::app::App;
 use crate::cost;
@@ -113,43 +113,21 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
 }
 
 fn totals(app: &App) -> Line<'static> {
-	let mut counts = [0usize; 4];
-	for s in &app.state.sessions {
-		let g = rows::glyph(s, app.statuses.get(&s.id));
-		counts[g as usize] += 1;
-	}
-	let mut spans = vec![Span::raw(" ")];
-	for (g, word) in [
-		(Glyph::Running, "running"),
-		(Glyph::Waiting, "waiting"),
-		(Glyph::Idle, "idle"),
-		(Glyph::Paused, "paused"),
-	] {
-		spans.push(Span::styled(
-			format!("{} {} {word}", g.char(), counts[g as usize]),
-			glyph_style(g),
-		));
-		spans.push(Span::raw("    "));
-	}
 	let (add, del) = app
 		.stats
 		.values()
 		.fold((0, 0), |(a, d), (x, y)| (a + x, d + y));
-	spans.push(Span::raw(" "));
-	spans.push(Span::styled(
-		format!("+{add}"),
-		Style::new().fg(Color::Green),
-	));
-	spans.push(Span::raw(" "));
-	spans.push(Span::styled(format!("−{del}"), Style::new().fg(Color::Red)));
-	spans.push(Span::styled(format!("   {} PRs", app.prs.len()), pr()));
-	if !app.costs.is_empty() {
-		spans.push(Span::raw(format!(
-			"   {}",
-			cost::format(app.costs.values().sum())
-		)));
-	}
-	Line::from(spans)
+	let prs = app.prs.len();
+	Line::from(vec![
+		Span::raw(" "),
+		Span::styled(format!("+{add}"), Style::new().fg(Color::Green)),
+		Span::raw(" "),
+		Span::styled(format!("−{del}"), Style::new().fg(Color::Red)),
+		Span::styled(
+			format!("   {prs} {}", if prs == 1 { "PR" } else { "PRs" }),
+			pr(),
+		),
+	])
 }
 
 fn header(shown: &[usize]) -> Line<'static> {
