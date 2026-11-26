@@ -8,7 +8,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{
-	WAITING, bold, dim, glyph_style, heading, highlight, name, pad, panel, repo, session_glyph,
+	WAITING, bold, context_style, dim, glyph_style, heading, highlight, model, name, pad, panel,
+	repo, session_glyph,
 };
 use crate::app::App;
 use crate::cost;
@@ -25,17 +26,21 @@ enum Col {
 	Branch,
 	Diff,
 	Pr,
+	Model,
+	Ctx,
 	Cost,
 	Age,
 	Active,
 }
 
-const COLUMNS: [(Col, &str, usize, bool); 8] = [
+const COLUMNS: [(Col, &str, usize, bool); 10] = [
 	(Col::Name, "NAME", 20, false),
 	(Col::Repo, "REPO", 14, false),
 	(Col::Branch, "BRANCH", 20, true),
 	(Col::Diff, "DIFF", 11, true),
 	(Col::Pr, "PR", 7, true),
+	(Col::Model, "MODEL", 12, true),
+	(Col::Ctx, "CTX", 6, true),
 	(Col::Cost, "COST", 8, true),
 	(Col::Age, "AGE", 5, false),
 	(Col::Active, "ACTIVE", 8, false),
@@ -45,6 +50,7 @@ const PREFIX: usize = 4;
 struct Cells {
 	text: HashMap<usize, String>,
 	active_style: Style,
+	ctx_style: Style,
 	last: String,
 	last_style: Style,
 }
@@ -162,6 +168,7 @@ fn header(shown: &[usize]) -> Line<'static> {
 fn cells(app: &App, labels: &HashMap<PathBuf, String>, s: &Session) -> Cells {
 	let t = now();
 	let status = app.statuses.get(&s.id);
+	let usage = app.usage.get(&s.id);
 	let glyph = rows::glyph(s, status);
 	let (active, active_style) = if worktree_missing(s) {
 		("gone".to_string(), Style::new().fg(WAITING))
@@ -201,6 +208,11 @@ fn cells(app: &App, labels: &HashMap<PathBuf, String>, s: &Session) -> Cells {
 					.map(|(a, d)| format!("+{a} −{d}"))
 					.unwrap_or_default(),
 				Col::Pr => app.prs.get(&s.id).cloned().unwrap_or_default(),
+				Col::Model => usage.and_then(|u| u.model.clone()).unwrap_or_default(),
+				Col::Ctx => usage
+					.and_then(|u| u.context_pct)
+					.map(|p| format!("{p}%"))
+					.unwrap_or_default(),
 				Col::Cost => app
 					.costs
 					.get(&s.id)
@@ -215,6 +227,9 @@ fn cells(app: &App, labels: &HashMap<PathBuf, String>, s: &Session) -> Cells {
 	Cells {
 		text,
 		active_style,
+		ctx_style: usage
+			.and_then(|u| u.context_pct)
+			.map_or(Style::new(), context_style),
 		last,
 		last_style,
 	}
@@ -237,6 +252,8 @@ fn session_line(
 			Col::Repo => repo(),
 			Col::Pr => Style::new().fg(Color::Cyan),
 			Col::Active => c.active_style,
+			Col::Model => model(),
+			Col::Ctx => c.ctx_style,
 			Col::Diff | Col::Cost => Style::new(),
 			Col::Branch | Col::Age => dim(),
 		};

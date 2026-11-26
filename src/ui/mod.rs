@@ -60,6 +60,18 @@ pub fn panel(title: Line<'static>) -> Block<'static> {
 	Block::bordered().border_style(dim()).title(title)
 }
 
+pub fn model() -> Style {
+	Style::new().fg(Color::Magenta)
+}
+
+pub fn context_style(pct: u8) -> Style {
+	if pct >= 80 {
+		waiting_style()
+	} else {
+		Style::new()
+	}
+}
+
 pub fn highlight() -> Style {
 	Style::new().fg(Color::Black).bg(Color::Cyan)
 }

@@ -56,6 +56,7 @@ pub struct App {
 	pub state: State,
 	pub statuses: HashMap<Uuid, Status>,
 	pub costs: HashMap<Uuid, f64>,
+	pub usage: HashMap<Uuid, crate::usage::Usage>,
 	pub repos: Vec<PathBuf>,
 	pub stats: HashMap<Uuid, (u32, u32)>,
 	pub prs: HashMap<Uuid, String>,
@@ -92,6 +93,7 @@ impl App {
 			state,
 			statuses: HashMap::new(),
 			costs: HashMap::new(),
+			usage: HashMap::new(),
 			repos: Vec::new(),
 			stats: HashMap::new(),
 			prs: HashMap::new(),
@@ -191,6 +193,7 @@ impl App {
 		self.state.remove_session(id);
 		self.statuses.remove(&id);
 		self.costs.remove(&id);
+		self.usage.remove(&id);
 		self.stats.remove(&id);
 		self.prs.remove(&id);
 		self.previews.remove(&id);
@@ -1081,10 +1084,20 @@ mod tests {
 		a.prs.insert(v, "#1".into());
 		a.previews.insert(v, "x".into());
 		a.costs.insert(v, 1.5);
+		a.usage.insert(
+			v,
+			crate::usage::Usage {
+				model: None,
+				context_pct: None,
+				five_hour: None,
+				seven_day: None,
+				at: 0,
+			},
+		);
 		a.forget(v);
 		assert!(a.state.session(v).is_none());
 		assert!(a.stats.is_empty() && a.prs.is_empty() && a.previews.is_empty());
-		assert!(a.costs.is_empty());
+		assert!(a.costs.is_empty() && a.usage.is_empty());
 	}
 
 	#[test]

@@ -38,6 +38,7 @@ fn payload_at(dir: &std::path::Path, usd: f64) -> String {
 	serde_json::json!({
 		"session_id": "conv-1",
 		"cost": { "total_cost_usd": usd },
+		"model": { "display_name": "Opus 5.5" },
 		"workspace": { "project_dir": dir },
 	})
 	.to_string()
@@ -62,6 +63,8 @@ fn records_cost_and_runs_the_users_status_line() {
 		kaninabe::cost::total(&d.path().join("status"), "kn1"),
 		Some(1.25)
 	);
+	let usage = kaninabe::usage::read(&d.path().join("status"), "kn1").unwrap();
+	assert_eq!(usage.model.as_deref(), Some("Opus 5.5"));
 }
 
 #[test]

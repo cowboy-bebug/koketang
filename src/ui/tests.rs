@@ -512,9 +512,12 @@ fn preview_title_carries_details() {
 	let mut app = fixture();
 	let id = app.selected_session().unwrap().id;
 	app.costs.insert(id, 1.8);
-	let lines = render(&app, 120, 30);
+	app.usage.insert(id, usage(Some("Opus 5.5"), Some(6), 0));
+	let lines = render(&app, 140, 30);
 	assert!(
-		lines[6].contains("vet partner ─ elim/vet-partner ─ +214 −37 ─ !961 ─ $1.80"),
+		lines[6].contains(
+			"vet partner ─ elim/vet-partner ─ +214 −37 ─ !961 ─ Opus 5.5 ─ 6% ctx ─ $1.80"
+		),
 		"{}",
 		lines[6]
 	);
@@ -555,7 +558,7 @@ fn header_of(lines: &[String]) -> String {
 fn dashboard_hides_empty_columns() {
 	let lines = render(&global_only(), 160, 30);
 	let header = header_of(&lines);
-	for gone in ["BRANCH", "DIFF", "PR", "COST"] {
+	for gone in ["BRANCH", "DIFF", "PR", "COST", "MODEL", "CTX"] {
 		assert!(!header.contains(gone), "{header}");
 	}
 	for kept in ["NAME", "REPO", "AGE", "ACTIVE", "LAST"] {
@@ -739,4 +742,66 @@ fn help_mentions_scrolling() {
 	app.dialog = Some(Dialog::Help);
 	let s = screen(&render(&app, 120, 40));
 	assert!(s.contains("shift ↑ ↓"), "{s}");
+}
+
+fn usage(model: Option<&str>, ctx: Option<u8>, at: i64) -> crate::usage::Usage {
+	crate::usage::Usage {
+		model: model.map(String::from),
+		context_pct: ctx,
+		five_hour: None,
+		seven_day: None,
+		at,
+	}
+}
+
+#[test]
+fn dashboard_shows_model_and_context() {
+	use ratatui::style::Color;
+	let mut app = fixture();
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+	app.usage
+		.insert(ids[2], usage(Some("Opus 5.5"), Some(6), 0));
+	app.usage
+		.insert(ids[3], usage(Some("Sonnet 5.5"), Some(85), 0));
+	let lines = render(&app, 180, 30);
+	let header = header_of(&lines);
+	assert!(
+		header.contains("MODEL") && header.contains("CTX"),
+		"{header}"
+	);
+	let row = lines
+		.iter()
+		.find(|l| l.contains("procedure flags"))
+		.unwrap();
+	assert!(row.contains("Sonnet 5.5") && row.contains("85%"), "{row}");
+	assert_eq!(style_of(&app, 180, 30, "85%").fg, Some(WAITING));
+	assert_ne!(style_of(&app, 180, 30, "Sonnet 5.5").fg, Some(Color::Reset));
+}
+
+#[test]
+fn header_shows_the_latest_limits() {
+	let mut app = fixture();
+	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+	let now = format::now();
+	let mut old = usage(None, None, now - 100);
+	old.five_hour = Some(crate::usage::Limit {
+		used_pct: 1,
+		resets_at: now,
+	});
+	let mut new = usage(None, None, now - 5);
+	new.five_hour = Some(crate::usage::Limit {
+		used_pct: 4,
+		resets_at: now + 2 * 3600 + 60,
+	});
+	new.seven_day = Some(crate::usage::Limit {
+		used_pct: 12,
+		resets_at: now + 86_400,
+	});
+	app.usage.insert(ids[1], old);
+	app.usage.insert(ids[2], new);
+	let header = screen(&render(&app, 140, 30)[..6]);
+	assert!(header.contains("5h 4% (resets in 2h)"), "{header}");
+	assert!(header.contains("7d 12%"), "{header}");
 }

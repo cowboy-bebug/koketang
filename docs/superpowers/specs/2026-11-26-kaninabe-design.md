@@ -455,6 +455,17 @@ whole dollars from `$100`. A session with no recorded cost
 shows nothing. On a subscription the number is what the API would have
 charged, which is still useful for comparing sessions.
 
+### Model, context and limits
+
+The same status line payload carries `model.display_name`,
+`context_window.used_percentage` and `rate_limits` (`five_hour` and
+`seven_day`, each with `used_percentage` and `resets_at`). The wrapper keeps
+the latest of these in `status/<kaninabe id>.usage.json`. The dashboard shows
+MODEL and CTX columns (hidden when blank), the preview title adds the model
+and `6% ctx`, and context at 80% or more shows in the waiting colour. Limits
+belong to the account, so the header shows them once, from the session that
+reported most recently, as `5h 4% (resets in 2h)   7d 12%`.
+
 ## Files
 
 | Path | Contents |

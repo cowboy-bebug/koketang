@@ -10,7 +10,7 @@ use kaninabe::lifecycle::{self, Ctx};
 use kaninabe::paths::Paths;
 use kaninabe::state::State;
 use kaninabe::tmux::{self, Tmux};
-use kaninabe::{cost, format, runtime, status};
+use kaninabe::{cost, format, runtime, status, usage};
 
 fn hook() -> ! {
 	std::panic::set_hook(Box::new(|_| {}));
@@ -43,7 +43,9 @@ fn statusline() -> ! {
 			std::env::var("KANINABE_ID"),
 		) {
 			let run = std::env::var("KANINABE_RUN").unwrap_or_default();
-			let _ = cost::record(std::path::Path::new(&dir), &id, &run, &text);
+			let dir = std::path::Path::new(&dir);
+			let _ = cost::record(dir, &id, &run, &text);
+			let _ = usage::record(dir, &id, &text, format::now());
 		}
 	});
 	let project = serde_json::from_str::<serde_json::Value>(&text)

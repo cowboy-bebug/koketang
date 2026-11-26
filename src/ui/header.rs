@@ -4,9 +4,10 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::{dim, glyph_style, logo, panel};
+use super::{context_style, dim, glyph_style, logo, panel};
 use crate::app::App;
 use crate::cost;
+use crate::format::{ago, now};
 use crate::rows::{self, Glyph};
 
 pub const HEIGHT: u16 = 6;
@@ -100,14 +101,37 @@ fn info(app: &App) -> Vec<Line<'static>> {
 			glyph_style(g),
 		));
 	}
-	let cost = if app.costs.is_empty() {
-		Line::default()
-	} else {
-		Line::from(vec![
-			Span::styled("cost ", dim()),
-			Span::raw(cost::format(app.costs.values().sum())),
-		])
-	};
+	let mut spend = Vec::new();
+	if !app.costs.is_empty() {
+		spend.push(Span::styled("cost ", dim()));
+		spend.push(Span::raw(cost::format(app.costs.values().sum())));
+	}
+	let latest = app
+		.usage
+		.values()
+		.filter(|u| u.five_hour.is_some() || u.seven_day.is_some())
+		.max_by_key(|u| u.at);
+	if let Some(u) = latest {
+		let now = now();
+		for (label, limit) in [("5h", &u.five_hour), ("7d", &u.seven_day)] {
+			let Some(l) = limit else { continue };
+			if !spend.is_empty() {
+				spend.push(Span::raw("   "));
+			}
+			spend.push(Span::styled(format!("{label} "), dim()));
+			spend.push(Span::styled(
+				format!("{}%", l.used_pct),
+				context_style(l.used_pct),
+			));
+			if label == "5h" {
+				spend.push(Span::styled(
+					format!(" (resets in {})", ago(l.resets_at - now)),
+					dim(),
+				));
+			}
+		}
+	}
+	let cost = Line::from(spend);
 	let filter = match &app.filter {
 		Some(f) if !app.filter_editing => Line::from(vec![
 			Span::styled("filter ", dim()),

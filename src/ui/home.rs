@@ -9,8 +9,8 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
-	LIST_WIDTH, WAITING, diff_spans, dim, heading, highlight, key, name, pad, pad_left, panel,
-	session_glyph,
+	LIST_WIDTH, WAITING, context_style, diff_spans, dim, heading, highlight, key, model, name, pad,
+	pad_left, panel, session_glyph,
 };
 use crate::app::{App, Selection};
 use crate::cost;
@@ -196,6 +196,18 @@ fn draw_preview(
 		app.prs
 			.get(&s.id)
 			.map(|pr| Span::styled(pr.clone(), Style::new().fg(Color::Cyan)))
+			.into_iter()
+			.collect(),
+		app.usage
+			.get(&s.id)
+			.and_then(|u| u.model.clone())
+			.map(|m| Span::styled(m, model()))
+			.into_iter()
+			.collect(),
+		app.usage
+			.get(&s.id)
+			.and_then(|u| u.context_pct)
+			.map(|p| Span::styled(format!("{p}% ctx"), context_style(p)))
 			.into_iter()
 			.collect(),
 		app.costs
