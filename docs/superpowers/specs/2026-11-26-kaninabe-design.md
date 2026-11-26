@@ -244,13 +244,13 @@ The box title shows the session count and the sort order. Waiting sessions sort 
 ### Dialogs
 
 - **New session.** A single text field for the name. Nothing else.
-- **Add project.** A fuzzy picker in the style of fzf or Telescope. It lists
-  git repositories found under the home folder (the current repository
-  first, existing projects left out) and narrows them as the user types.
-  `↑` `↓` `ctrl-j` `ctrl-k` `ctrl-n` `ctrl-p` move the highlight, `tab` copies it into the
-  input, and `enter` adds it. When nothing matches, `enter` adds the typed
-  path, which must be inside a git repository. kaninabe stores the
-  repository's top level.
+- **Add project.** A fuzzy picker in the style of fzf or Telescope. It lists git
+  repositories found under the home folder (the current repository first,
+  existing projects left out) and narrows them as the user types. `↑` `↓`
+  `ctrl-j` `ctrl-k` `ctrl-n` `ctrl-p` move the highlight, `tab` copies it into
+  the input, and `enter` adds it. When nothing matches, `enter` adds the typed
+  path, which must be inside a git repository. kaninabe stores the repository's
+  top level.
 - **Rename.** A text field pre-filled with the current name.
 - **Kill confirm.** States what will happen, including any uncommitted files
   that will be lost and whether the branch will be kept.
