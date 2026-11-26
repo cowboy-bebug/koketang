@@ -375,6 +375,26 @@ impl App {
 		}
 	}
 
+	fn reorder(&mut self, delta: isize) -> Vec<Effect> {
+		if self.screen != Screen::Home {
+			return vec![];
+		}
+		let moved = match &self.selection {
+			Some(Selection::Session(id)) => {
+				self.state.move_session(*id, delta);
+				true
+			}
+			Some(Selection::Heading(Group::Project(p))) => {
+				let p = p.clone();
+				self.state.move_project(&p, delta);
+				true
+			}
+			_ => false,
+		};
+		self.sync_selection();
+		if moved { vec![Effect::Save] } else { vec![] }
+	}
+
 	fn after(&mut self, f: impl FnOnce(&mut Self)) -> Vec<Effect> {
 		f(self);
 		self.sync_selection();
@@ -549,12 +569,14 @@ impl App {
 	}
 
 	fn list_key(&mut self, key: KeyEvent, ctrl: bool) -> Vec<Effect> {
-		let key = match key.code {
-			KeyCode::Char(c @ ('j' | 'k')) if key.modifiers.contains(KeyModifiers::ALT) => {
-				KeyEvent::new(KeyCode::Char(c.to_ascii_uppercase()), KeyModifiers::SHIFT)
-			}
-			_ => key,
-		};
+		if key.modifiers.contains(KeyModifiers::ALT) {
+			let delta = match key.code {
+				KeyCode::Char('j') | KeyCode::Down => 1,
+				KeyCode::Char('k') | KeyCode::Up => -1,
+				_ => return vec![],
+			};
+			return self.reorder(delta);
+		}
 		if self.tabs_focused && !ctrl {
 			match key.code {
 				KeyCode::Char('h') | KeyCode::Left => {
@@ -656,16 +678,6 @@ impl App {
 						id: s.id,
 						input: LineInput::new(s.name.clone()),
 					});
-				}
-			}
-			KeyCode::Char(c @ ('J' | 'K')) if home => {
-				let delta = if c == 'J' { 1 } else { -1 };
-				if let Some(s) = &session {
-					self.state.move_session(s.id, delta);
-					out.push(Effect::Save);
-				} else if let Some(Group::Project(p)) = &heading {
-					self.state.move_project(p, delta);
-					out.push(Effect::Save);
 				}
 			}
 			KeyCode::Char('p') => {
@@ -1029,16 +1041,24 @@ mod tests {
 	}
 
 	#[test]
-	fn reorder_emits_save() {
+	fn alt_arrows_reorder_and_shift_j_k_no_longer_do() {
+		let alt = |code| KeyEvent::new(code, KeyModifiers::ALT);
 		let mut a = app();
 		select(&mut a, "squad clone");
-		assert_eq!(a.on_key(ch('K')), [Effect::Save]);
-		let names: Vec<_> = a.state.sessions.iter().map(|s| s.name.as_str()).collect();
-		assert_eq!(names, ["confluence", "squad clone", "vet partner"]);
+		let order =
+			|a: &App| -> Vec<String> { a.state.sessions.iter().map(|s| s.name.clone()).collect() };
+		let before = order(&a);
+		assert!(a.on_key(ch('K')).is_empty());
+		assert!(a.on_key(ch('J')).is_empty());
+		assert_eq!(order(&a), before);
+		assert_eq!(a.on_key(alt(KeyCode::Up)), [Effect::Save]);
+		assert_eq!(order(&a), ["confluence", "squad clone", "vet partner"]);
 		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
 		a.selection = Some(Selection::Heading(proj("/r/empty")));
-		assert_eq!(a.on_key(ch('K')), [Effect::Save]);
+		assert_eq!(a.on_key(alt(KeyCode::Up)), [Effect::Save]);
 		assert_eq!(a.state.projects[0].path, PathBuf::from("/r/empty"));
+		assert_eq!(a.on_key(alt(KeyCode::Down)), [Effect::Save]);
+		assert_eq!(a.state.projects[1].path, PathBuf::from("/r/empty"));
 	}
 
 	#[test]

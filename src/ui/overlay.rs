@@ -36,7 +36,7 @@ const LEFT: [Section; 2] = [
 		&[
 			("n", "new session"),
 			("r", "rename"),
-			("M-j/k J/K", "move up or down"),
+			("M-j/k M-↑↓", "move up or down"),
 			("s", "shell in its folder"),
 			("v", "full diff against the base"),
 			("p", "pause or resume"),
@@ -52,7 +52,7 @@ const RIGHT: [Section; 4] = [
 		"Projects",
 		&[
 			("A", "add a project"),
-			("M-j/k J/K", "move a project"),
+			("M-j/k M-↑↓", "move a project"),
 			("D", "remove an empty project"),
 		],
 	),
