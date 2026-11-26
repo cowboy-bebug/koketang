@@ -327,6 +327,17 @@ fn dialogs_render() {
 }
 
 #[test]
+fn long_input_scrolls_to_cursor() {
+	let mut app = fixture();
+	let path = format!("~/{}the-end", "deep/".repeat(20));
+	app.dialog = Some(Dialog::AddProject {
+		input: LineInput::new(path),
+	});
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("deep/the-end"), "{s}");
+}
+
+#[test]
 fn tiny_terminal_does_not_panic() {
 	let id = Uuid::new_v4();
 	let dialogs = [

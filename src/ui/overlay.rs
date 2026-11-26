@@ -126,22 +126,16 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
 	}
 }
 
+const INPUT_WIDTH: usize = 56;
+
 fn input_box(f: &mut Frame, size: Rect, title: &str, input: &LineInput, hints: &[(&str, &str)]) {
-	let lines = vec![
-		Line::raw(input.text.clone()),
-		Line::raw(""),
-		key_hints(hints),
-	];
-	boxed(f, size, title, lines, Some(input));
+	let room = INPUT_WIDTH.min((size.width as usize).saturating_sub(4));
+	let (shown, col) = input.visible(room);
+	let lines = vec![Line::raw(shown), Line::raw(""), key_hints(hints)];
+	boxed(f, size, title, lines, Some(col));
 }
 
-fn boxed(
-	f: &mut Frame,
-	size: Rect,
-	title: &str,
-	lines: Vec<Line<'static>>,
-	cursor: Option<&LineInput>,
-) {
+fn boxed(f: &mut Frame, size: Rect, title: &str, lines: Vec<Line<'static>>, cursor: Option<usize>) {
 	let content_w = lines
 		.iter()
 		.map(Line::width)
@@ -166,9 +160,8 @@ fn boxed(
 		.title(Span::styled(title.to_string(), bold()));
 	let inner = block.inner(area);
 	f.render_widget(Paragraph::new(lines).block(block), area);
-	if let Some(input) = cursor {
-		let before: String = input.text.chars().take(input.cursor).collect();
-		let x = inner.x + UnicodeWidthStr::width(before.as_str()) as u16;
+	if let Some(col) = cursor {
+		let x = inner.x + col as u16;
 		if x < inner.right() && inner.height > 0 {
 			f.set_cursor_position((x, inner.y));
 		}

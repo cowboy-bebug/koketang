@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use unicode_width::UnicodeWidthChar;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct LineInput {
@@ -30,6 +31,29 @@ impl LineInput {
 		let (a, b) = (self.byte(from), self.byte(to));
 		self.text.replace_range(a..b, "");
 		self.cursor = from;
+	}
+
+	pub fn visible(&self, width: usize) -> (String, usize) {
+		if width == 0 {
+			return (String::new(), 0);
+		}
+		let chars: Vec<char> = self.text.chars().collect();
+		let w = |cs: &[char]| cs.iter().map(|c| c.width().unwrap_or(0)).sum::<usize>();
+		let mut start = 0;
+		while start < self.cursor && w(&chars[start..self.cursor]) > width - 1 {
+			start += 1;
+		}
+		let mut shown = String::new();
+		let mut used = 0;
+		for c in &chars[start..] {
+			let cw = c.width().unwrap_or(0);
+			if used + cw > width {
+				break;
+			}
+			used += cw;
+			shown.push(*c);
+		}
+		(shown, w(&chars[start..self.cursor]))
 	}
 
 	pub fn handle(&mut self, key: KeyEvent) -> bool {
@@ -134,6 +158,17 @@ mod tests {
 			assert!(i.handle(key(KeyCode::Char(c))));
 		}
 		i
+	}
+
+	#[test]
+	fn visible_window_keeps_cursor_in_view() {
+		let i = LineInput::new("~/code/a/very/long/path");
+		assert_eq!(i.visible(10), ("long/path".to_string(), 9));
+		assert_eq!(i.visible(40), ("~/code/a/very/long/path".to_string(), 23));
+		let mut j = LineInput::new("蟹蟹蟹蟹蟹");
+		j.cursor = 0;
+		assert_eq!(j.visible(4), ("蟹蟹".to_string(), 0));
+		assert_eq!(LineInput::new("abc").visible(0), (String::new(), 0));
 	}
 
 	#[test]
