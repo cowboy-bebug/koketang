@@ -1275,3 +1275,12 @@ fn idle_is_filled_and_paused_is_empty() {
 	assert_eq!(style_of(&app, 120, 30, "○ ezyvet").fg, Some(Color::Green));
 	assert_eq!(style_of(&app, 120, 30, "● confluence").fg, Some(Color::Green));
 }
+
+#[test]
+fn every_status_glyph_is_green() {
+	use ratatui::style::Color;
+	let app = fixture();
+	for needle in ["● confluence", "◎ wording", "◐ squad clone", "○ ezyvet"] {
+		assert_eq!(style_of(&app, 120, 30, needle).fg, Some(Color::Green), "{needle}");
+	}
+}

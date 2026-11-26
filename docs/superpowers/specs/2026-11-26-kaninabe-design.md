@@ -212,10 +212,10 @@ Recent commits is one log: the branch's own commits, a `── <base> ──` di
 the fork point, then the base history dimmed. The bottom half shows the selected
 commit (`git show`) or file diff in colour and follows the cursor.
 
-In the view, `j` `k` move, `tab` folds the section, `J` `K` scroll the
-detail, `enter` opens the item in the pager, and `g`, `q` or `esc` returns to
-the session list. Short hashes are yellow, as git colours them. The data refreshes every five seconds while the view is open.
-Global sessions have no git view.
+In the view, `j` `k` move, `tab` folds the section, `J` `K` scroll the detail,
+`enter` opens the item in the pager, and `g`, `q` or `esc` returns to the
+session list. Short hashes are yellow, as git colours them. The data refreshes
+every five seconds while the view is open. Global sessions have no git view.
 
 ### Dashboard
 
@@ -274,13 +274,13 @@ vanish on one of the two kinds of theme).
   normal text colour. The current tab is a reverse-video pill.
 - Cyan only marks the cursor: the selected row, the focused tab and the
   picker's highlight, as a cyan bar with black text.
-- Yellow means attention: waiting sessions, context or limits at 80% or more,
-  and the logo.
+- Yellow means attention: a waiting session's LAST text, context or limits at
+  80% or more, and the logo.
 - Blue means something you can press (keys in footers and help), and also
   PR numbers.
-- Green is the session glyph colour for running, idle and paused; the shape
-  tells them apart. Green and red are also diff lines added and removed. Magenta
-  is the model.
+- Green is the colour of every session glyph (running, waiting, idle and
+  paused); the shape tells them apart, and waiting also pulses. Green and red
+  are also diff lines added and removed. Magenta is the model.
 - Dark grey (bright black) is metadata, borders and per-session costs. The
   header total stays in the normal text colour.
 
