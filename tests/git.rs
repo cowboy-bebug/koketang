@@ -175,3 +175,22 @@ fn diff_command_includes_untracked_files() {
 	assert!(text.contains("fresh"), "{text}");
 	assert!(text.contains("bye"), "{text}");
 }
+
+#[test]
+fn committing_keeps_the_diff_against_the_fork_point() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/commit");
+	kg::worktree_add(&r.work, &wt, "commit", "origin/main").unwrap();
+	std::fs::write(wt.join("README"), "bye\n").unwrap();
+	git(&wt, &["commit", "-qam", "edit"]);
+	assert_eq!(kg::shortstat(&wt, "origin/main").unwrap(), (1, 1));
+	std::fs::write(wt.join("NEW"), "one\ntwo\n").unwrap();
+	assert_eq!(kg::shortstat(&wt, "origin/main").unwrap(), (3, 1));
+	let out = kg::diff_command(&wt, "origin/main")
+		.unwrap()
+		.env("GIT_PAGER", "cat")
+		.output()
+		.unwrap();
+	let text = String::from_utf8_lossy(&out.stdout);
+	assert!(text.contains("bye") && text.contains("two"), "{text}");
+}
