@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::{
 	WAITING, bold, context_style, dim, glyph_style, heading, highlight, model, name, pad, panel,
-	repo, session_glyph,
+	pr, repo, session_glyph,
 };
 use crate::app::App;
 use crate::cost;
@@ -142,10 +142,7 @@ fn totals(app: &App) -> Line<'static> {
 	));
 	spans.push(Span::raw(" "));
 	spans.push(Span::styled(format!("−{del}"), Style::new().fg(Color::Red)));
-	spans.push(Span::styled(
-		format!("   {} PRs", app.prs.len()),
-		Style::new().fg(Color::Cyan),
-	));
+	spans.push(Span::styled(format!("   {} PRs", app.prs.len()), pr()));
 	if !app.costs.is_empty() {
 		spans.push(Span::raw(format!(
 			"   {}",
@@ -250,7 +247,7 @@ fn session_line(
 		let style = match col {
 			Col::Name => name(),
 			Col::Repo => repo(),
-			Col::Pr => Style::new().fg(Color::Cyan),
+			Col::Pr => pr(),
 			Col::Active => c.active_style,
 			Col::Model => model(),
 			Col::Ctx => c.ctx_style,

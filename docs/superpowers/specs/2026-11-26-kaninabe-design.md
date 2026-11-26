@@ -244,9 +244,21 @@ The box title shows the session count and the sort order. Waiting sessions sort 
 
 ### Colours
 
-k9s-like and quiet. Plain names, dimmed metadata, a distinct colour per status
-with waiting the most prominent, and one highlight colour for the selected
-row. Exact palette is the builder's call.
+kaninabe relies on the terminal's theme so it reads in light and dark themes
+alike. It uses only the 16 named colours plus bold, underline and dim, never
+fixed 256 or RGB colours, and never white, light grey or black for text (they
+vanish on one of the two kinds of theme).
+
+- Structure (panel titles, group headings, help sections) is bold in the
+  normal text colour. The current tab is bold and underlined.
+- Cyan only marks the cursor: the selected row, the focused tab and the
+  picker's highlight, as a cyan bar with black text.
+- Yellow means attention: waiting sessions, context or limits at 80% or more,
+  and the logo.
+- Blue means something you can press (keys in footers and help), and also
+  PR numbers.
+- Green and red are running and diff added and removed. Magenta is the model.
+- Dark grey (bright black) is metadata, borders and paused sessions.
 
 ## Keys
 

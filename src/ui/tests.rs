@@ -455,11 +455,18 @@ fn palette_follows_the_mockups() {
 	use ratatui::style::Color;
 	let app = fixture();
 	assert_eq!(style_of(&app, 120, 30, "kaninabe").fg, Some(Color::Yellow));
-	assert_eq!(
-		style_of(&app, 120, 30, "consultation").fg,
-		Some(Color::Cyan)
+	let heading = style_of(&app, 120, 30, "consultation");
+	assert_eq!(heading.fg, Some(Color::Reset));
+	assert!(
+		heading
+			.add_modifier
+			.contains(ratatui::style::Modifier::BOLD)
 	);
-	assert_eq!(style_of(&app, 120, 30, "squad clone").fg, Some(Color::Blue));
+	assert_eq!(
+		style_of(&app, 120, 30, "squad clone").fg,
+		Some(Color::Reset)
+	);
+	assert_eq!(style_of(&app, 120, 30, "!961").fg, Some(Color::Blue));
 	let sel = style_of(&app, 120, 30, "◆ vet partner");
 	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
 	assert_eq!(style_of(&app, 120, 30, "enter").fg, Some(Color::Blue));
@@ -474,8 +481,11 @@ fn dashboard_palette_follows_the_mockups() {
 	app.screen = Screen::Dashboard;
 	app.sync_selection();
 	assert_eq!(style_of(&app, 160, 30, "NAME").fg, Some(Color::Reset));
-	assert_eq!(style_of(&app, 160, 30, "squad clone").fg, Some(Color::Blue));
-	assert_eq!(style_of(&app, 160, 30, "consult-ds").fg, Some(Color::Cyan));
+	assert_eq!(
+		style_of(&app, 160, 30, "squad clone").fg,
+		Some(Color::Reset)
+	);
+	assert_eq!(style_of(&app, 160, 30, "consult-ds").fg, Some(Color::Reset));
 	let sel = style_of(&app, 160, 30, "vet partner");
 	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
 }
@@ -726,7 +736,7 @@ fn help_section_labels_stand_out() {
 	app.dialog = Some(Dialog::Help);
 	for label in ["Navigate", "Projects", "Status"] {
 		let st = style_of(&app, 120, 40, label);
-		assert_eq!(st.fg, Some(Color::Cyan), "{label}");
+		assert_eq!(st.fg, Some(Color::Reset), "{label}");
 		assert!(
 			st.add_modifier
 				.contains(Modifier::BOLD | Modifier::UNDERLINED),
@@ -814,7 +824,11 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
 	assert!(lines[6].contains("2 dashboard"), "{}", lines[6]);
 	assert!(!lines[6].contains("switch"), "{}", lines[6]);
 	let home = style_of(&app, 120, 30, "1 home");
-	assert_eq!((home.fg, home.bg), (Some(Color::Cyan), Some(Color::Reset)));
+	assert_eq!((home.fg, home.bg), (Some(Color::Reset), Some(Color::Reset)));
+	assert!(
+		home.add_modifier
+			.contains(ratatui::style::Modifier::BOLD | ratatui::style::Modifier::UNDERLINED)
+	);
 	assert_eq!(
 		style_of(&app, 120, 30, "◆ vet partner").bg,
 		Some(Color::Cyan)
@@ -840,4 +854,27 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
 fn short_terminal_keeps_the_tab_strip() {
 	let lines = render(&fixture(), 120, 16);
 	assert!(lines[1].contains("1 home"), "{}", lines[1]);
+}
+
+#[test]
+fn cyan_only_marks_the_cursor() {
+	use ratatui::style::Color;
+	let app = fixture();
+	let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+	let labels = app.labels();
+	t.draw(|f| draw(f, &app, &labels)).unwrap();
+	let buf = t.backend().buffer().clone();
+	for y in 0..30 {
+		for x in 0..120 {
+			let c = &buf[(x, y)];
+			assert_ne!(c.fg, Color::Cyan, "cyan text at {x},{y}");
+			if c.bg == Color::Cyan {
+				let row: String = (0..120).map(|x| buf[(x, y)].symbol().to_string()).collect();
+				assert!(
+					row.contains("vet partner"),
+					"cyan background off the cursor: {row}"
+				);
+			}
+		}
+	}
 }

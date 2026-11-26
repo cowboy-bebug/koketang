@@ -37,15 +37,19 @@ pub fn logo() -> Style {
 }
 
 pub fn heading() -> Style {
-	bold().fg(Color::Cyan)
+	bold()
 }
 
-pub fn name() -> Style {
+pub fn pr() -> Style {
 	Style::new().fg(Color::Blue)
 }
 
+pub fn name() -> Style {
+	Style::new()
+}
+
 pub fn repo() -> Style {
-	Style::new().fg(Color::Cyan)
+	Style::new()
 }
 
 pub fn key() -> Style {
@@ -197,7 +201,10 @@ fn tab_strip(app: &App, width: u16) -> Line<'static> {
 				format!("{n}{label} "),
 				highlight().add_modifier(Modifier::BOLD),
 			)),
-			(true, false) => left.push(Span::styled(format!("{n}{label} "), heading())),
+			(true, false) => left.push(Span::styled(
+				format!("{n}{label} "),
+				heading().add_modifier(Modifier::UNDERLINED),
+			)),
 			_ => {
 				left.push(Span::styled(n, key()));
 				left.push(Span::raw(format!("{label} ")));

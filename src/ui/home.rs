@@ -4,13 +4,13 @@ use std::path::PathBuf;
 use ansi_to_tui::IntoText;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
 	LIST_WIDTH, WAITING, context_style, diff_spans, dim, heading, highlight, key, model, name, pad,
-	pad_left, panel, session_glyph,
+	pad_left, panel, pr, session_glyph,
 };
 use crate::app::{App, Selection};
 use crate::cost;
@@ -195,7 +195,7 @@ fn draw_preview(
 		diff_spans(app.stats.get(&s.id)),
 		app.prs
 			.get(&s.id)
-			.map(|pr| Span::styled(pr.clone(), Style::new().fg(Color::Cyan)))
+			.map(|p| Span::styled(p.clone(), pr()))
 			.into_iter()
 			.collect(),
 		app.usage
