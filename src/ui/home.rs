@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use ansi_to_tui::IntoText;
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
@@ -119,7 +119,7 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
 				Span::raw(" "),
 				Span::styled(pad(&s.name, name_w), name()),
 				Span::raw(" "),
-				Span::raw(pad_left(&cost, COST_WIDTH)),
+				Span::styled(pad_left(&cost, COST_WIDTH), dim()),
 				Span::raw(" "),
 				Span::styled(pad_left(&age, AGO_WIDTH), age_style),
 			])
@@ -230,7 +230,7 @@ fn draw_preview(
 			.collect(),
 		app.costs
 			.get(&s.id)
-			.map(|c| Span::styled(cost::format(*c), Style::new().fg(Color::Reset)))
+			.map(|c| Span::styled(cost::format(*c), dim()))
 			.into_iter()
 			.collect(),
 	]);

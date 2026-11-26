@@ -275,7 +275,8 @@ vanish on one of the two kinds of theme).
 - Blue means something you can press (keys in footers and help), and also
   PR numbers.
 - Green and red are running and diff added and removed. Magenta is the model.
-- Dark grey (bright black) is metadata, borders and paused sessions.
+- Dark grey (bright black) is metadata, borders, per-session costs and paused
+  sessions. The header total stays in the normal text colour.
 
 ### Animation
 

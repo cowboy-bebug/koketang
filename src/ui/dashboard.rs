@@ -251,7 +251,8 @@ fn session_line(
 			Col::Active => c.active_style,
 			Col::Model => model(),
 			Col::Ctx => c.ctx_style,
-			Col::Diff | Col::Cost => Style::new(),
+			Col::Diff => Style::new(),
+			Col::Cost => dim(),
 			Col::Branch | Col::Age => dim(),
 		};
 		spans.push(Span::styled(text, style));

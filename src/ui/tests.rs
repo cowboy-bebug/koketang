@@ -893,7 +893,7 @@ fn panel_titles_use_the_text_colour_not_the_border_colour() {
 	}
 	let id = app.selected_session().unwrap().id;
 	app.costs.insert(id, 1.8);
-	assert_eq!(style_of(&app, 140, 30, "$1.80 ─").fg, Some(Color::Reset));
+	assert_eq!(style_of(&app, 140, 30, "$1.80 ─").fg, Some(Color::DarkGray));
 	app.dialog = Some(Dialog::Help);
 	assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Reset));
 }
@@ -1155,4 +1155,18 @@ fn selection_stays_visible_with_group_gaps() {
 	app.sync_selection();
 	let s = screen(&render(&app, 120, 16));
 	assert!(s.contains("◌ ezyvet-deepdive"), "{s}");
+}
+
+#[test]
+fn costs_are_dimmed_like_metadata() {
+	use ratatui::style::Color;
+	let mut app = fixture();
+	let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+	app.costs.insert(ids[1], 4.2);
+	app.costs.insert(ids[3], 1.0);
+	assert_eq!(style_of(&app, 120, 30, "$4.20").fg, Some(Color::DarkGray));
+	assert_ne!(style_of(&app, 120, 30, "$5.20").fg, Some(Color::DarkGray));
+	app.screen = Screen::Dashboard;
+	app.sync_selection();
+	assert_eq!(style_of(&app, 160, 30, "$4.20  ").fg, Some(Color::DarkGray));
 }
