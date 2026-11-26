@@ -305,6 +305,7 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 | `J` `K` | session | move within its group |
 | `J` `K` | project heading | move the project |
 | `/` | lists | filter by name, project or branch |
+| `ctrl-j` `ctrl-k` | while typing a filter | move through the matches without leaving the filter |
 | `s` | session | open a shell in the session's directory |
 | `v` | project session | view the full diff against the base |
 | `p` | session | pause or resume |

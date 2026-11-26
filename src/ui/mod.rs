@@ -254,7 +254,17 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
 	let line = if app.filter_editing {
 		Line::from(vec![
 			Span::styled("  /", key()),
-			Span::raw(app.filter_text().to_string()),
+			Span::raw(format!("{}   ", app.filter_text())),
+			Span::styled("C-j C-k", key()),
+			Span::raw(" move  "),
+			Span::styled("·", dim()),
+			Span::raw("  "),
+			Span::styled("enter", key()),
+			Span::raw(" done  "),
+			Span::styled("·", dim()),
+			Span::raw("  "),
+			Span::styled("esc", key()),
+			Span::raw(" clear"),
 		])
 	} else if let Some((msg, at)) = &app.message
 		&& now() - at < FLASH_SECS

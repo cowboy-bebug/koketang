@@ -520,7 +520,14 @@ impl App {
 	}
 
 	fn filter_key(&mut self, key: KeyEvent) -> Vec<Effect> {
+		let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 		match key.code {
+			KeyCode::Char('j') if ctrl => self.move_cursor(1),
+			KeyCode::Char('k') if ctrl => {
+				if self.cursor > 0 {
+					self.move_cursor(-1);
+				}
+			}
 			KeyCode::Enter => {
 				self.filter_editing = false;
 				if self.filter_text().is_empty() {
@@ -1167,6 +1174,24 @@ mod tests {
 		assert_eq!(a.on_key(ch('D')), [Effect::Save]);
 		assert_eq!(a.state.projects.len(), 1);
 		assert!(a.selection.is_some());
+	}
+
+	#[test]
+	fn ctrl_j_and_k_move_through_matches_while_typing() {
+		let mut a = app();
+		a.on_key(ch('/'));
+		type_text(&mut a, "e");
+		let start = a.selected_index().unwrap();
+		a.on_key(ctrl('j'));
+		assert_eq!(a.selected_index(), Some(start + 1));
+		assert!(a.filter_editing);
+		assert_eq!(a.filter_text(), "e");
+		a.on_key(ctrl('k'));
+		a.on_key(ctrl('k'));
+		a.on_key(ctrl('k'));
+		assert_eq!(a.selected_index(), Some(0));
+		assert!(!a.tabs_focused);
+		assert!(a.filter_editing);
 	}
 
 	#[test]

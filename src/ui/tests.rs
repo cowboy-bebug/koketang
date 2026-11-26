@@ -1089,3 +1089,13 @@ fn git_detail_scrolls() {
 	assert!(!s.contains("commit a1"), "{s}");
 	assert!(s.contains("Author: someone"), "{s}");
 }
+
+#[test]
+fn filter_line_hints_ctrl_j_and_k() {
+	let mut app = fixture();
+	app.filter = Some(LineInput::new("vet"));
+	app.filter_editing = true;
+	let lines = render(&app, 120, 30);
+	assert!(lines[29].contains("/vet"), "{}", lines[29]);
+	assert!(lines[29].contains("C-j C-k move"), "{}", lines[29]);
+}
