@@ -154,68 +154,67 @@ example `kn-1a2b3c4d`) so renaming never touches tmux.
 
 ### Home
 
-A narrow session list on the left and a live preview of the selected session
-on the right. Rows are grouped under headings, with global sessions first and
-then each project in the user's order. Each row shows a status glyph, the
-name, and how long ago the session was last active. The preview's header line
-shows the session name, branch, diff stats against the base, and PR (if any).
-The top line shows the app name on the left and the number of waiting
-sessions on the right.
+Two boxed panels side by side. The left box, titled `sessions [N]`, lists the
+sessions grouped under headings, with global sessions first and then each
+project in the user's order. Each row shows a status glyph, the name, the
+session's cost and how long ago it was last active. The right box is a live
+preview of the selected session. Its title carries the session name, branch,
+diff stats against the base, PR (if any) and cost. The top line shows the app
+name on the left and the number of waiting sessions on the right.
 
 ```
- kaninabe                                                     ◆ 2 waiting
-
-  global                    │ vet partner  elim/vet-partner  +214 −37  !961
-    ○  confluence        2d │
-  consultation              │ ● I've updated the referral summary to read
-    ●  squad clone      12s │   the vet partner from the consult context.
-    ◆  vet partner       3m │
-    ●  procedure flags   1s │ ╭─ Edit file  src/referral/ReferralSummary.tsx
-    ○  vet radar dive    1d │ │ -  const partner = props.partner
-  consult-ds                │ │ +  const partner = useConsultContext()...
-    ◆  diction followup 20m │ ╰─
-  ▸ org   ▸ docker-env      │ Do you want to make this edit?
-                            │ ❯ 1. Yes
-                            │   2. Yes, and don't ask again this session
-
-  enter attach  ·  n new  ·  r rename  ·  / filter  ·  ? help
+ kaninabe                                                     ◆ 1 waiting
+ ┌ sessions [3] ──────────────────┐┌ vet partner ─ elim/vet-partner ─ +214 −37 ─ $1.80 ┐
+ │ ▾ global                       ││ ● I've updated the referral summary to read       │
+ │   ○ confluence      $0.42   2d ││   the vet partner from the consult context.       │
+ │ ▾ consultation                 ││                                                   │
+ │   ◆ vet partner     $1.80   3m ││ ╭─ Edit file  src/referral/ReferralSummary.tsx    │
+ │   ● procedure flags $0.95   1s ││ │ -  const partner = props.partner                │
+ │ ▸ org                          ││ ╰─                                                │
+ └────────────────────────────────┘└───────────────────────────────────────────────────┘
+  enter attach  ·  n new  ·  r rename  ·  d dashboard  ·  / filter  ·  ? help
 ```
 
 - Status glyphs are `●` running, `◆` waiting, `○` idle and `‖` paused.
-- Groups can be collapsed. A collapsed group shows as `▸ name` on one line.
+- Headings show `▾` when open and `▸` when collapsed, so the label never
+  moves.
+- The cursor starts on the first session. With a heading selected, the
+  preview box shows the group's session count and the keys that act on it.
 - With no projects and no sessions, the list shows a placeholder line,
   `n start a session  ·  A add a project`.
-- On a narrow terminal the preview is hidden and the list takes the full
-  width. The cut-off width is the builder's call (around 100 columns).
+- On a terminal narrower than 100 columns the preview box is hidden and the
+  sessions box takes the full width.
 
 ### Dashboard
 
-`d` swaps the whole screen for a full-width table of every session, and `d`
-again returns home. Waiting sessions sort first by default. `o` cycles the
-sort order (status, project, last active). A totals strip sits at the top.
+`d` swaps the whole screen for a boxed, full-width table of every session, and
+`d` again returns home. The box title shows the session count and the sort
+order. Waiting sessions sort first by default. `o` cycles the sort order
+(status, project, last active). A totals strip sits at the top of the box.
 
 ```
- kaninabe  dashboard                                          ◆ 2 waiting
-
- ● 2 running    ◆ 2 waiting    ○ 3 idle    ‖ 1 paused     +541 −92   3 PRs
- ─────────────────────────────────────────────────────────────────────────
-    NAME              REPO          BRANCH            DIFF      PR    AGE  ACTIVE  LAST
- ◆  vet partner       consultation  elim/vet-partner  +214 −37  !961  1d   3m      Do you want to make this edit…
- ◆  diction followup  consult-ds    elim/diction-f…   +41 −19   #118  9d   20m     Should I open a PR against main?
- ●  procedure flags   consultation  el/proc-flags     +56 −11   !958  5h   1s      running pnpm test --filter …
- ○  vet radar dive    consultation  elim/vet-radar    +12 −3          3d   1d      summarised how vet radar reads…
- ‖  ezyvet-deepdive   docker-env    elim/ezyvet-deep…                 8d   8d      paused
-
+ kaninabe                                                     ◆ 1 waiting
+ ┌ dashboard [3] · sort status ──────────────────────────────────────────────────────────┐
+ │ ● 1 running   ◆ 1 waiting   ○ 1 idle   ‖ 0 paused    +270 −48   1 PR   $3.17        │
+ │ ───────────────────────────────────────────────────────────────────────────────────── │
+ │    NAME             REPO          BRANCH            DIFF      PR    COST   AGE  ACTIVE  LAST │
+ │ ◆  vet partner      consultation  elim/vet-partner  +214 −37  !961  $1.80  1d   3m      Do you want…│
+ │ ●  procedure flags  consultation  el/proc-flags     +56 −11         $0.95  5h   1s      Bash(pnpm test)│
+ │ ○  confluence       global                                          $0.42  2d   2d      idle  │
+ └───────────────────────────────────────────────────────────────────────────────────────┘
   enter attach  ·  d back  ·  / filter  ·  o sort  ·  ? help
 ```
 
 - LAST says what the session is doing now, or else what Claude last said
   (see LAST below), truncated to fit. Waiting rows show it in the waiting
-  colour.
+  colour. When there is nothing to say yet, LAST shows the session's state
+  (`idle`, `running`, `waiting`) dimmed.
 - AGE is time since the session was created. ACTIVE is time since its last
   status change.
 - Global sessions show `global` under REPO and leave BRANCH, DIFF and PR
   blank.
+- BRANCH, DIFF, PR and COST are hidden when they are blank for every session
+  on screen, and LAST takes their width.
 
 ### Dialogs
 
@@ -226,7 +225,8 @@ sort order (status, project, last active). A totals strip sits at the top.
 - **Rename.** A text field pre-filled with the current name.
 - **Kill confirm.** States what will happen, including any uncommitted files
   that will be lost and whether the branch will be kept.
-- **Help.** `?` shows every key.
+- **Help.** `?` shows every key, grouped under Navigate, Sessions,
+  Projects, General and Status.
 
 ### Colours
 
@@ -239,8 +239,8 @@ row. Exact palette is the builder's call.
 | Key | Where | Action |
 |---|---|---|
 | `j` `k` and arrows | lists | move |
-| `enter` | session | attach (resumes first if paused) |
-| `enter` | group heading | collapse or expand |
+| `enter` or `l` | session | attach (resumes first if paused) |
+| `tab` | group heading or session | collapse or expand the group |
 | `ctrl-q` | inside a session | detach back to kaninabe |
 | `n` | on a project or its sessions | new project session |
 | `n` | anywhere else | new global session |
@@ -425,6 +425,25 @@ column uses `gh` for GitHub remotes and `glab` for GitLab remotes, looking up
 an open PR or MR for the session's branch. If neither tool is installed or the
 lookup fails, the column stays blank. PR lookups are cached and refreshed
 slowly (around a minute).
+
+### Cost
+
+Claude Code hands its status line command a JSON payload whose
+`cost.total_cost_usd` is the conversation's running cost, and the total
+carries over when a conversation is resumed (checked against Claude Code
+2.1.332). kaninabe's settings file sets `statusLine` to `<path to kaninabe>
+statusline`. That command reads the payload, records the total for the
+payload's `session_id` in `status/<kaninabe id>.cost.json`, then runs the
+user's own status line command (from the project's
+`.claude/settings.local.json`, then `.claude/settings.json`, then
+`~/.claude/settings.json`) with the same input and passes its output through.
+The user's status line looks exactly as it did.
+
+A session's cost is the sum over the Claude conversations it has had, so
+`/clear` (a new conversation) adds to it instead of resetting it. Costs show
+as `$0.42`, and as whole dollars from `$100`. A session with no recorded cost
+shows nothing. On a subscription the number is what the API would have
+charged, which is still useful for comparing sessions.
 
 ## Files
 
