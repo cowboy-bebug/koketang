@@ -196,7 +196,7 @@ fn top_line(app: &App, width: u16) -> Line<'static> {
 	let waiting = rows::waiting_count(&app.state, &app.statuses);
 	let right = if waiting > 0 {
 		vec![Span::styled(
-			format!("◆ {waiting} waiting "),
+			format!("◎ {waiting} waiting "),
 			waiting_style(),
 		)]
 	} else {

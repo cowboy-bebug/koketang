@@ -160,23 +160,23 @@ project in the user's order. Each row shows a status glyph, the name, the
 session's cost and how long ago it was last active. The right box is a live
 preview of the selected session. Its top border holds the `preview` and `git`
 tabs and the session name; its bottom border, right-aligned, holds the branch,
-diff stats against the base, PR (if any), model, context and cost. The top line shows the app
-name on the left and the number of waiting sessions on the right.
+diff stats against the base, PR (if any), model, context and cost. The top line
+shows the app name on the left and the number of waiting sessions on the right.
 
 ```
- kaninabe                                                     ◆ 1 waiting
+ kaninabe                                                     ◎ 1 waiting
  ┌ sessions [3] ──────────────────┐┌ vet partner ─ elim/vet-partner ─ +214 −37 ─ $1.80 ┐
  │ ▾ global                       ││ ● I've updated the referral summary to read       │
  │   ○ confluence      $0.42   2d ││   the vet partner from the consult context.       │
  │ ▾ consultation                 ││                                                   │
- │   ◆ vet partner     $1.80   3m ││ ╭─ Edit file  src/referral/ReferralSummary.tsx    │
+ │   ◎ vet partner     $1.80   3m ││ ╭─ Edit file  src/referral/ReferralSummary.tsx    │
  │   ● procedure flags $0.95   1s ││ │ -  const partner = props.partner                │
  │ ▸ org                          ││ ╰─                                                │
  └────────────────────────────────┘└───────────────────────────────────────────────────┘
   enter attach  ·  n new  ·  r rename  ·  d dashboard  ·  / filter  ·  ? help
 ```
 
-- Status glyphs: a turning half circle (`◐◓◑◒`) for running, `◆` waiting, a
+- Status glyphs: a turning half circle (`◐◓◑◒`) for running, `◎` waiting, a
   filled green `●` idle (Claude is up and it is the user's turn) and an empty
   green `○` paused (no Claude running). Filled means alive, empty means asleep.
 - Headings show `▾` when open and `▸` when collapsed, so the label never
@@ -224,12 +224,12 @@ The box title shows the session count and the sort order. Waiting sessions sort 
 (status, project, last active). A totals strip sits at the top of the box.
 
 ```
- kaninabe                                                     ◆ 1 waiting
+ kaninabe                                                     ◎ 1 waiting
  ┌ dashboard [3] · sort status ──────────────────────────────────────────────────────────┐
- │ ● 1 running   ◆ 1 waiting   ○ 1 idle   ◌ 0 paused    +270 −48   1 PR   $3.17        │
+ │ ● 1 running   ◎ 1 waiting   ○ 1 idle   ◌ 0 paused    +270 −48   1 PR   $3.17        │
  │ ───────────────────────────────────────────────────────────────────────────────────── │
  │    NAME             REPO          BRANCH            DIFF      PR    COST   AGE  ACTIVE  LAST │
- │ ◆  vet partner      consultation  elim/vet-partner  +214 −37  !961  $1.80  1d   3m      Do you want…│
+ │ ◎  vet partner      consultation  elim/vet-partner  +214 −37  !961  $1.80  1d   3m      Do you want…│
  │ ●  procedure flags  consultation  el/proc-flags     +56 −11         $0.95  5h   1s      Bash(pnpm test)│
  │ ○  confluence       global                                          $0.42  2d   2d      idle  │
  └───────────────────────────────────────────────────────────────────────────────────────┘

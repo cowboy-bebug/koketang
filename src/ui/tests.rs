@@ -162,8 +162,8 @@ fn home_shows_groups_and_footer() {
 	let lines = render(&fixture(), 120, 30);
 	let s = screen(&lines);
 	assert!(s.contains("consultation"), "{s}");
-	assert!(s.contains("◆ vet partner"), "{s}");
-	assert!(s.contains("◆ 2 waiting"), "{s}");
+	assert!(s.contains("◎ vet partner"), "{s}");
+	assert!(s.contains("◎ 2 waiting"), "{s}");
 	assert!(lines[0].starts_with("┌ kaninabe "), "{}", lines[0]);
 	assert!(lines[29].contains(HOME_FOOTER), "{}", lines[29]);
 	let global = lines.iter().position(|l| l.contains("global")).unwrap();
@@ -252,7 +252,7 @@ fn dashboard_waiting_first() {
 	assert!(lines[29].contains(DASH_FOOTER), "{}", lines[29]);
 	let s = screen(&lines);
 	assert!(s.contains("◐ 2 running"), "{s}");
-	assert!(s.contains("◆ 2 waiting"));
+	assert!(s.contains("◎ 2 waiting"));
 	assert!(s.contains("● 2 idle"));
 	assert!(s.contains("○ 1 paused"));
 	assert!(s.contains("+214 −37   1 PR"), "{s}");
@@ -465,7 +465,7 @@ fn palette_follows_the_mockups() {
 		Some(Color::Reset)
 	);
 	assert_eq!(style_of(&app, 120, 30, "!961").fg, Some(Color::Blue));
-	let sel = style_of(&app, 120, 30, "◆ vet partner");
+	let sel = style_of(&app, 120, 30, "◎ vet partner");
 	assert_eq!((sel.fg, sel.bg), (Some(Color::Black), Some(Color::Cyan)));
 	assert_eq!(style_of(&app, 120, 30, "enter").fg, Some(Color::Blue));
 	assert_eq!(style_of(&app, 120, 30, "attach").fg, Some(Color::Reset));
@@ -508,7 +508,7 @@ fn home_row_shows_cost() {
 	let id = app.selected_session().unwrap().id;
 	app.costs.insert(id, 1.8);
 	let lines = render(&app, 120, 30);
-	let row = lines.iter().find(|l| l.contains("◆ vet partner")).unwrap();
+	let row = lines.iter().find(|l| l.contains("◎ vet partner")).unwrap();
 	let list: String = row.chars().take(36).collect();
 	assert!(list.contains("$1.80"), "{list}");
 	assert!(list.contains("3m"), "{list}");
@@ -700,7 +700,7 @@ fn header_shows_logo_counts_and_cost() {
 	assert!(header.contains("▀████████████████▀  | / /"), "{header}");
 	assert!(header.contains("7 sessions in 4 projects"), "{header}");
 	assert!(header.contains("◐ 2 running"), "{header}");
-	assert!(header.contains("◆ 2 waiting"), "{header}");
+	assert!(header.contains("◎ 2 waiting"), "{header}");
 	assert!(header.contains("○ 1 paused"), "{header}");
 	assert!(header.contains("$1.25"), "{header}");
 }
@@ -709,7 +709,7 @@ fn header_shows_logo_counts_and_cost() {
 fn short_terminal_keeps_a_one_line_top() {
 	let lines = render(&fixture(), 120, 16);
 	assert!(lines[0].starts_with(" kaninabe"), "{}", lines[0]);
-	assert!(lines[0].contains("◆ 2 waiting"), "{}", lines[0]);
+	assert!(lines[0].contains("◎ 2 waiting"), "{}", lines[0]);
 	assert!(lines[2].starts_with("┌ sessions"), "{}", lines[2]);
 }
 
@@ -841,7 +841,7 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
 		Some(Color::DarkGray)
 	);
 	assert_eq!(
-		style_of(&app, 120, 30, "◆ vet partner").bg,
+		style_of(&app, 120, 30, "◎ vet partner").bg,
 		Some(Color::Cyan)
 	);
 
@@ -851,7 +851,7 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
 	assert_eq!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
 	assert_ne!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
 	assert_ne!(
-		style_of(&app, 120, 30, "◆ vet partner").bg,
+		style_of(&app, 120, 30, "◎ vet partner").bg,
 		Some(Color::Cyan)
 	);
 
@@ -956,8 +956,8 @@ fn starting_sessions_spin() {
 #[test]
 fn waiting_sessions_pulse() {
 	use ratatui::style::Modifier;
-	let on = style_of(&animated(INTRO_FRAMES), 120, 30, "◆ wording");
-	let off = style_of(&animated(INTRO_FRAMES + 4), 120, 30, "◆ wording");
+	let on = style_of(&animated(INTRO_FRAMES), 120, 30, "◎ wording");
+	let off = style_of(&animated(INTRO_FRAMES + 4), 120, 30, "◎ wording");
 	assert_ne!(
 		on.add_modifier.contains(Modifier::BOLD),
 		off.add_modifier.contains(Modifier::BOLD)
@@ -1086,7 +1086,7 @@ fn git_view_renders_in_the_preview_pane() {
 		Some(Color::Cyan)
 	);
 	assert_ne!(
-		style_of(&app, 140, 40, "◆ vet partner").bg,
+		style_of(&app, 140, 40, "◎ vet partner").bg,
 		Some(Color::Cyan)
 	);
 }
