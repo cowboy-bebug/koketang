@@ -178,12 +178,14 @@ mod tests {
 
 	#[test]
 	fn move_session_skips_other_groups() {
-		let mut st = State::default();
-		st.sessions = vec![
-			session("a", p("/p1")),
-			session("x", p("/p2")),
-			session("b", p("/p1")),
-		];
+		let mut st = State {
+			sessions: vec![
+				session("a", p("/p1")),
+				session("x", p("/p2")),
+				session("b", p("/p1")),
+			],
+			..Default::default()
+		};
 		let b = st.sessions[2].id;
 		st.move_session(b, -1);
 		assert_eq!(names(&st), ["b", "x", "a"]);
