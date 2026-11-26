@@ -56,10 +56,6 @@ pub fn branch() -> Style {
     Style::new().fg(Color::Cyan)
 }
 
-pub fn faint() -> Style {
-    Style::new().add_modifier(Modifier::DIM)
-}
-
 pub fn titled(name: &str, count: Option<&str>) -> Line<'static> {
     let mut spans = vec![Span::styled(format!(" {name} "), title())];
     if let Some(c) = count {

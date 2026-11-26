@@ -1022,8 +1022,8 @@ fn limits_are_coloured_by_how_close_they_are() {
 }
 
 #[test]
-fn session_ages_are_faint() {
-    use ratatui::style::Modifier;
+fn session_ages_use_the_default_colour() {
+    use ratatui::style::{Color, Modifier};
     let app = fixture();
     let lines = render(&app, 120, 30);
     let (y, row) = lines
@@ -1037,7 +1037,8 @@ fn session_ages_are_faint() {
     let labels = app.labels();
     t.draw(|f| draw(f, &app, &labels)).unwrap();
     let st = t.backend().buffer()[(col, y as u16)].style();
-    assert!(st.add_modifier.contains(Modifier::DIM));
+    assert!(!st.add_modifier.contains(Modifier::DIM));
+    assert_eq!(st.fg, Some(Color::Reset));
 }
 
 fn animated(frame: u64) -> App {

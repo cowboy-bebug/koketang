@@ -8,8 +8,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{
-    WAITING, bold, branch, context_style, cursor_line, dim, faint, model, name, pad, panel, pr,
-    repo, session_glyph, titled,
+    WAITING, bold, branch, context_style, cursor_line, dim, model, name, pad, panel, pr, repo,
+    session_glyph, titled,
 };
 use crate::app::App;
 use crate::cost;
@@ -147,7 +147,7 @@ fn cells(app: &App, labels: &HashMap<PathBuf, String>, s: &Session) -> Cells {
     let (active, active_style) = if worktree_missing(s) {
         ("gone".to_string(), Style::new().fg(WAITING))
     } else {
-        (ago(t - rows::active_at(s, &app.statuses)), faint())
+        (ago(t - rows::active_at(s, &app.statuses)), Style::new())
     };
     let mut last = if app.creating.contains(&s.id) {
         "starting".to_string()
@@ -232,7 +232,7 @@ fn session_line(
             Col::Diff => Style::new(),
             Col::Cost => dim(),
             Col::Branch => branch(),
-            Col::Age => faint(),
+            Col::Age => Style::new(),
         };
         spans.push(Span::styled(text, style));
     }

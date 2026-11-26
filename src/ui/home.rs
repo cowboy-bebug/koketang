@@ -9,8 +9,8 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
-    GUTTER, WAITING, branch, context_style, cursor_line, diff_spans, dim, faint, heading, key,
-    list_width, model, name, pad, pad_left, panel, pr, session_glyph, title, titled,
+    GUTTER, WAITING, branch, context_style, cursor_line, diff_spans, dim, heading, key, list_width,
+    model, name, pad, pad_left, panel, pr, session_glyph, title, titled,
 };
 use crate::app::{App, Selection};
 use crate::cost;
@@ -239,7 +239,7 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
             let (age, age_style) = if worktree_missing(s) {
                 ("gone".to_string(), Style::new().fg(WAITING))
             } else {
-                (ago(now() - rows::active_at(s, &app.statuses)), faint())
+                (ago(now() - rows::active_at(s, &app.statuses)), Style::new())
             };
             let cost = app
                 .costs
