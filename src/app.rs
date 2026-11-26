@@ -549,6 +549,12 @@ impl App {
 	}
 
 	fn list_key(&mut self, key: KeyEvent, ctrl: bool) -> Vec<Effect> {
+		let key = match key.code {
+			KeyCode::Char(c @ ('j' | 'k')) if key.modifiers.contains(KeyModifiers::ALT) => {
+				KeyEvent::new(KeyCode::Char(c.to_ascii_uppercase()), KeyModifiers::SHIFT)
+			}
+			_ => key,
+		};
 		if self.tabs_focused && !ctrl {
 			match key.code {
 				KeyCode::Char('h') | KeyCode::Left => {
@@ -1033,6 +1039,22 @@ mod tests {
 		a.selection = Some(Selection::Heading(proj("/r/empty")));
 		assert_eq!(a.on_key(ch('K')), [Effect::Save]);
 		assert_eq!(a.state.projects[0].path, PathBuf::from("/r/empty"));
+	}
+
+	#[test]
+	fn alt_j_and_k_reorder_like_shift() {
+		let alt = |c| KeyEvent::new(KeyCode::Char(c), KeyModifiers::ALT);
+		let mut a = app();
+		select(&mut a, "squad clone");
+		assert_eq!(a.on_key(alt('k')), [Effect::Save]);
+		let names: Vec<_> = a.state.sessions.iter().map(|s| s.name.as_str()).collect();
+		assert_eq!(names, ["confluence", "squad clone", "vet partner"]);
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+		a.selection = Some(Selection::Heading(proj("/r/empty")));
+		assert_eq!(a.on_key(alt('k')), [Effect::Save]);
+		assert_eq!(a.state.projects[0].path, PathBuf::from("/r/empty"));
+		assert_eq!(a.on_key(alt('j')), [Effect::Save]);
+		assert_eq!(a.state.projects[1].path, PathBuf::from("/r/empty"));
 	}
 
 	#[test]

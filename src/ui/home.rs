@@ -153,7 +153,7 @@ fn draw_heading_preview(f: &mut Frame, app: &App, group: &Group, content: Rect) 
 	};
 	let mut hints = vec![("tab", toggle), ("n", "new session")];
 	if matches!(group, Group::Project(_)) {
-		hints.push(("J/K", "move"));
+		hints.push(("M-j/k", "move"));
 	}
 	let mut keys = Vec::new();
 	for (i, (k, d)) in hints.into_iter().enumerate() {

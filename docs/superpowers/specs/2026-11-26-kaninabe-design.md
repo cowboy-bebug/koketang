@@ -304,8 +304,8 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 | `n` | anywhere else | new global session |
 | `A` | anywhere | add a project |
 | `r` | session | rename |
-| `J` `K` | session | move within its group |
-| `J` `K` | project heading | move the project |
+| `alt-j` `alt-k` or `J` `K` | session | move within its group |
+| `alt-j` `alt-k` or `J` `K` | project heading | move the project |
 | `/` | lists | filter by name, project or branch |
 | `ctrl-j` `ctrl-k` | while typing a filter | move through the matches without leaving the filter |
 | `s` | session | open a shell in the session's directory |
