@@ -457,6 +457,25 @@ fn dialogs_have_breathing_room() {
 }
 
 #[test]
+fn clean_worktrees_show_no_diff() {
+    let mut app = fixture();
+    let id = app.state.sessions[2].id;
+    app.stats.insert(id, (0, 0));
+    let lines = render(&app, 120, 40);
+    let details = lines
+        .iter()
+        .map(|l| l.chars().take(42).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!details.contains("diff "), "{details}");
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    let lines = render(&app, 160, 30);
+    let row = lines.iter().find(|l| l.contains("vet partner")).unwrap();
+    assert!(!row.contains("+0"), "{row}");
+}
+
+#[test]
 fn long_input_scrolls_to_cursor() {
     let mut app = fixture();
     let path = format!("~/{}the-end", "deep/".repeat(20));

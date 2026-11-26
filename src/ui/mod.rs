@@ -181,12 +181,12 @@ pub fn session_glyph(app: &App, s: &Session) -> (String, Style) {
 
 pub fn diff_spans(stats: Option<&(u32, u32)>) -> Vec<Span<'static>> {
     match stats {
-        Some((a, d)) => vec![
+        Some((a, d)) if (*a, *d) != (0, 0) => vec![
             Span::styled(format!("+{a}"), Style::new().fg(Color::Green)),
             Span::raw(" "),
             Span::styled(format!("−{d}"), Style::new().fg(Color::Red)),
         ],
-        None => vec![],
+        _ => vec![],
     }
 }
 

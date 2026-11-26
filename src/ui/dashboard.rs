@@ -179,6 +179,7 @@ fn cells(app: &App, labels: &HashMap<PathBuf, String>, s: &Session) -> Cells {
                 Col::Diff => app
                     .stats
                     .get(&s.id)
+                    .filter(|&&(a, d)| (a, d) != (0, 0))
                     .map(|(a, d)| format!("+{a} −{d}"))
                     .unwrap_or_default(),
                 Col::Pr => app.prs.get(&s.id).cloned().unwrap_or_default(),
