@@ -25,6 +25,7 @@ use crate::{cost, format, git, picker, rows, ui, usage};
 
 const SCAN_DEPTH: usize = 6;
 const SCAN_BUDGET: Duration = Duration::from_secs(3);
+const FRAME: Duration = Duration::from_millis(125);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
@@ -503,7 +504,10 @@ impl Runtime {
 			Msg::Statuses(map) => self.app.statuses = map,
 			Msg::Costs(map) => self.app.costs = map,
 			Msg::Usage(map) => self.app.usage = map,
-			Msg::Repos(repos) => self.app.repos = repos,
+			Msg::Repos(repos) => {
+				self.app.repos = repos;
+				self.app.scanning = false;
+			}
 			Msg::Live(live) => {
 				if lifecycle::reconcile(&mut self.app.state, &live, &self.app.creating) {
 					self.save();
@@ -650,7 +654,9 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
 	let ctx = Arc::new(ctx);
 	let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
 	let targets = Arc::new(Mutex::new(PollTargets::default()));
-	let app = App::new(state, cwd, ctx.home.clone());
+	let mut app = App::new(state, cwd, ctx.home.clone());
+	app.animations = ctx.config.animations;
+	app.scanning = true;
 	{
 		let mut t = targets.lock().unwrap();
 		t.sessions = poll_sessions(&app.state, &app.creating);
@@ -678,7 +684,13 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
 fn event_loop(terminal: &mut DefaultTerminal, rt: &mut Runtime, rx: &Receiver<Msg>) -> Result<()> {
 	let mut last_draw = Instant::now() - Duration::from_secs(10);
 	let mut dirty = true;
+	let mut last_frame = Instant::now();
 	while !rt.quit {
+		if rt.app.animating() && last_frame.elapsed() >= FRAME {
+			rt.app.frame += 1;
+			last_frame = Instant::now();
+			dirty = true;
+		}
 		let size = terminal.size()?;
 		let area = Rect::new(0, 0, size.width, size.height);
 		rt.publish_targets(area);
@@ -692,7 +704,12 @@ fn event_loop(terminal: &mut DefaultTerminal, rt: &mut Runtime, rx: &Receiver<Ms
 			rt.message(terminal, msg)?;
 			dirty = true;
 		}
-		if event::poll(Duration::from_millis(100))? {
+		let wait = if rt.app.animating() {
+			Duration::from_millis(30)
+		} else {
+			Duration::from_millis(100)
+		};
+		if event::poll(wait)? {
 			match event::read()? {
 				Event::Key(key) => {
 					for e in rt.app.on_key(key) {

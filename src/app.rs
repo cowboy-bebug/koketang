@@ -11,6 +11,7 @@ use crate::lifecycle::KillPlan;
 use crate::picker;
 
 pub const PICKER_ROWS: usize = 8;
+pub const INTRO_FRAMES: u64 = 10;
 use crate::rows::{self, Row, SortBy};
 use crate::state::{Group, Session, State};
 use crate::status::Status;
@@ -69,6 +70,9 @@ pub struct App {
 	pub filter: Option<LineInput>,
 	pub filter_editing: bool,
 	pub tabs_focused: bool,
+	pub animations: bool,
+	pub frame: u64,
+	pub scanning: bool,
 	pub collapsed: HashSet<Group>,
 	pub sort: SortBy,
 	pub message: Option<(String, i64)>,
@@ -107,6 +111,9 @@ impl App {
 			filter: None,
 			filter_editing: false,
 			tabs_focused: false,
+			animations: false,
+			frame: 0,
+			scanning: false,
 			collapsed: HashSet::new(),
 			sort: SortBy::Status,
 			message: None,
@@ -210,6 +217,21 @@ impl App {
 
 	pub fn open_kill_confirm(&mut self, id: Uuid, plan: KillPlan) {
 		self.dialog = Some(Dialog::ConfirmKill { id, plan });
+	}
+
+	pub fn animating(&self) -> bool {
+		if !self.animations {
+			return false;
+		}
+		self.frame < INTRO_FRAMES
+			|| self.scanning
+			|| !self.creating.is_empty()
+			|| self.state.sessions.iter().any(|s| {
+				matches!(
+					rows::glyph(s, self.statuses.get(&s.id)),
+					rows::Glyph::Running | rows::Glyph::Waiting
+				)
+			})
 	}
 
 	fn after(&mut self, f: impl FnOnce(&mut Self)) -> Vec<Effect> {
@@ -461,6 +483,7 @@ impl App {
 					input: LineInput::default(),
 					selected: 0,
 				});
+				self.scanning = true;
 				out.push(Effect::ScanRepos);
 			}
 			KeyCode::Char('r') => {
@@ -1176,6 +1199,45 @@ mod tests {
 		assert!(a.state.session(v).is_none());
 		assert!(a.stats.is_empty() && a.prs.is_empty() && a.previews.is_empty());
 		assert!(a.costs.is_empty() && a.usage.is_empty());
+	}
+
+	#[test]
+	fn animating_only_while_something_moves() {
+		let mut a = app();
+		assert!(!a.animating());
+		a.animations = true;
+		assert!(a.animating());
+		a.frame = INTRO_FRAMES;
+		assert!(!a.animating());
+		a.scanning = true;
+		assert!(a.animating());
+		a.scanning = false;
+		let v = id(&a, "vet partner");
+		a.creating.insert(v);
+		assert!(a.animating());
+		a.creating.clear();
+		a.statuses.insert(
+			v,
+			Status {
+				activity: Activity::Running,
+				at: 1,
+				detail: None,
+				pending_tool: None,
+				last_message: None,
+				prompted: true,
+				resume_id: None,
+			},
+		);
+		assert!(a.animating());
+		a.animations = false;
+		assert!(!a.animating());
+	}
+
+	#[test]
+	fn opening_the_picker_marks_scanning() {
+		let mut a = app();
+		a.on_key(ch('A'));
+		assert!(a.scanning);
 	}
 
 	#[test]

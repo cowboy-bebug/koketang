@@ -5,6 +5,7 @@ use ratatui::backend::TestBackend;
 use uuid::Uuid;
 
 use super::*;
+use crate::app::INTRO_FRAMES;
 use crate::app::{Dialog, Screen};
 use crate::input::LineInput;
 use crate::lifecycle::KillPlan;
@@ -895,4 +896,124 @@ fn panel_titles_use_the_text_colour_not_the_border_colour() {
 	assert_eq!(style_of(&app, 140, 30, "$1.80 ─").fg, Some(Color::Reset));
 	app.dialog = Some(Dialog::Help);
 	assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Reset));
+}
+
+fn animated(frame: u64) -> App {
+	let mut app = fixture();
+	app.animations = true;
+	app.frame = frame;
+	app
+}
+
+fn red_cells(app: &App, w: u16) -> usize {
+	let mut t = Terminal::new(TestBackend::new(w, 30)).unwrap();
+	let labels = app.labels();
+	t.draw(|f| draw(f, app, &labels)).unwrap();
+	let buf = t.backend().buffer().clone();
+	(0..6)
+		.flat_map(|y| (0..w).map(move |x| (x, y)))
+		.filter(|&(x, y)| {
+			let c = &buf[(x, y)];
+			c.fg == ratatui::style::Color::Red || c.bg == ratatui::style::Color::Red
+		})
+		.count()
+}
+
+fn icon_rows(app: &App) -> String {
+	screen(&render(app, 140, 30)[1..5])
+}
+
+#[test]
+fn running_sessions_spin() {
+	let a = screen(&render(&animated(INTRO_FRAMES), 120, 30));
+	let b = screen(&render(&animated(INTRO_FRAMES + 1), 120, 30));
+	assert!(a.contains("⠋ squad clone"), "{a}");
+	assert!(b.contains("⠙ squad clone"), "{b}");
+	assert!(!a.contains("● squad clone"));
+	let still = screen(&render(&fixture(), 120, 30));
+	assert!(still.contains("● squad clone"), "{still}");
+}
+
+#[test]
+fn starting_sessions_spin() {
+	let mut app = animated(INTRO_FRAMES);
+	let id = app.state.sessions[4].id;
+	app.creating.insert(id);
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("⠋ vet radar dive"), "{s}");
+}
+
+#[test]
+fn waiting_sessions_pulse() {
+	use ratatui::style::Modifier;
+	let on = style_of(&animated(INTRO_FRAMES), 120, 30, "◆ wording");
+	let off = style_of(&animated(INTRO_FRAMES + 4), 120, 30, "◆ wording");
+	assert_ne!(
+		on.add_modifier.contains(Modifier::BOLD),
+		off.add_modifier.contains(Modifier::BOLD)
+	);
+}
+
+#[test]
+fn mascot_rises_out_of_the_pot_on_load() {
+	assert_eq!(red_cells(&animated(0), 140), 0);
+	let mid = red_cells(&animated(INTRO_FRAMES / 2), 140);
+	let done = red_cells(&animated(INTRO_FRAMES), 140);
+	assert!(mid > 0 && mid < done, "{mid} {done}");
+}
+
+#[test]
+fn mascot_bubbles_while_running_and_snaps_while_waiting() {
+	let mut running = animated(INTRO_FRAMES);
+	let ids: Vec<Uuid> = running.state.sessions.iter().map(|s| s.id).collect();
+	running.statuses.remove(&ids[2]);
+	running.statuses.remove(&ids[5]);
+	let frames: Vec<String> = (0..8)
+		.map(|i| {
+			running.frame = INTRO_FRAMES + i;
+			icon_rows(&running)
+		})
+		.collect();
+	assert!(
+		frames.windows(2).any(|w| w[0] != w[1]),
+		"bubbles never move"
+	);
+	assert!(frames.iter().any(|f| f.contains('▀') || f.contains('▄')));
+
+	let waiting = |i| icon_rows(&animated(INTRO_FRAMES + i));
+	assert_ne!(waiting(0), waiting(4), "claws never snap");
+}
+
+#[test]
+fn mascot_is_still_when_idle_or_animations_are_off() {
+	let mut idle = animated(INTRO_FRAMES);
+	idle.statuses.clear();
+	for s in &mut idle.state.sessions {
+		s.paused = true;
+	}
+	let a = icon_rows(&idle);
+	idle.frame += 5;
+	assert_eq!(a, icon_rows(&idle));
+	let off = fixture();
+	assert_eq!(icon_rows(&off), {
+		let mut f = fixture();
+		f.frame = 3;
+		icon_rows(&f)
+	});
+	assert!(red_cells(&off, 140) > 0);
+}
+
+#[test]
+fn picker_says_scanning_until_repos_arrive() {
+	let mut app = animated(INTRO_FRAMES);
+	app.scanning = true;
+	app.dialog = Some(Dialog::AddProject {
+		input: LineInput::default(),
+		selected: 0,
+	});
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("⠋ scanning…"), "{s}");
+	app.scanning = false;
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("no matching repos"), "{s}");
 }

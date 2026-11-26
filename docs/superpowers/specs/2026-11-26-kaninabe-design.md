@@ -260,6 +260,21 @@ vanish on one of the two kinds of theme).
 - Green and red are running and diff added and removed. Magenta is the model.
 - Dark grey (bright black) is metadata, borders and paused sessions.
 
+### Animation
+
+Animation only says that something is happening, and stops when nothing is.
+Frames advance about 8 times a second, and only while the intro plays, a
+session is running, waiting, starting or stopping, or the picker is
+scanning. `animations = false` in `config.toml` turns all of it off.
+
+- On load the crab rises out of the pot, snaps its claws twice and settles.
+- While any session runs, bubbles rise beside the crab; while one is waiting
+  on the user, its claws snap open and shut; otherwise it sits still.
+- Running sessions show a braille spinner instead of `●`, and starting or
+  stopping sessions show it dimmed instead of `…`.
+- Waiting sessions pulse between bold and normal.
+- The add-project picker shows `⠋ scanning…` until the repo scan lands.
+
 ## Keys
 
 | Key | Where | Action |

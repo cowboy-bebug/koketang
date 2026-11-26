@@ -101,12 +101,26 @@ pub fn pad_left(s: &str, width: usize) -> String {
 	format!("{}{t}", " ".repeat(width.saturating_sub(w)))
 }
 
+const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+pub fn spinner(app: &App) -> &'static str {
+	SPINNER[(app.frame % SPINNER.len() as u64) as usize]
+}
+
 pub fn session_glyph(app: &App, s: &Session) -> (String, Style) {
 	if app.creating.contains(&s.id) {
-		return ("…".into(), dim());
+		let c = if app.animations { spinner(app) } else { "…" };
+		return (c.into(), dim());
 	}
 	let g = rows::glyph(s, app.statuses.get(&s.id));
-	(g.char().to_string(), glyph_style(g))
+	let style = glyph_style(g);
+	match g {
+		Glyph::Running if app.animations => (spinner(app).into(), style),
+		Glyph::Waiting if app.animations && (app.frame / 4) % 2 == 1 => {
+			(g.char().to_string(), style.remove_modifier(Modifier::BOLD))
+		}
+		_ => (g.char().to_string(), style),
+	}
 }
 
 pub fn diff_spans(stats: Option<&(u32, u32)>) -> Vec<Span<'static>> {

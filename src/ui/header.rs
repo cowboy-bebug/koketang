@@ -5,7 +5,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{context_style, dim, glyph_style, logo, panel};
-use crate::app::App;
+use crate::app::{App, INTRO_FRAMES};
 use crate::cost;
 use crate::format::{ago, now};
 use crate::rows::{self, Glyph};
@@ -19,34 +19,75 @@ const LOGO: [&str; 4] = [
 	r"|_\_\ \__,_| |_||_| |_| |_||_| \__,_| |_.__/ \___|",
 ];
 
-const ICON: [&str; 8] = [
+const CRAB: [&str; 4] = [
 	".RR............RR.",
 	"R..R..........R..R",
 	".RR...RRRRRR...RR.",
 	"...R.RRKRRKRR.R...",
+];
+const SNAP: &str = ".RR............RR.";
+const POT: [&str; 4] = [
 	"PPPPPPPPPPPPPPPPPP",
 	".PPPPPPPPPPPPPPPP.",
 	"..PPPPPPPPPPPPPP..",
 	"...PPPPPPPPPPPP...",
 ];
-const ICON_W: u16 = ICON[0].len() as u16;
+const ICON_W: u16 = POT[0].len() as u16;
+const RISE: [usize; INTRO_FRAMES as usize] = [4, 4, 3, 3, 2, 2, 1, 0, 0, 0];
+const BUBBLE_COLS: [usize; 2] = [4, 13];
 
 fn pixel(c: u8) -> Option<Color> {
 	match c {
 		b'R' => Some(Color::Red),
 		b'K' => Some(Color::Black),
 		b'P' => Some(Color::DarkGray),
+		b'O' => Some(Color::Reset),
 		_ => None,
 	}
 }
 
-fn icon() -> Vec<Line<'static>> {
-	ICON.chunks(2)
+fn busy(app: &App, g: Glyph) -> bool {
+	app.state
+		.sessions
+		.iter()
+		.any(|s| rows::glyph(s, app.statuses.get(&s.id)) == g)
+}
+
+fn frame(app: &App) -> Vec<Vec<u8>> {
+	let mut grid: Vec<Vec<u8>> = vec![vec![b'.'; ICON_W as usize]; 4];
+	grid.extend(POT.iter().map(|r| r.as_bytes().to_vec()));
+	let f = app.frame;
+	let intro = app.animations && f < INTRO_FRAMES;
+	let (rise, snap) = if intro {
+		(RISE[f as usize], f == 7 || f == 9)
+	} else {
+		let snap = app.animations && busy(app, Glyph::Waiting) && (f / 4) % 2 == 0;
+		(0, snap)
+	};
+	for (r, row) in CRAB.iter().enumerate() {
+		let y = r + rise;
+		if y < 4 {
+			let row = if snap && r == 1 { SNAP } else { row };
+			grid[y] = row.as_bytes().to_vec();
+		}
+	}
+	if app.animations && !intro && busy(app, Glyph::Running) {
+		for (i, col) in BUBBLE_COLS.iter().enumerate() {
+			let y = 3 - ((f / 2 + i as u64 * 2) % 4) as usize;
+			grid[y][*col] = b'O';
+		}
+	}
+	grid
+}
+
+fn icon(app: &App) -> Vec<Line<'static>> {
+	frame(app)
+		.chunks(2)
 		.map(|pair| {
 			let spans = pair[0]
-				.bytes()
-				.zip(pair[1].bytes())
-				.map(|(t, b)| match (pixel(t), pixel(b)) {
+				.iter()
+				.zip(pair[1].iter())
+				.map(|(&t, &b)| match (pixel(t), pixel(b)) {
 					(None, None) => Span::raw(" "),
 					(Some(t), None) => Span::styled("▀", Style::new().fg(t).bg(Color::Reset)),
 					(None, Some(b)) => Span::styled("▄", Style::new().fg(b).bg(Color::Reset)),
@@ -163,7 +204,7 @@ pub fn draw(f: &mut Frame, app: &App, area: Rect) {
 			right_w += ICON_W + 2;
 			let x = right.x - ICON_W - 2;
 			f.render_widget(
-				Paragraph::new(icon()),
+				Paragraph::new(icon(app)),
 				Rect::new(x, inner.y, ICON_W, inner.height),
 			);
 		}

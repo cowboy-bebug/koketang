@@ -3,12 +3,28 @@ use std::path::{Component, Path, PathBuf};
 use anyhow::Context;
 use serde::Deserialize;
 
-#[derive(Deserialize, Default, Debug, Clone)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct Config {
 	#[serde(default)]
 	pub branch_prefix: String,
+	#[serde(default = "yes")]
+	pub animations: bool,
 	#[serde(default, rename = "project")]
 	pub projects: Vec<ProjectConfig>,
+}
+
+fn yes() -> bool {
+	true
+}
+
+impl Default for Config {
+	fn default() -> Self {
+		Config {
+			branch_prefix: String::new(),
+			animations: true,
+			projects: Vec::new(),
+		}
+	}
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -113,6 +129,15 @@ branch_prefix = "me/"
 		let c = Config::load(Path::new("/nonexistent/kaninabe/config.toml")).unwrap();
 		assert_eq!(c.branch_prefix, "");
 		assert!(c.projects.is_empty());
+	}
+
+	#[test]
+	fn animations_default_on_and_can_be_turned_off() {
+		assert!(Config::default().animations);
+		let c: Config = toml::from_str("").unwrap();
+		assert!(c.animations);
+		let c: Config = toml::from_str("animations = false").unwrap();
+		assert!(!c.animations);
 	}
 
 	#[test]

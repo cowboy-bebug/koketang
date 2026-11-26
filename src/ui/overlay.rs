@@ -243,10 +243,12 @@ fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected
 	let matches = app.picker_matches(&input.text);
 	let mut lines = vec![Line::raw(pad(&shown, room)), Line::default()];
 	if matches.is_empty() {
-		lines.push(Line::styled(
-			pad("no matching repos, enter adds the typed path", room),
-			dim(),
-		));
+		let note = if app.scanning {
+			format!("{} scanning…", super::spinner(app))
+		} else {
+			"no matching repos, enter adds the typed path".to_string()
+		};
+		lines.push(Line::styled(pad(&note, room), dim()));
 	}
 	for (i, m) in matches.iter().enumerate() {
 		let (shown, skipped) = keep_end(m, room.saturating_sub(2));
