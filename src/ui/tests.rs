@@ -257,7 +257,7 @@ fn dashboard_waiting_first() {
 	assert!(s.contains("● 2 running"), "{s}");
 	assert!(s.contains("◆ 2 waiting"));
 	assert!(s.contains("○ 2 idle"));
-	assert!(s.contains("‖ 1 paused"));
+	assert!(s.contains("◌ 1 paused"));
 	assert!(s.contains("+214 −37   1 PRs"), "{s}");
 	let paused = lines
 		.iter()
@@ -700,7 +700,7 @@ fn header_shows_logo_counts_and_cost() {
 	assert!(header.contains("7 sessions in 4 projects"), "{header}");
 	assert!(header.contains("● 2 running"), "{header}");
 	assert!(header.contains("◆ 2 waiting"), "{header}");
-	assert!(header.contains("‖ 1 paused"), "{header}");
+	assert!(header.contains("◌ 1 paused"), "{header}");
 	assert!(header.contains("$1.25"), "{header}");
 }
 
@@ -725,7 +725,7 @@ fn crab_is_red() {
 fn header_drops_the_icon_before_the_counts() {
 	let lines = render(&fixture(), 120, 30);
 	let header = screen(&lines[..6]);
-	assert!(header.contains("‖ 1 paused"), "{header}");
+	assert!(header.contains("◌ 1 paused"), "{header}");
 	assert!(!header.contains("▄▀▀▄"), "{header}");
 	assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
 }
@@ -1098,4 +1098,61 @@ fn filter_line_hints_ctrl_j_and_k() {
 	let lines = render(&app, 120, 30);
 	assert!(lines[29].contains("/vet"), "{}", lines[29]);
 	assert!(lines[29].contains("C-j C-k move"), "{}", lines[29]);
+}
+
+#[test]
+fn list_width_scales_with_the_window() {
+	let col = |w: u16| {
+		let lines = render(&fixture(), w, 30);
+		lines[7]
+			.chars()
+			.enumerate()
+			.filter(|(_, c)| *c == '┌')
+			.map(|(i, _)| i)
+			.nth(1)
+	};
+	assert_eq!(col(120), Some(36));
+	assert_eq!(col(160), Some(48));
+	assert_eq!(col(220), Some(50));
+	assert_eq!(
+		preview_area(Rect::new(0, 0, 160, 30)).map(|r| r.x),
+		Some(50)
+	);
+}
+
+#[test]
+fn groups_are_separated_by_a_blank_line() {
+	let lines = render(&fixture(), 120, 30);
+	let list = |l: &String| l.chars().skip(1).take(34).collect::<String>();
+	let heading = lines
+		.iter()
+		.position(|l| list(l).contains("▾ consultation"))
+		.unwrap();
+	assert_eq!(
+		list(&lines[heading - 1]).trim(),
+		"",
+		"{}",
+		lines[heading - 1]
+	);
+	let first = lines
+		.iter()
+		.position(|l| list(l).contains("▾ global"))
+		.unwrap();
+	assert_eq!(first, 8, "no gap above the first group");
+}
+
+#[test]
+fn selection_stays_visible_with_group_gaps() {
+	let mut app = fixture();
+	let last = app
+		.state
+		.sessions
+		.iter()
+		.find(|s| s.name == "ezyvet-deepdive")
+		.unwrap()
+		.id;
+	app.selection = Some(crate::app::Selection::Session(last));
+	app.sync_selection();
+	let s = screen(&render(&app, 120, 16));
+	assert!(s.contains("◌ ezyvet-deepdive"), "{s}");
 }

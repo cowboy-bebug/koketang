@@ -175,7 +175,7 @@ name on the left and the number of waiting sessions on the right.
   enter attach  ·  n new  ·  r rename  ·  d dashboard  ·  / filter  ·  ? help
 ```
 
-- Status glyphs are `●` running, `◆` waiting, `○` idle and `‖` paused.
+- Status glyphs are `●` running, `◆` waiting, `○` idle and `◌` paused.
 - Headings show `▾` when open and `▸` when collapsed, so the label never
   moves.
 - The cursor starts on the first session. With a heading selected, the
@@ -184,6 +184,8 @@ name on the left and the number of waiting sessions on the right.
   `n start a session  ·  A add a project`.
 - On a terminal narrower than 100 columns the preview box is hidden and the
   sessions box takes the full width.
+- The sessions box takes about 30% of the width, between 36 and 50 columns,
+  and a blank line separates each group from the one above it.
 - A tab strip sits between the header and the panels, reading `1 home   2
   dashboard`. It works like a row above the list. `k` at the top of the list
   moves the cursor onto it, `h` and `l` then switch tabs, and `j` goes back
@@ -220,7 +222,7 @@ The box title shows the session count and the sort order. Waiting sessions sort 
 ```
  kaninabe                                                     ◆ 1 waiting
  ┌ dashboard [3] · sort status ──────────────────────────────────────────────────────────┐
- │ ● 1 running   ◆ 1 waiting   ○ 1 idle   ‖ 0 paused    +270 −48   1 PR   $3.17        │
+ │ ● 1 running   ◆ 1 waiting   ○ 1 idle   ◌ 0 paused    +270 −48   1 PR   $3.17        │
  │ ───────────────────────────────────────────────────────────────────────────────────── │
  │    NAME             REPO          BRANCH            DIFF      PR    COST   AGE  ACTIVE  LAST │
  │ ◆  vet partner      consultation  elim/vet-partner  +214 −37  !961  $1.80  1d   3m      Do you want…│

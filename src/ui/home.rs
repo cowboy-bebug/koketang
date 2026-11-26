@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
-	LIST_WIDTH, WAITING, context_style, diff_spans, dim, heading, highlight, key, model, name, pad,
+	WAITING, context_style, diff_spans, dim, heading, highlight, key, list_width, model, name, pad,
 	pad_left, panel, pr, session_glyph,
 };
 use crate::app::{App, Selection};
@@ -37,7 +37,7 @@ pub fn draw(
 	let empty = app.state.sessions.is_empty() && app.state.projects.is_empty();
 	let preview = preview.filter(|_| !empty);
 	let list_w = if preview.is_some() {
-		LIST_WIDTH
+		list_width(body.width)
 	} else {
 		body.width
 	};
@@ -52,9 +52,9 @@ pub fn draw(
 	draw_list(f, app, inner);
 	if let Some(content) = preview {
 		let outer = Rect::new(
-			body.x + LIST_WIDTH,
+			body.x + list_w,
 			body.y,
-			body.width.saturating_sub(LIST_WIDTH),
+			body.width.saturating_sub(list_w),
 			body.height,
 		);
 		draw_preview(f, app, labels, outer, content);
@@ -65,23 +65,26 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
 	let rows = app.visible_rows();
 	let height = area.height as usize;
 	let selected = app.selected_index();
-	let offset = selected.map_or(0, |i| (i + 1).saturating_sub(height));
 	let width = area.width as usize;
-	let lines: Vec<Line> = rows
-		.iter()
-		.enumerate()
-		.skip(offset)
-		.take(height)
-		.map(|(i, row)| {
-			let line = row_line(app, row, width);
-			if Some(i) == selected && !app.tabs_focused && app.git.is_none() {
+	let mut lines: Vec<Line> = Vec::new();
+	let mut selected_line = 0;
+	for (i, row) in rows.iter().enumerate() {
+		if i > 0 && matches!(row, Row::Heading { .. }) {
+			lines.push(Line::default());
+		}
+		let line = row_line(app, row, width);
+		if Some(i) == selected {
+			selected_line = lines.len();
+			if !app.tabs_focused && app.git.is_none() {
 				let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
-				Line::styled(pad(&text, width), highlight())
-			} else {
-				line
+				lines.push(Line::styled(pad(&text, width), highlight()));
+				continue;
 			}
-		})
-		.collect();
+		}
+		lines.push(line);
+	}
+	let offset = (selected_line + 1).saturating_sub(height);
+	let lines: Vec<Line> = lines.into_iter().skip(offset).take(height).collect();
 	f.render_widget(Paragraph::new(lines), area);
 }
 

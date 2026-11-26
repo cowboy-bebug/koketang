@@ -18,7 +18,9 @@ use crate::format::{now, truncate};
 use crate::rows::{self, Glyph};
 use crate::state::Session;
 
-pub const LIST_WIDTH: u16 = 36;
+pub fn list_width(total: u16) -> u16 {
+	(total * 3 / 10).clamp(36, 50)
+}
 pub const PREVIEW_MIN_WIDTH: u16 = 100;
 pub const FLASH_SECS: i64 = 5;
 
@@ -166,9 +168,9 @@ pub fn preview_area(size: Rect) -> Option<Rect> {
 	}
 	let body = areas(size).body;
 	let r = Rect::new(
-		body.x + LIST_WIDTH + 2,
+		body.x + list_width(size.width) + 2,
 		body.y + 1,
-		body.width.saturating_sub(LIST_WIDTH + 4),
+		body.width.saturating_sub(list_width(size.width) + 4),
 		body.height.saturating_sub(2),
 	);
 	(r.width > 0 && r.height > 0).then_some(r)

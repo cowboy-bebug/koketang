@@ -77,7 +77,7 @@ const RIGHT: [Section; 4] = [
 		&[
 			("●", "running"),
 			("◆", "waiting for you"),
-			("○ ‖", "idle, paused"),
+			("○ ◌", "idle, paused"),
 			("…", "starting or stopping"),
 		],
 	),
