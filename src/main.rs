@@ -121,6 +121,9 @@ fn start() -> Result<ExitCode> {
 		conf: paths.tmux_conf.clone(),
 	};
 	tmux.write_conf()?;
+	if let Err(e) = tmux.reload_conf() {
+		log::warn!("reloading tmux.conf: {e:#}");
+	}
 	write_hook_settings(&paths.claude_settings, &std::env::current_exe()?)?;
 
 	let live = tmux.live_sessions()?;

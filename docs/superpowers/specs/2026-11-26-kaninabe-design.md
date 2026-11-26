@@ -496,8 +496,13 @@ time, order within its group and whether it is paused. Writes are atomic
 
 kaninabe always runs tmux as `tmux -L kaninabe -f <generated tmux.conf>`, a
 private server that never touches the user's own tmux. The generated config
-turns the status bar off, removes the prefix key, binds `ctrl-q` to
-`detach-client`, sets `escape-time 0`, and sets a generous history limit.
+removes the prefix key, binds `ctrl-q` to `detach-client`, sets `escape-time
+0`, and sets a generous history limit. It also puts a one-line status bar at
+the top of every attached session, so it never looks like a bare Claude. The
+bar shows a `kaninabe` badge, the session name and project (and `shell` in
+the shell window) on the left, and `ctrl-q detach` on the right. Attaching
+sets the label, and kaninabe reloads the config into a running server at
+startup.
 
 ## Decided by the author
 

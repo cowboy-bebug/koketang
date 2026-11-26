@@ -3,7 +3,14 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-pub const TMUX_CONF: &str = "set -g status off
+pub const TMUX_CONF: &str = "set -g status on
+set -g status-position top
+set -g status-style \"bg=default,fg=default\"
+set -g status-left-length 120
+set -g status-left \"#[fg=black,bg=yellow,bold] kaninabe #[default] #{@kn_label}#{?#{==:#{window_index},1}, · shell,} \"
+set -g status-right \"#[fg=brightblack]ctrl-q detach \"
+set -g window-status-format \"\"
+set -g window-status-current-format \"\"
 set -g prefix None
 unbind C-b
 bind -n C-q detach-client
@@ -52,6 +59,22 @@ impl Tmux {
 	pub fn write_conf(&self) -> Result<()> {
 		std::fs::write(&self.conf, TMUX_CONF)
 			.with_context(|| format!("writing {}", self.conf.display()))
+	}
+
+	pub fn reload_conf(&self) -> Result<()> {
+		let conf = self.conf.to_string_lossy();
+		let out = self
+			.command()
+			.args(["source-file", &conf])
+			.output()
+			.context("running tmux")?;
+		if out.status.success() || means_no_server(&String::from_utf8_lossy(&out.stderr)) {
+			return Ok(());
+		}
+		bail!(
+			"tmux source-file failed: {}",
+			String::from_utf8_lossy(&out.stderr).trim()
+		);
 	}
 
 	pub fn new_session(&self, name: &str, cwd: &Path, command: &str) -> Result<()> {
@@ -151,7 +174,7 @@ impl Tmux {
 		Ok(())
 	}
 
-	pub fn attach_command(&self, name: &str, window: u8) -> Command {
+	pub fn attach_command(&self, name: &str, window: u8, label: &str) -> Command {
 		let mut c = self.command();
 		c.args([
 			"set-option",
@@ -160,6 +183,14 @@ impl Tmux {
 			&format!("={name}:0"),
 			"window-size",
 			"latest",
+			";",
+		]);
+		c.args([
+			"set-option",
+			"-t",
+			&format!("={name}:"),
+			"@kn_label",
+			label,
 			";",
 		]);
 		c.args(["select-window", "-t", &format!("={name}:{window}"), ";"]);

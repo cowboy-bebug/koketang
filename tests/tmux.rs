@@ -68,6 +68,9 @@ fn conf_has_exact_lines() {
 	assert!(text.contains("bind -n C-q detach-client\n"));
 	assert!(text.contains("set -g prefix None\n"));
 	assert!(text.contains("set -g focus-events on\n"));
+	assert!(text.contains("set -g status on\n"));
+	assert!(text.contains("set -g status-position top\n"));
+	assert!(text.contains("ctrl-q detach"));
 }
 
 #[test]
@@ -169,7 +172,7 @@ fn attach_command_shape() {
 		socket: "s".into(),
 		conf: PathBuf::from("/c/tmux.conf"),
 	};
-	let cmd = t.attach_command("kn-aaaa", 1);
+	let cmd = t.attach_command("kn-aaaa", 1, "vet partner · consultation");
 	assert_eq!(cmd.get_program(), "tmux");
 	let args: Vec<_> = cmd
 		.get_args()
@@ -189,6 +192,12 @@ fn attach_command_shape() {
 			"window-size",
 			"latest",
 			";",
+			"set-option",
+			"-t",
+			"=kn-aaaa:",
+			"@kn_label",
+			"vet partner · consultation",
+			";",
 			"select-window",
 			"-t",
 			"=kn-aaaa:1",
@@ -204,4 +213,70 @@ fn attach_command_shape() {
 #[test]
 fn available_finds_tmux() {
 	assert!(tmux::available());
+}
+
+#[test]
+fn status_bar_names_the_session() {
+	let g = setup();
+	g.tmux.new_session("kn-ffff", &g.cwd, "sleep 30").unwrap();
+	let tmux = |args: &[&str]| {
+		let out = std::process::Command::new("tmux")
+			.args(["-L", &g.tmux.socket])
+			.args(args)
+			.output()
+			.unwrap();
+		String::from_utf8_lossy(&out.stdout).into_owned()
+	};
+	tmux(&[
+		"set-option",
+		"-t",
+		"=kn-ffff:",
+		"@kn_label",
+		"vet partner · consultation",
+	]);
+	let left = tmux(&[
+		"display-message",
+		"-p",
+		"-t",
+		"=kn-ffff:0",
+		"#{E:status-left}",
+	]);
+	assert!(left.contains("kaninabe"), "{left}");
+	assert!(left.contains("vet partner · consultation"), "{left}");
+	assert!(!left.contains("shell"), "{left}");
+	g.tmux.ensure_shell_window("kn-ffff", &g.cwd).unwrap();
+	let shell = tmux(&[
+		"display-message",
+		"-p",
+		"-t",
+		"=kn-ffff:1",
+		"#{E:status-left}",
+	]);
+	assert!(shell.contains("shell"), "{shell}");
+}
+
+#[test]
+fn reload_conf_updates_a_running_server() {
+	let g = setup();
+	g.tmux.new_session("kn-gggg", &g.cwd, "sleep 30").unwrap();
+	let status = || {
+		let out = std::process::Command::new("tmux")
+			.args(["-L", &g.tmux.socket, "show-options", "-gv", "status"])
+			.output()
+			.unwrap();
+		String::from_utf8_lossy(&out.stdout).trim().to_string()
+	};
+	std::process::Command::new("tmux")
+		.args(["-L", &g.tmux.socket, "set-option", "-g", "status", "off"])
+		.status()
+		.unwrap();
+	assert_eq!(status(), "off");
+	g.tmux.reload_conf().unwrap();
+	assert_eq!(status(), "on");
+}
+
+#[test]
+fn reload_conf_without_a_server_is_fine() {
+	let g = setup();
+	g.tmux.reload_conf().unwrap();
 }

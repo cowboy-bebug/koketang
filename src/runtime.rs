@@ -21,7 +21,7 @@ use crate::lifecycle::{self, Created, Ctx, KillPlan};
 use crate::pr::{self, Forge};
 use crate::state::{Group, Session, State};
 use crate::status::{self, Status};
-use crate::{cost, format, git, picker, ui};
+use crate::{cost, format, git, picker, rows, ui};
 
 const SCAN_DEPTH: usize = 6;
 const SCAN_BUDGET: Duration = Duration::from_secs(3);
@@ -380,7 +380,12 @@ impl Runtime {
 				1
 			}
 		};
-		suspend(terminal, self.ctx.tmux.attach_command(&name, index))?;
+		let label = format!(
+			"{} · {}",
+			s.name,
+			rows::group_label(&s.group, &self.app.labels())
+		);
+		suspend(terminal, self.ctx.tmux.attach_command(&name, index, &label))?;
 		self.bump_resize();
 		Ok(())
 	}
