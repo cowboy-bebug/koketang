@@ -199,6 +199,118 @@ pub fn shortstat(worktree: &Path, base: &str) -> Result<(u32, u32)> {
 	Ok((count("insertion") + added, count("deletion")))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+	pub code: String,
+	pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Commit {
+	pub hash: String,
+	pub subject: String,
+	pub ahead: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GitStatus {
+	pub branch: String,
+	pub base: String,
+	pub ahead: usize,
+	pub untracked: Vec<String>,
+	pub changes: Vec<Change>,
+	pub commits: Vec<Commit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Item {
+	Commit(String),
+	Change(String),
+	Untracked(String),
+}
+
+fn commits(worktree: &Path, range: &[&str], ahead: bool) -> Result<Vec<Commit>> {
+	let mut args = vec!["log", "--format=%h%x1f%s"];
+	args.extend_from_slice(range);
+	Ok(ok(worktree, &args)?
+		.lines()
+		.filter_map(|l| l.split_once('\x1f'))
+		.map(|(h, s)| Commit {
+			hash: h.to_string(),
+			subject: s.to_string(),
+			ahead,
+		})
+		.collect())
+}
+
+pub fn status(worktree: &Path, base: &str, base_limit: usize) -> Result<GitStatus> {
+	let mb = merge_base(worktree, base)?;
+	let branch = ok(worktree, &["rev-parse", "--abbrev-ref", "HEAD"])?;
+	let porcelain = ok(
+		worktree,
+		&["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+	)?;
+	let mut untracked = Vec::new();
+	let mut changes = Vec::new();
+	let mut entries = porcelain.split('\0').filter(|e| e.len() > 3);
+	while let Some(e) = entries.next() {
+		let (xy, path) = e.split_at(3);
+		let (x, y) = (xy.as_bytes()[0] as char, xy.as_bytes()[1] as char);
+		if xy.starts_with("??") {
+			untracked.push(path.to_string());
+			continue;
+		}
+		if x == 'R' || x == 'C' {
+			entries.next();
+		}
+		let code = if x != ' ' { x } else { y };
+		changes.push(Change {
+			code: code.to_string(),
+			path: path.to_string(),
+		});
+	}
+	let range = format!("{mb}..HEAD");
+	let mut list = commits(worktree, &[&range], true)?;
+	let ahead = list.len();
+	let limit = format!("-n{base_limit}");
+	list.extend(commits(worktree, &[&limit, &mb], false)?);
+	Ok(GitStatus {
+		branch,
+		base: base.to_string(),
+		ahead,
+		untracked,
+		changes,
+		commits: list,
+	})
+}
+
+fn item_args(item: &Item, color: bool) -> Vec<String> {
+	let color = if color {
+		"--color=always"
+	} else {
+		"--color=auto"
+	};
+	let v: Vec<&str> = match item {
+		Item::Commit(h) => vec!["show", color, "--format=medium", "--patch-with-stat", h],
+		Item::Change(p) => vec!["diff", color, "HEAD", "--", p],
+		Item::Untracked(p) => vec!["diff", color, "--no-index", "--", "/dev/null", p],
+	};
+	v.into_iter().map(String::from).collect()
+}
+
+pub fn detail(worktree: &Path, item: &Item) -> Result<String> {
+	let args = item_args(item, true);
+	let args: Vec<&str> = args.iter().map(String::as_str).collect();
+	let out = run(worktree, &args)?;
+	Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+pub fn item_command(worktree: &Path, item: &Item) -> Command {
+	let mut cmd = Command::new("git");
+	cmd.current_dir(worktree).args(item_args(item, false));
+	cmd
+}
+
 const DIFF_SCRIPT: &str = r#"{ git diff --color=always "$1"; git ls-files -z --others --exclude-standard | xargs -0 -I{} git diff --color=always --no-index -- /dev/null {}; } | $(git var GIT_PAGER)"#;
 
 pub fn diff_command(worktree: &Path, base: &str) -> Result<Command> {

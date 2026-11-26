@@ -194,3 +194,69 @@ fn committing_keeps_the_diff_against_the_fork_point() {
 	let text = String::from_utf8_lossy(&out.stdout);
 	assert!(text.contains("bye") && text.contains("two"), "{text}");
 }
+
+#[test]
+fn status_lists_untracked_changes_and_commits() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/status");
+	kg::worktree_add(&r.work, &wt, "status", "origin/main").unwrap();
+	std::fs::write(wt.join("README"), "bye\n").unwrap();
+	git(&wt, &["commit", "-qam", "say bye"]);
+	std::fs::write(wt.join("README"), "bye again\n").unwrap();
+	std::fs::write(wt.join("NEW"), "new\n").unwrap();
+	let s = kg::status(&wt, "origin/main", 10).unwrap();
+	assert_eq!(s.branch, "status");
+	assert_eq!(s.ahead, 1);
+	assert_eq!(s.untracked, ["NEW"]);
+	assert_eq!(
+		s.changes,
+		[kg::Change {
+			code: "M".into(),
+			path: "README".into()
+		}]
+	);
+	assert_eq!(s.commits[0].subject, "say bye");
+	assert!(s.commits[0].ahead);
+	assert!(s.commits.len() > 1);
+	assert!(s.commits[1..].iter().all(|c| !c.ahead));
+}
+
+#[test]
+fn detail_shows_a_commit_a_change_and_an_untracked_file() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/detail");
+	kg::worktree_add(&r.work, &wt, "detail", "origin/main").unwrap();
+	std::fs::write(wt.join("README"), "bye\n").unwrap();
+	git(&wt, &["commit", "-qam", "say bye"]);
+	std::fs::write(wt.join("README"), "bye again\n").unwrap();
+	std::fs::write(wt.join("NEW"), "fresh line\n").unwrap();
+	let s = kg::status(&wt, "origin/main", 10).unwrap();
+	let plain = |item: kg::Item| strip(&kg::detail(&wt, &item).unwrap());
+	let commit = plain(kg::Item::Commit(s.commits[0].hash.clone()));
+	assert!(commit.contains("Author:"), "{commit}");
+	assert!(
+		commit.contains("say bye") && commit.contains("+bye"),
+		"{commit}"
+	);
+	let change = plain(kg::Item::Change("README".into()));
+	assert!(change.contains("+bye again"), "{change}");
+	let new = plain(kg::Item::Untracked("NEW".into()));
+	assert!(new.contains("+fresh line"), "{new}");
+}
+
+fn strip(s: &str) -> String {
+	let mut out = String::new();
+	let mut chars = s.chars();
+	while let Some(c) = chars.next() {
+		if c == '\u{1b}' {
+			for c in chars.by_ref() {
+				if c.is_ascii_alphabetic() {
+					break;
+				}
+			}
+		} else {
+			out.push(c);
+		}
+	}
+	out
+}
