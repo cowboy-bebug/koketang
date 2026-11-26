@@ -202,7 +202,8 @@ name on the left and the number of waiting sessions on the right.
 ### Git view
 
 `g` on a project session opens a magit-style, read-only git view inside the
-preview box, whose title then reads `preview  git` with `git` underlined. The
+preview box. Its title holds `preview` and `git` as tabs, the active one a
+reverse-video pill like the top tabs. The
 top half lists `Head:` and `Base:` lines, then foldable sections for
 untracked files, changes and recent commits. Recent commits is one log: the
 branch's own commits, a `── <base> ──` divider at the fork point, then the

@@ -830,8 +830,15 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
 		home.add_modifier
 			.contains(ratatui::style::Modifier::BOLD | ratatui::style::Modifier::REVERSED)
 	);
-	assert!(!home.add_modifier.contains(ratatui::style::Modifier::UNDERLINED));
-	assert_eq!(style_of(&app, 120, 30, "dashboard").fg, Some(Color::DarkGray));
+	assert!(
+		!home
+			.add_modifier
+			.contains(ratatui::style::Modifier::UNDERLINED)
+	);
+	assert_eq!(
+		style_of(&app, 120, 30, "dashboard").fg,
+		Some(Color::DarkGray)
+	);
 	assert_eq!(
 		style_of(&app, 120, 30, "◆ vet partner").bg,
 		Some(Color::Cyan)
@@ -1202,4 +1209,21 @@ fn git_detail_draws_a_rule_between_message_and_diff() {
 	assert!(!rule.contains("---"), "{rule}");
 	assert!(!lines.iter().any(|l| l.trim_matches(['│', ' ']) == "---"));
 	assert!(lines.iter().any(|l| l.contains("--- a/README")));
+}
+
+#[test]
+fn preview_and_git_tabs_match_the_top_tabs() {
+	use ratatui::style::{Color, Modifier};
+	let open = with_git_view();
+	let preview = style_of(&open, 140, 40, "preview");
+	assert_eq!(preview.fg, Some(Color::DarkGray));
+	assert!(!preview.add_modifier.contains(Modifier::REVERSED));
+	let closed = fixture();
+	let preview = style_of(&closed, 140, 40, "preview");
+	assert!(
+		preview
+			.add_modifier
+			.contains(Modifier::REVERSED | Modifier::BOLD)
+	);
+	assert!(!preview.add_modifier.contains(Modifier::UNDERLINED));
 }

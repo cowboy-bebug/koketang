@@ -194,17 +194,16 @@ fn draw_preview(
 	let git_open = app.git.as_ref().is_some_and(|g| g.id == s.id);
 	let tab = |label: &'static str, on: bool| {
 		if on {
-			Span::styled(label, heading().add_modifier(Modifier::UNDERLINED))
+			Span::styled(
+				format!(" {label} "),
+				heading().add_modifier(Modifier::REVERSED),
+			)
 		} else {
-			Span::styled(label, dim())
+			Span::styled(format!(" {label} "), dim())
 		}
 	};
 	let title = title_line(vec![
-		vec![
-			tab("preview", !git_open),
-			Span::raw("  "),
-			tab("git", git_open),
-		],
+		vec![tab("preview", !git_open), tab("git", git_open)],
 		vec![Span::styled(s.name.clone(), heading())],
 		s.branch
 			.iter()
