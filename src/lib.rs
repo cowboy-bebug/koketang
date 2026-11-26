@@ -7,6 +7,7 @@ pub mod git;
 pub mod input;
 pub mod lifecycle;
 pub mod paths;
+pub mod picker;
 pub mod pr;
 pub mod rows;
 pub mod runtime;

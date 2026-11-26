@@ -8,6 +8,9 @@ use crate::config::expand_tilde;
 use crate::format::now;
 use crate::input::{LineInput, complete_path};
 use crate::lifecycle::KillPlan;
+use crate::picker;
+
+pub const PICKER_ROWS: usize = 8;
 use crate::rows::{self, Row, SortBy};
 use crate::state::{Group, Session, State};
 use crate::status::Status;
@@ -27,7 +30,7 @@ pub enum Selection {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Dialog {
 	NewSession { group: Group, input: LineInput },
-	AddProject { input: LineInput },
+	AddProject { input: LineInput, selected: usize },
 	Rename { id: Uuid, input: LineInput },
 	ConfirmKill { id: Uuid, plan: KillPlan },
 	Help,
@@ -40,6 +43,7 @@ pub enum Effect {
 	Diff(Uuid),
 	Create { group: Group, name: String },
 	AddProject(PathBuf),
+	ScanRepos,
 	PrepareKill(Uuid),
 	Kill(Uuid),
 	Pause(Uuid),
@@ -52,6 +56,7 @@ pub struct App {
 	pub state: State,
 	pub statuses: HashMap<Uuid, Status>,
 	pub costs: HashMap<Uuid, f64>,
+	pub repos: Vec<PathBuf>,
 	pub stats: HashMap<Uuid, (u32, u32)>,
 	pub prs: HashMap<Uuid, String>,
 	pub previews: HashMap<Uuid, String>,
@@ -87,6 +92,7 @@ impl App {
 			state,
 			statuses: HashMap::new(),
 			costs: HashMap::new(),
+			repos: Vec::new(),
 			stats: HashMap::new(),
 			prs: HashMap::new(),
 			previews: HashMap::new(),
@@ -195,6 +201,25 @@ impl App {
 		self.dialog = Some(Dialog::ConfirmKill { id, plan });
 	}
 
+	pub fn picker_matches(&self, query: &str) -> Vec<String> {
+		let here = self
+			.repos
+			.iter()
+			.filter(|r| self.cwd.starts_with(r))
+			.max_by_key(|r| r.as_os_str().len());
+		let candidates: Vec<String> = here
+			.into_iter()
+			.chain(self.repos.iter().filter(|r| Some(*r) != here))
+			.filter(|r| !self.state.projects.iter().any(|p| &p.path == *r))
+			.map(|r| self.tilde(r))
+			.collect();
+		picker::rank(query.trim(), &candidates)
+			.into_iter()
+			.take(PICKER_ROWS)
+			.map(|i| candidates[i].clone())
+			.collect()
+	}
+
 	fn tilde(&self, p: &std::path::Path) -> String {
 		match p.strip_prefix(&self.home) {
 			Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
@@ -259,22 +284,41 @@ impl App {
 				self.dialog = Some(Dialog::Rename { id, input });
 				vec![]
 			}
-			Dialog::AddProject { mut input } => {
+			Dialog::AddProject {
+				mut input,
+				mut selected,
+			} => {
+				let matches = self.picker_matches(&input.text);
+				let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
 				match key.code {
 					KeyCode::Enter => {
-						let text = input.text.trim();
+						let text = matches
+							.get(selected)
+							.cloned()
+							.unwrap_or_else(|| input.text.trim().to_string());
 						if !text.is_empty() {
-							return vec![Effect::AddProject(expand_tilde(text, &self.home))];
+							return vec![Effect::AddProject(expand_tilde(&text, &self.home))];
 						}
 					}
+					KeyCode::Up => selected = selected.saturating_sub(1),
+					KeyCode::Char('p') if ctrl => selected = selected.saturating_sub(1),
+					KeyCode::Down => selected = (selected + 1).min(matches.len().saturating_sub(1)),
+					KeyCode::Char('n') if ctrl => {
+						selected = (selected + 1).min(matches.len().saturating_sub(1))
+					}
 					KeyCode::Tab => {
-						input = LineInput::new(complete_path(&input.text, &self.home));
+						input = match matches.get(selected) {
+							Some(m) => LineInput::new(m.clone()),
+							None => LineInput::new(complete_path(&input.text, &self.home)),
+						};
+						selected = 0;
 					}
 					_ => {
 						input.handle(key);
+						selected = 0;
 					}
 				}
-				self.dialog = Some(Dialog::AddProject { input });
+				self.dialog = Some(Dialog::AddProject { input, selected });
 				vec![]
 			}
 		}
@@ -368,8 +412,10 @@ impl App {
 			}
 			KeyCode::Char('A') => {
 				self.dialog = Some(Dialog::AddProject {
-					input: LineInput::new(self.tilde(&self.cwd.clone())),
+					input: LineInput::default(),
+					selected: 0,
 				});
+				out.push(Effect::ScanRepos);
 			}
 			KeyCode::Char('r') => {
 				if let Some(s) = &session {
@@ -608,16 +654,74 @@ mod tests {
 		assert!(a.dialog.is_none());
 	}
 
-	#[test]
-	fn a_prefills_cwd_with_tilde() {
+	fn picker_app() -> App {
 		let mut a = app();
+		a.repos = vec![
+			"/h/x/kaninabe".into(),
+			"/h/code/app".into(),
+			"/r/consultation".into(),
+		];
+		a
+	}
+
+	fn add_input(a: &App) -> String {
+		match &a.dialog {
+			Some(Dialog::AddProject { input, .. }) => input.text.clone(),
+			_ => panic!("no add project dialog"),
+		}
+	}
+
+	#[test]
+	fn a_opens_empty_picker_and_rescans() {
+		let mut a = picker_app();
+		assert_eq!(a.on_key(ch('A')), [Effect::ScanRepos]);
+		assert_eq!(add_input(&a), "");
+		assert_eq!(a.picker_matches(""), ["~/code/app", "~/x/kaninabe"]);
+	}
+
+	#[test]
+	fn add_project_enter_adds_highlight() {
+		let mut a = picker_app();
 		a.on_key(ch('A'));
-		assert!(
-			matches!(&a.dialog, Some(Dialog::AddProject { input }) if input.text == "~/code/app")
+		a.on_key(key(KeyCode::Down));
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::AddProject("/h/x/kaninabe".into())]
 		);
+		let mut a = picker_app();
+		a.on_key(ch('A'));
+		a.on_key(ctrl('n'));
+		a.on_key(ctrl('p'));
 		assert_eq!(
 			a.on_key(key(KeyCode::Enter)),
 			[Effect::AddProject("/h/code/app".into())]
+		);
+		let mut a = picker_app();
+		a.on_key(ch('A'));
+		type_text(&mut a, "kani");
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::AddProject("/h/x/kaninabe".into())]
+		);
+	}
+
+	#[test]
+	fn add_project_tab_copies_highlight() {
+		let mut a = picker_app();
+		a.on_key(ch('A'));
+		type_text(&mut a, "kani");
+		a.on_key(key(KeyCode::Tab));
+		assert_eq!(add_input(&a), "~/x/kaninabe");
+	}
+
+	#[test]
+	fn add_project_falls_back_to_typed_path() {
+		let mut a = app();
+		a.on_key(ch('A'));
+		type_text(&mut a, "~/new/thing");
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::AddProject("/h/new/thing".into())]
 		);
 	}
 
@@ -627,11 +731,9 @@ mod tests {
 		std::fs::create_dir(d.path().join("kaninabe")).unwrap();
 		let mut a = App::new(State::default(), d.path().into(), d.path().into());
 		a.on_key(ch('A'));
-		type_text(&mut a, "/kan");
+		type_text(&mut a, "~/kan");
 		a.on_key(key(KeyCode::Tab));
-		assert!(
-			matches!(&a.dialog, Some(Dialog::AddProject { input }) if input.text == "~/kaninabe/")
-		);
+		assert_eq!(add_input(&a), "~/kaninabe/");
 	}
 
 	#[test]

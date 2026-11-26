@@ -8,9 +8,10 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{WAITING, dim, heading, key, key_hints, pad};
-use crate::app::{App, Dialog};
+use super::{WAITING, dim, heading, highlight, key, key_hints, pad};
+use crate::app::{App, Dialog, PICKER_ROWS};
 use crate::input::LineInput;
+use crate::picker;
 use crate::rows::group_label;
 use crate::state::Group;
 
@@ -162,14 +163,8 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
 				&[("enter", "rename"), ("esc", "cancel")],
 			);
 		}
-		Dialog::AddProject { input } => {
-			input_box(
-				f,
-				size,
-				" add project ",
-				input,
-				&[("tab", "complete"), ("enter", "add"), ("esc", "cancel")],
-			);
+		Dialog::AddProject { input, selected } => {
+			draw_picker(f, app, size, input, *selected);
 		}
 		Dialog::ConfirmKill { id, plan } => {
 			let Some(s) = app.state.session(*id) else {
@@ -221,6 +216,55 @@ fn input_box(f: &mut Frame, size: Rect, title: &str, input: &LineInput, hints: &
 	let (shown, col) = input.visible(room);
 	let lines = vec![Line::raw(shown), Line::raw(""), key_hints(hints)];
 	boxed(f, size, title, lines, Some(col));
+}
+
+const PICKER_WIDTH: usize = 64;
+
+fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected: usize) {
+	let room = PICKER_WIDTH.min((size.width as usize).saturating_sub(4));
+	let (shown, col) = input.visible(room);
+	let matches = app.picker_matches(&input.text);
+	let mut lines = vec![Line::raw(pad(&shown, room)), Line::default()];
+	if matches.is_empty() {
+		lines.push(Line::styled(
+			pad("no matching repos, enter adds the typed path", room),
+			dim(),
+		));
+	}
+	for (i, m) in matches.iter().enumerate() {
+		let text = pad(&format!("  {m}"), room);
+		if i == selected {
+			lines.push(Line::styled(text, highlight()));
+			continue;
+		}
+		let hits = picker::score(input.text.trim(), m)
+			.map(|(_, p)| p)
+			.unwrap_or_default();
+		let spans = text
+			.chars()
+			.enumerate()
+			.map(|(j, c)| {
+				let style = if j >= 2 && hits.contains(&(j - 2)) {
+					key()
+				} else {
+					Style::new()
+				};
+				Span::styled(c.to_string(), style)
+			})
+			.collect::<Vec<_>>();
+		lines.push(Line::from(spans));
+	}
+	for _ in matches.len().max(1)..PICKER_ROWS {
+		lines.push(Line::default());
+	}
+	lines.push(Line::default());
+	lines.push(key_hints(&[
+		("↑ ↓", "select"),
+		("tab", "copy"),
+		("enter", "add"),
+		("esc", "cancel"),
+	]));
+	boxed(f, size, " add project ", lines, Some(col));
 }
 
 fn boxed(f: &mut Frame, size: Rect, title: &str, lines: Vec<Line<'static>>, cursor: Option<usize>) {

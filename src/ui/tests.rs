@@ -383,6 +383,7 @@ fn long_input_scrolls_to_cursor() {
 	let path = format!("~/{}the-end", "deep/".repeat(20));
 	app.dialog = Some(Dialog::AddProject {
 		input: LineInput::new(path),
+		selected: 0,
 	});
 	let s = screen(&render(&app, 120, 30));
 	assert!(s.contains("deep/the-end"), "{s}");
@@ -396,6 +397,7 @@ fn tiny_terminal_does_not_panic() {
 		Some(Dialog::Help),
 		Some(Dialog::AddProject {
 			input: LineInput::new("~/code/a/very/long/path/that/keeps/going/and/going"),
+			selected: 0,
 		}),
 		Some(Dialog::Rename {
 			id,
@@ -619,4 +621,22 @@ fn help_has_sections() {
 	for section in ["Navigate", "Sessions", "Projects", "General", "Status"] {
 		assert!(narrow.contains(section), "{narrow}");
 	}
+}
+
+#[test]
+fn picker_lists_matches() {
+	use ratatui::style::Color;
+	let mut app = fixture();
+	app.repos = vec!["/h/x/kaninabe".into(), "/h/notes".into()];
+	app.dialog = Some(Dialog::AddProject {
+		input: LineInput::new("kan"),
+		selected: 0,
+	});
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("~/x/kaninabe"), "{s}");
+	assert!(!s.contains("~/notes"), "{s}");
+	assert_eq!(
+		style_of(&app, 120, 30, "~/x/kaninabe").bg,
+		Some(Color::Cyan)
+	);
 }

@@ -21,7 +21,10 @@ use crate::lifecycle::{self, Created, Ctx, KillPlan};
 use crate::pr::{self, Forge};
 use crate::state::{Group, Session, State};
 use crate::status::{self, Status};
-use crate::{cost, format, git, ui};
+use crate::{cost, format, git, picker, ui};
+
+const SCAN_DEPTH: usize = 6;
+const SCAN_BUDGET: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
@@ -81,6 +84,7 @@ pub fn next_due(now_ms: u64, last: &Timers) -> Vec<Job> {
 pub enum Msg {
 	Statuses(HashMap<Uuid, Status>),
 	Costs(HashMap<Uuid, f64>),
+	Repos(Vec<PathBuf>),
 	Live(Vec<String>),
 	Preview(Uuid, String),
 	Stats(Uuid, (u32, u32)),
@@ -282,6 +286,12 @@ pub fn less_without_quit(current: Option<&str>) -> String {
 		.join(" ")
 }
 
+fn scan_repos(tx: &Sender<Msg>, home: PathBuf) {
+	spawn(tx, move || {
+		Msg::Repos(picker::scan(&home, SCAN_DEPTH, SCAN_BUDGET))
+	});
+}
+
 fn spawn<F>(tx: &Sender<Msg>, f: F)
 where
 	F: FnOnce() -> Msg + Send + 'static,
@@ -433,6 +443,7 @@ impl Runtime {
 					Msg::Created(id, r.map_err(err))
 				});
 			}
+			Effect::ScanRepos => scan_repos(&self.tx, ctx.home.clone()),
 			Effect::AddProject(path) => spawn(&self.tx, move || {
 				Msg::ProjectAdded(
 					git::toplevel(&path).map_err(|_| "not a git repository".to_string()),
@@ -476,6 +487,7 @@ impl Runtime {
 		match msg {
 			Msg::Statuses(map) => self.app.statuses = map,
 			Msg::Costs(map) => self.app.costs = map,
+			Msg::Repos(repos) => self.app.repos = repos,
 			Msg::Live(live) => {
 				if lifecycle::reconcile(&mut self.app.state, &live, &self.app.creating) {
 					self.save();
@@ -630,6 +642,7 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
 		let (ctx, targets, tx) = (ctx.clone(), targets.clone(), tx.clone());
 		std::thread::spawn(move || poller(ctx, targets, tx));
 	}
+	scan_repos(&tx, ctx.home.clone());
 	let mut terminal = ratatui::init();
 	let mut rt = Runtime {
 		ctx,
