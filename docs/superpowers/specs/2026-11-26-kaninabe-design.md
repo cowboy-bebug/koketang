@@ -528,7 +528,7 @@ startup.
 ## Decided by the author
 
 - Rust and ratatui. tmux as a hard dependency.
-- Home is the side-by-side layout above. The dashboard on `d` is the
+- Home is the side-by-side layout above. The dashboard tab is the
   full-width table with LAST.
 - `A` adds a project from a path prompt pre-filled with the current directory.
   No scanning of hardcoded directories.
