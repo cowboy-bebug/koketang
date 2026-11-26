@@ -8,6 +8,7 @@ set -g prefix None
 unbind C-b
 bind -n C-q detach-client
 set -g escape-time 0
+set -g focus-events on
 set -g history-limit 50000
 set -g window-size latest
 set -g default-terminal \"tmux-256color\"

@@ -67,6 +67,7 @@ fn conf_has_exact_lines() {
 	assert_eq!(text, tmux::TMUX_CONF);
 	assert!(text.contains("bind -n C-q detach-client\n"));
 	assert!(text.contains("set -g prefix None\n"));
+	assert!(text.contains("set -g focus-events on\n"));
 }
 
 #[test]
