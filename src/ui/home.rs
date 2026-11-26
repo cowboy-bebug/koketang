@@ -72,7 +72,7 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
 		.take(height)
 		.map(|(i, row)| {
 			let line = row_line(app, row, width);
-			if Some(i) == selected {
+			if Some(i) == selected && !app.tabs_focused {
 				let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
 				Line::styled(pad(&text, width), highlight())
 			} else {

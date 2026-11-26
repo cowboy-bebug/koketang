@@ -68,6 +68,7 @@ pub struct App {
 	pub dialog: Option<Dialog>,
 	pub filter: Option<LineInput>,
 	pub filter_editing: bool,
+	pub tabs_focused: bool,
 	pub collapsed: HashSet<Group>,
 	pub sort: SortBy,
 	pub message: Option<(String, i64)>,
@@ -105,6 +106,7 @@ impl App {
 			dialog: None,
 			filter: None,
 			filter_editing: false,
+			tabs_focused: false,
 			collapsed: HashSet::new(),
 			sort: SortBy::Status,
 			message: None,
@@ -172,6 +174,10 @@ impl App {
 
 	fn move_cursor(&mut self, delta: isize) {
 		let rows = self.visible_rows();
+		if delta < 0 && (rows.is_empty() || self.cursor == 0) {
+			self.tabs_focused = true;
+			return;
+		}
 		if rows.is_empty() {
 			return;
 		}
@@ -204,6 +210,12 @@ impl App {
 
 	pub fn open_kill_confirm(&mut self, id: Uuid, plan: KillPlan) {
 		self.dialog = Some(Dialog::ConfirmKill { id, plan });
+	}
+
+	fn after(&mut self, f: impl FnOnce(&mut Self)) -> Vec<Effect> {
+		f(self);
+		self.sync_selection();
+		vec![]
 	}
 
 	fn shift_tab(&mut self, by: usize) {
@@ -364,6 +376,23 @@ impl App {
 	}
 
 	fn list_key(&mut self, key: KeyEvent, ctrl: bool) -> Vec<Effect> {
+		if self.tabs_focused && !ctrl {
+			match key.code {
+				KeyCode::Char('h') | KeyCode::Left => {
+					return self.after(|a| a.shift_tab(TABS.len() - 1));
+				}
+				KeyCode::Char('l') | KeyCode::Right => return self.after(|a| a.shift_tab(1)),
+				KeyCode::Char('k') | KeyCode::Up => return vec![],
+				KeyCode::Char('j') | KeyCode::Down | KeyCode::Enter => {
+					return self.after(|a| {
+						a.tabs_focused = false;
+						a.cursor = 0;
+						a.selection = None;
+					});
+				}
+				_ => {}
+			}
+		}
 		let session = self.selected_session().cloned();
 		let heading = match &self.selection {
 			Some(Selection::Heading(g)) => Some(g.clone()),
@@ -398,7 +427,7 @@ impl App {
 			_ if ctrl => {}
 			KeyCode::Char('j') | KeyCode::Down => self.move_cursor(1),
 			KeyCode::Char('k') | KeyCode::Up => self.move_cursor(-1),
-			KeyCode::Enter => {
+			KeyCode::Enter | KeyCode::Char('l') => {
 				if let Some(s) = &session {
 					if s.paused {
 						out.push(Effect::Resume(s.id));
@@ -474,8 +503,6 @@ impl App {
 				Some(s) => out.push(Effect::Diff(s.id)),
 				None => {}
 			},
-			KeyCode::Char('h') => self.shift_tab(TABS.len() - 1),
-			KeyCode::Char('l') => self.shift_tab(1),
 			KeyCode::Char(c @ '1'..='9') => {
 				if let Some((screen, _)) = TABS.get(c as usize - '1' as usize) {
 					self.screen = *screen;
@@ -798,11 +825,12 @@ mod tests {
 	}
 
 	#[test]
-	fn l_switches_tabs_instead_of_attaching() {
+	fn l_attaches_like_enter() {
 		let mut a = app();
 		select(&mut a, "vet partner");
-		assert!(a.on_key(ch('l')).is_empty());
-		assert_eq!(a.screen, Screen::Dashboard);
+		let v = id(&a, "vet partner");
+		assert_eq!(a.on_key(ch('l')), [Effect::Attach(v)]);
+		assert_eq!(a.screen, Screen::Home);
 	}
 
 	#[test]
@@ -984,25 +1012,59 @@ mod tests {
 	}
 
 	#[test]
-	fn tabs_switch_with_h_l_and_digits() {
+	fn k_at_the_top_focuses_the_tabs() {
 		let mut a = app();
 		select(&mut a, "squad clone");
+		a.on_key(ch('h'));
+		a.on_key(ch('l'));
+		assert_eq!(a.screen, Screen::Home);
+		assert!(!a.tabs_focused);
+		for _ in 0..10 {
+			a.on_key(ch('k'));
+		}
+		assert!(a.tabs_focused);
 		a.on_key(ch('l'));
 		assert_eq!(a.screen, Screen::Dashboard);
-		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+		assert!(a.tabs_focused);
 		a.on_key(ch('o'));
 		assert_eq!(a.sort, SortBy::Project);
 		a.on_key(ch('l'));
 		assert_eq!(a.screen, Screen::Home);
 		a.on_key(ch('h'));
 		assert_eq!(a.screen, Screen::Dashboard);
+		a.on_key(ch('j'));
+		assert!(!a.tabs_focused);
+		assert_eq!(a.selected_index(), Some(0));
+		a.on_key(key(KeyCode::Up));
+		assert!(a.tabs_focused);
+		a.on_key(key(KeyCode::Down));
+		assert!(!a.tabs_focused);
+		a.on_key(ch('k'));
+		a.on_key(key(KeyCode::Enter));
+		assert!(!a.tabs_focused);
+	}
+
+	#[test]
+	fn digits_jump_to_a_tab_from_anywhere() {
+		let mut a = app();
+		select(&mut a, "squad clone");
+		a.on_key(ch('2'));
+		assert_eq!(a.screen, Screen::Dashboard);
+		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
 		a.on_key(ch('1'));
 		assert_eq!(a.screen, Screen::Home);
-		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
-		a.on_key(ch('2'));
-		assert_eq!(a.screen, Screen::Dashboard);
-		a.on_key(ch('2'));
-		assert_eq!(a.screen, Screen::Dashboard);
+		a.on_key(ch('d'));
+		assert_eq!(a.screen, Screen::Home);
+	}
+
+	#[test]
+	fn enter_on_tabs_does_not_attach() {
+		let mut a = app();
+		select(&mut a, "confluence");
+		a.on_key(ch('k'));
+		a.on_key(ch('k'));
+		assert!(a.tabs_focused);
+		assert!(a.on_key(key(KeyCode::Enter)).is_empty());
 	}
 
 	#[test]
@@ -1029,8 +1091,10 @@ mod tests {
 			},
 		);
 		a.on_key(ch('2'));
-		a.on_key(ch('k'));
-		a.on_key(ch('k'));
+		for _ in 0..5 {
+			a.on_key(ch('k'));
+		}
+		a.on_key(ch('j'));
 		assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
 		a.on_key(ch('j'));
 		assert_eq!(selected_name(&a).as_deref(), Some("confluence"));

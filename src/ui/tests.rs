@@ -366,7 +366,7 @@ fn dialogs_render() {
 	app.dialog = Some(Dialog::Help);
 	let s = screen(&render(&app, 120, 40));
 	assert!(s.contains("ctrl-q"), "{s}");
-	assert!(s.contains("switch tabs"), "{s}");
+	assert!(s.contains("switch tabs, on the tabs"), "{s}");
 	app.dialog = Some(Dialog::NewSession {
 		group: proj("/r/consultation"),
 		input: LineInput::new("new idea"),
@@ -812,12 +812,28 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
 	let lines = render(&app, 120, 30);
 	assert!(lines[6].contains("1 home"), "{}", lines[6]);
 	assert!(lines[6].contains("2 dashboard"), "{}", lines[6]);
+	assert!(!lines[6].contains("switch"), "{}", lines[6]);
+	let home = style_of(&app, 120, 30, "1 home");
+	assert_eq!((home.fg, home.bg), (Some(Color::Cyan), Some(Color::Reset)));
+	assert_eq!(
+		style_of(&app, 120, 30, "◆ vet partner").bg,
+		Some(Color::Cyan)
+	);
+
+	app.tabs_focused = true;
+	let lines = render(&app, 120, 30);
+	assert!(lines[6].contains("h l switch"), "{}", lines[6]);
 	assert_eq!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
 	assert_ne!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
+	assert_ne!(
+		style_of(&app, 120, 30, "◆ vet partner").bg,
+		Some(Color::Cyan)
+	);
+
 	app.screen = Screen::Dashboard;
 	app.sync_selection();
 	assert_eq!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
-	assert_ne!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
+	assert_ne!(style_of(&app, 120, 30, "vet partner").bg, Some(Color::Cyan));
 }
 
 #[test]

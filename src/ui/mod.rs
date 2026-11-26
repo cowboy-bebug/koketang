@@ -192,20 +192,28 @@ fn tab_strip(app: &App, width: u16) -> Line<'static> {
 			left.push(Span::raw("  "));
 		}
 		let n = format!(" {} ", i + 1);
-		if *screen == app.screen {
-			left.push(Span::styled(
+		match (*screen == app.screen, app.tabs_focused) {
+			(true, true) => left.push(Span::styled(
 				format!("{n}{label} "),
 				highlight().add_modifier(Modifier::BOLD),
-			));
-		} else {
-			left.push(Span::styled(n, key()));
-			left.push(Span::raw(format!("{label} ")));
+			)),
+			(true, false) => left.push(Span::styled(format!("{n}{label} "), heading())),
+			_ => {
+				left.push(Span::styled(n, key()));
+				left.push(Span::raw(format!("{label} ")));
+			}
 		}
 	}
-	let right = vec![
-		Span::styled("h l", key()),
-		Span::styled(" switch tabs ", dim()),
-	];
+	let right = if app.tabs_focused {
+		vec![
+			Span::styled("h l", key()),
+			Span::raw(" switch  ·  "),
+			Span::styled("j", key()),
+			Span::raw(" back "),
+		]
+	} else {
+		vec![]
+	};
 	right_aligned(left, right, width)
 }
 

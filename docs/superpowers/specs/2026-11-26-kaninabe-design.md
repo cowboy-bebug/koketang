@@ -185,9 +185,11 @@ name on the left and the number of waiting sessions on the right.
 - On a terminal narrower than 100 columns the preview box is hidden and the
   sessions box takes the full width.
 - A tab strip sits between the header and the panels, reading `1 home   2
-  dashboard` with the current tab highlighted and `h l switch tabs` on the
-  right. `h` and `l` move between tabs and the digits jump to one. More tabs
-  are expected, so the keys are not tied to a particular screen.
+  dashboard`. It works like a row above the list. `k` at the top of the list
+  moves the cursor onto it, `h` and `l` then switch tabs, and `j` goes back
+  down. Only the place holding the cursor gets the highlight bar; otherwise
+  the current tab shows in bold cyan. The digits jump to a tab from anywhere.
+  More tabs are expected, so the keys are not tied to a particular screen.
 - Both screens sit under a boxed header in the style of k9s, titled
   `kaninabe <version>`. It shows the session and project count, the
   non-zero status counts, the total cost and any active filter on the left,
@@ -251,7 +253,7 @@ row. Exact palette is the builder's call.
 | Key | Where | Action |
 |---|---|---|
 | `j` `k` and arrows | lists | move |
-| `enter` | session | attach (resumes first if paused) |
+| `enter` or `l` | session | attach (resumes first if paused) |
 | `tab` | group heading or session | collapse or expand the group |
 | `ctrl-q` | inside a session | detach back to kaninabe |
 | `n` | on a project or its sessions | new project session |
@@ -266,7 +268,9 @@ row. Exact palette is the builder's call.
 | `p` | session | pause or resume |
 | `ctrl-d` | session | kill (with confirm) |
 | `ctrl-d` | project heading | remove the project, only when it has no sessions |
-| `h` `l` | anywhere | previous or next tab (wraps) |
+| `k` | top of a list | move the cursor up onto the tab strip |
+| `h` `l` | tab strip | previous or next tab (wraps) |
+| `j` or `enter` | tab strip | back down to the top of the list |
 | `1` `2` | anywhere | jump to the home or dashboard tab |
 | `o` | dashboard | cycle sort order |
 | `?` | anywhere | help |

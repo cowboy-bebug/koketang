@@ -21,11 +21,11 @@ const LEFT: [Section; 2] = [
 	(
 		"Navigate",
 		&[
-			("j k ↑ ↓", "move"),
-			("enter", "attach"),
+			("j k ↑ ↓", "move (k at top: tabs)"),
+			("enter l", "attach"),
 			("tab", "collapse or expand a group"),
 			("/", "filter sessions"),
-			("h l", "switch tabs"),
+			("h l", "switch tabs, on the tabs"),
 			("1 2", "jump to a tab"),
 			("o", "cycle dashboard sort"),
 			("esc", "close dialog, clear filter"),

@@ -102,7 +102,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
 		.take(room)
 	{
 		let line = session_line(app, s, c, &shown, last_w);
-		if Some(i) == selected {
+		if Some(i) == selected && !app.tabs_focused {
 			let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
 			lines.push(Line::styled(pad(&text, width), highlight()));
 		} else {
