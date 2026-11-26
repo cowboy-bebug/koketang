@@ -287,7 +287,7 @@ fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected
 	}
 	lines.push(Line::default());
 	lines.push(key_hints(&[
-		("↑ ↓", "select"),
+		("C-j C-k", "select"),
 		("tab", "copy"),
 		("enter", "add"),
 		("esc", "cancel"),

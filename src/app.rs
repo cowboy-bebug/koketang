@@ -496,9 +496,9 @@ impl App {
 						}
 					}
 					KeyCode::Up => selected = selected.saturating_sub(1),
-					KeyCode::Char('p') if ctrl => selected = selected.saturating_sub(1),
+					KeyCode::Char('p' | 'k') if ctrl => selected = selected.saturating_sub(1),
 					KeyCode::Down => selected = (selected + 1).min(matches.len().saturating_sub(1)),
-					KeyCode::Char('n') if ctrl => {
+					KeyCode::Char('n' | 'j') if ctrl => {
 						selected = (selected + 1).min(matches.len().saturating_sub(1))
 					}
 					KeyCode::Tab => {
@@ -930,6 +930,26 @@ mod tests {
 		assert_eq!(
 			a.on_key(key(KeyCode::Enter)),
 			[Effect::AddProject("/h/x/kaninabe".into())]
+		);
+	}
+
+	#[test]
+	fn add_project_moves_with_ctrl_j_and_k() {
+		let mut a = picker_app();
+		a.on_key(ch('A'));
+		a.on_key(ctrl('j'));
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::AddProject("/h/x/kaninabe".into())]
+		);
+		let mut a = picker_app();
+		a.on_key(ch('A'));
+		a.on_key(ctrl('j'));
+		a.on_key(ctrl('k'));
+		assert_eq!(add_input(&a), "");
+		assert_eq!(
+			a.on_key(key(KeyCode::Enter)),
+			[Effect::AddProject("/h/code/app".into())]
 		);
 	}
 
