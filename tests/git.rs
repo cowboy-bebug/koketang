@@ -1,0 +1,149 @@
+mod common;
+
+use common::{git, repo_with_remote, repo_without_remote};
+use kaninabe::git as kg;
+
+#[test]
+fn base_prefers_origin_head() {
+	let r = repo_with_remote();
+	let b = kg::resolve_base(&r.work, None).unwrap();
+	assert_eq!(b.rev, "origin/main");
+	assert_eq!(b.warning, None);
+}
+
+#[test]
+fn base_configured_wins() {
+	let r = repo_with_remote();
+	git(
+		&r.work,
+		&["remote", "set-url", "origin", "/nonexistent/origin.git"],
+	);
+	let b = kg::resolve_base(&r.work, Some("origin/develop")).unwrap();
+	assert_eq!(b.rev, "origin/develop");
+	assert_eq!(b.warning, None);
+}
+
+#[test]
+fn base_without_origin_uses_local_main() {
+	let (_t, work) = repo_without_remote();
+	let b = kg::resolve_base(&work, None).unwrap();
+	assert_eq!(b.rev, "main");
+	assert_eq!(b.warning, None);
+}
+
+#[test]
+fn base_without_origin_or_main_uses_head_branch() {
+	let (_t, work) = repo_without_remote();
+	git(&work, &["branch", "-q", "-m", "trunk"]);
+	let b = kg::resolve_base(&work, None).unwrap();
+	assert_eq!(b.rev, "trunk");
+}
+
+#[test]
+fn base_fetch_failure_warns() {
+	let r = repo_with_remote();
+	git(
+		&r.work,
+		&["remote", "set-url", "origin", "/nonexistent/origin.git"],
+	);
+	let b = kg::resolve_base(&r.work, None).unwrap();
+	assert_eq!(b.warning.as_deref(), Some("fetch failed, using local main"));
+	assert_eq!(b.rev, "origin/main");
+}
+
+#[test]
+fn worktree_lifecycle() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/feature");
+	kg::worktree_add(&r.work, &wt, "feature", "origin/main").unwrap();
+	assert!(kg::branch_exists(&r.work, "feature"));
+	std::fs::write(wt.join("notes.txt"), "a\nb\nc\n").unwrap();
+	assert_eq!(kg::uncommitted(&wt).unwrap(), vec!["notes.txt"]);
+	git(&wt, &["add", "notes.txt"]);
+	git(&wt, &["commit", "-q", "-m", "notes"]);
+	assert!(kg::uncommitted(&wt).unwrap().is_empty());
+	assert_eq!(kg::shortstat(&wt, "origin/main").unwrap(), (3, 0));
+	kg::worktree_remove(&r.work, &wt).unwrap();
+	assert!(!wt.exists());
+}
+
+#[test]
+fn shortstat_counts_uncommitted_edits() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/edit");
+	kg::worktree_add(&r.work, &wt, "edit", "origin/main").unwrap();
+	assert_eq!(kg::shortstat(&wt, "origin/main").unwrap(), (0, 0));
+	std::fs::write(wt.join("README"), "bye\n").unwrap();
+	assert_eq!(kg::shortstat(&wt, "origin/main").unwrap(), (1, 1));
+}
+
+#[test]
+fn new_branch_has_no_upstream() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/nt");
+	kg::worktree_add(&r.work, &wt, "nt", "origin/main").unwrap();
+	let out = std::process::Command::new("git")
+		.arg("-C")
+		.arg(&wt)
+		.args(["rev-parse", "--abbrev-ref", "@{upstream}"])
+		.output()
+		.unwrap();
+	assert!(!out.status.success());
+}
+
+#[test]
+fn remove_missing_worktree_is_ok() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/gone");
+	kg::worktree_add(&r.work, &wt, "gone", "origin/main").unwrap();
+	std::fs::remove_dir_all(&wt).unwrap();
+	kg::worktree_remove(&r.work, &wt).unwrap();
+	assert!(!git(&r.work, &["worktree", "list"]).contains("wt/gone"));
+}
+
+#[test]
+fn safe_delete_rules() {
+	let r = repo_with_remote();
+	let wt = r.tmp.path().canonicalize().unwrap().join("wt/safe");
+	kg::worktree_add(&r.work, &wt, "safe", "origin/main").unwrap();
+	assert!(kg::branch_safe_to_delete(&r.work, "safe", "origin/main").unwrap());
+	std::fs::write(wt.join("x"), "x\n").unwrap();
+	git(&wt, &["add", "x"]);
+	git(&wt, &["commit", "-q", "-m", "x"]);
+	assert!(!kg::branch_safe_to_delete(&r.work, "safe", "origin/main").unwrap());
+	git(&wt, &["push", "-q", "origin", "safe"]);
+	assert!(kg::branch_safe_to_delete(&r.work, "safe", "origin/main").unwrap());
+	kg::worktree_remove(&r.work, &wt).unwrap();
+	kg::delete_branch(&r.work, "safe").unwrap();
+	assert!(!kg::branch_exists(&r.work, "safe"));
+}
+
+#[test]
+fn delete_missing_branch_is_ok() {
+	let r = repo_with_remote();
+	kg::delete_branch(&r.work, "never-existed").unwrap();
+}
+
+#[test]
+fn toplevel_from_subdir() {
+	let r = repo_with_remote();
+	let sub = r.work.join("a/b");
+	std::fs::create_dir_all(&sub).unwrap();
+	assert_eq!(kg::toplevel(&sub).unwrap(), r.work);
+}
+
+#[test]
+fn toplevel_outside_repo_errs() {
+	let t = tempfile::tempdir().unwrap();
+	assert!(kg::toplevel(t.path()).is_err());
+}
+
+#[test]
+fn origin_url_and_merge_base() {
+	let r = repo_with_remote();
+	assert_eq!(kg::origin_url(&r.work).as_deref(), r.origin.to_str());
+	let (_t, solo) = repo_without_remote();
+	assert_eq!(kg::origin_url(&solo), None);
+	let head = git(&r.work, &["rev-parse", "HEAD"]);
+	assert_eq!(kg::merge_base(&r.work, "origin/main").unwrap(), head.trim());
+}
