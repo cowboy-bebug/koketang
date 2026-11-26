@@ -108,3 +108,26 @@ section headings, Navigate, Sessions, Projects, General and Status, with one
 glyph per Status line and padding inside the box.
 
 Tests: `l_attaches_like_enter`, `help_has_sections`.
+
+### Task 6: Fuzzy project picker
+
+**Files:** Create `src/picker.rs`; modify `src/app.rs`, `src/runtime.rs`,
+`src/ui/overlay.rs`, spec Dialogs.
+
+**Produces:**
+- `picker::scan(home: &Path, max_depth: usize) -> Vec<PathBuf>` finds
+  folders holding `.git` under home, depth 6, skipping hidden folders,
+  `node_modules`, `target`, `Library` and the insides of repos found.
+- `picker::rank(query: &str, paths: &[String]) -> Vec<usize>` keeps
+  case-insensitive subsequence matches, best first. Consecutive runs and
+  matches in the last path segment score higher, shorter paths break ties.
+- The add-project dialog opens empty, lists up to 10 ranked repos (the
+  current repo first, existing projects left out) under the input,
+  `↑ ↓ ctrl-n ctrl-p` move the highlight, `tab` copies it into the input,
+  and `enter` adds the highlight, or the typed path when nothing matches.
+- The runtime scans on startup and again each time the dialog opens, in a
+  background thread, through `Msg::Repos`.
+
+Tests: `scan_finds_repos_and_skips_noise`, `rank_prefers_tight_matches`,
+`add_project_enter_adds_highlight`, `add_project_falls_back_to_typed_path`,
+`picker_lists_matches`.
