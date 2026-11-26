@@ -524,7 +524,7 @@ fn preview_title_carries_details() {
 fn preview_area_is_inside_box() {
 	assert_eq!(
 		preview_area(Rect::new(0, 0, 120, 30)),
-		Some(Rect::new(37, 2, 82, 26))
+		Some(Rect::new(38, 2, 80, 26))
 	);
 	assert_eq!(preview_area(Rect::new(0, 0, 90, 30)), None);
 }
@@ -639,4 +639,29 @@ fn picker_lists_matches() {
 		style_of(&app, 120, 30, "~/x/kaninabe").bg,
 		Some(Color::Cyan)
 	);
+}
+
+#[test]
+fn picker_keeps_the_end_of_long_paths() {
+	let mut app = fixture();
+	let deep = format!("/h/{}kaninabe-tail", "very-long-folder/".repeat(6));
+	app.repos = vec![deep.into()];
+	app.dialog = Some(Dialog::AddProject {
+		input: LineInput::default(),
+		selected: 0,
+	});
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("…"), "{s}");
+	assert!(s.contains("kaninabe-tail"), "{s}");
+}
+
+#[test]
+fn dialogs_have_side_padding() {
+	let mut app = fixture();
+	app.dialog = Some(Dialog::Rename {
+		id: app.selected_session().unwrap().id,
+		input: LineInput::new("vet partner"),
+	});
+	let s = screen(&render(&app, 120, 30));
+	assert!(s.contains("│ vet partner"), "{s}");
 }

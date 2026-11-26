@@ -124,9 +124,9 @@ pub fn preview_area(size: Rect) -> Option<Rect> {
 	}
 	let body = areas(size).body;
 	let r = Rect::new(
-		body.x + LIST_WIDTH + 1,
+		body.x + LIST_WIDTH + 2,
 		body.y + 1,
-		body.width.saturating_sub(LIST_WIDTH + 2),
+		body.width.saturating_sub(LIST_WIDTH + 4),
 		body.height.saturating_sub(2),
 	);
 	(r.width > 0 && r.height > 0).then_some(r)

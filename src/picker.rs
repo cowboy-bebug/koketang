@@ -28,8 +28,11 @@ pub fn scan(home: &Path, max_depth: usize, budget: Duration) -> Vec<PathBuf> {
 		if Instant::now() >= deadline {
 			break;
 		}
-		if depth > 0 && dir.join(".git").exists() {
-			found.push(dir);
+		let git = dir.join(".git");
+		if depth > 0 && git.exists() {
+			if git.is_dir() {
+				found.push(dir);
+			}
 			continue;
 		}
 		if depth == max_depth {
@@ -140,6 +143,8 @@ mod tests {
 		repo(h, "Pictures/Photos Library.photoslibrary/p");
 		repo(h, "p/target/t");
 		repo(h, "1/2/3/4/5/6/7");
+		std::fs::create_dir_all(h.join("wt")).unwrap();
+		std::fs::write(h.join("wt/.git"), "gitdir: /elsewhere").unwrap();
 		std::os::unix::fs::symlink(h.join("b"), h.join("b/c/loop")).unwrap();
 		std::os::unix::fs::symlink(h.join("b"), h.join("link")).unwrap();
 		assert_eq!(

@@ -220,6 +220,18 @@ fn input_box(f: &mut Frame, size: Rect, title: &str, input: &LineInput, hints: &
 
 const PICKER_WIDTH: usize = 64;
 
+fn keep_end(s: &str, width: usize) -> (String, usize) {
+	let chars: Vec<char> = s.chars().collect();
+	if chars.len() <= width || width == 0 {
+		return (s.to_string(), 0);
+	}
+	let skipped = chars.len() - (width - 1);
+	(
+		format!("…{}", chars[skipped..].iter().collect::<String>()),
+		skipped,
+	)
+}
+
 fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected: usize) {
 	let room = PICKER_WIDTH.min((size.width as usize).saturating_sub(4));
 	let (shown, col) = input.visible(room);
@@ -232,7 +244,8 @@ fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected
 		));
 	}
 	for (i, m) in matches.iter().enumerate() {
-		let text = pad(&format!("  {m}"), room);
+		let (shown, skipped) = keep_end(m, room.saturating_sub(2));
+		let text = pad(&format!("  {shown}"), room);
 		if i == selected {
 			lines.push(Line::styled(text, highlight()));
 			continue;
@@ -240,16 +253,17 @@ fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected
 		let hits = picker::score(input.text.trim(), m)
 			.map(|(_, p)| p)
 			.unwrap_or_default();
+		let original = |j: usize| match (j.checked_sub(2), skipped) {
+			(Some(k), 0) => Some(k),
+			(Some(k), n) if k > 0 => Some(n + k - 1),
+			_ => None,
+		};
 		let spans = text
 			.chars()
 			.enumerate()
 			.map(|(j, c)| {
-				let style = if j >= 2 && hits.contains(&(j - 2)) {
-					key()
-				} else {
-					Style::new()
-				};
-				Span::styled(c.to_string(), style)
+				let hit = original(j).is_some_and(|k| hits.contains(&k));
+				Span::styled(c.to_string(), if hit { key() } else { Style::new() })
 			})
 			.collect::<Vec<_>>();
 		lines.push(Line::from(spans));
@@ -289,6 +303,7 @@ fn boxed(f: &mut Frame, size: Rect, title: &str, lines: Vec<Line<'static>>, curs
 	let block = Block::default()
 		.borders(Borders::ALL)
 		.border_style(dim())
+		.padding(Padding::horizontal(1))
 		.title(Span::styled(title.to_string(), heading()));
 	let inner = block.inner(area);
 	f.render_widget(Paragraph::new(lines).block(block), area);
