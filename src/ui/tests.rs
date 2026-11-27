@@ -178,7 +178,7 @@ fn screen(lines: &[String]) -> String {
 }
 
 const HOME_FOOTER: &str = "enter attach  ·  n new  ·  r rename  ·  / filter  ·  ? help";
-const DASH_FOOTER: &str = "enter attach  ·  / filter  ·  o sort  ·  ? help";
+const DASH_FOOTER: &str = "enter attach  ·  / filter  ·  ? help";
 
 #[test]
 fn home_shows_groups_and_footer() {
@@ -471,6 +471,46 @@ fn clean_worktrees_show_no_diff() {
     let lines = render(&app, 160, 30);
     let row = lines.iter().find(|l| l.contains("vet partner")).unwrap();
     assert!(!row.contains("+0"), "{row}");
+}
+
+#[test]
+fn dashboard_header_shows_the_sort_with_a_chevron() {
+    use crate::dash::{Col, Sort};
+    use ratatui::style::Color;
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    let s = screen(&render(&app, 160, 30));
+    assert!(s.contains("sort status ▲"), "{s}");
+    assert_eq!(style_of(&app, 160, 30, "●▲").fg, Some(Color::Cyan));
+    app.sort = Sort {
+        col: Col::Active,
+        desc: true,
+    };
+    let s = screen(&render(&app, 160, 30));
+    assert!(s.contains("ACTIVE▼"), "{s}");
+    assert!(s.contains("sort active ▼"), "{s}");
+    assert_eq!(style_of(&app, 160, 30, "ACTIVE▼").fg, Some(Color::Cyan));
+    assert_ne!(style_of(&app, 160, 30, "NAME").fg, Some(Color::Cyan));
+    assert!(!s.contains("●▲"), "{s}");
+}
+
+#[test]
+fn dashboard_header_cursor_highlights_its_column() {
+    use crate::dash::Col;
+    use ratatui::style::Color;
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    assert!(!marked(&app, 160, 30, "NAME"));
+    app.header = Some(Col::Name);
+    assert_eq!(style_of(&app, 160, 30, "NAME").bg, Some(Color::Cyan));
+    assert_ne!(style_of(&app, 160, 30, "REPO").bg, Some(Color::Cyan));
+    let lines = render(&app, 160, 30);
+    let header = lines.iter().find(|l| l.contains("NAME")).unwrap();
+    assert!(header.trim_start_matches('│').starts_with('▌'), "{header}");
+    let bars = lines.iter().filter(|l| l.contains('▌')).count();
+    assert_eq!(bars, 1, "{}", screen(&lines));
 }
 
 #[test]

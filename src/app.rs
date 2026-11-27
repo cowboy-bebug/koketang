@@ -13,7 +13,8 @@ use crate::picker;
 
 pub const PICKER_ROWS: usize = 8;
 pub const INTRO_FRAMES: u64 = 10;
-use crate::rows::{self, Row, SortBy};
+use crate::dash::{self, Col, Sort};
+use crate::rows::{self, Row};
 use crate::state::{Group, Session, State};
 use crate::status::Status;
 
@@ -81,7 +82,8 @@ pub struct App {
     pub frame: u64,
     pub scanning: bool,
     pub collapsed: HashSet<Group>,
-    pub sort: SortBy,
+    pub sort: Sort,
+    pub header: Option<Col>,
     pub message: Option<(String, i64)>,
     pub creating: HashSet<Uuid>,
     pub cwd: PathBuf,
@@ -125,7 +127,8 @@ impl App {
             frame: 0,
             scanning: false,
             collapsed: HashSet::new(),
-            sort: SortBy::Status,
+            sort: Sort::default(),
+            header: None,
             message: None,
             creating: HashSet::new(),
             cwd,
@@ -155,16 +158,11 @@ impl App {
             Screen::Home => {
                 rows::home_rows(&self.state, &labels, self.filter_text(), &self.collapsed)
             }
-            Screen::Dashboard => rows::dashboard_rows(
-                &self.state,
-                &labels,
-                &self.statuses,
-                self.filter_text(),
-                self.sort,
-            )
-            .into_iter()
-            .map(Row::Session)
-            .collect(),
+            Screen::Dashboard => {
+                let mut ids = rows::dashboard_rows(&self.state, &labels, self.filter_text());
+                dash::sort(self, &labels, &mut ids);
+                ids.into_iter().map(Row::Session).collect()
+            }
         }
     }
 
@@ -192,7 +190,11 @@ impl App {
     fn move_cursor(&mut self, delta: isize) {
         let rows = self.visible_rows();
         if delta < 0 && (rows.is_empty() || self.cursor == 0) {
-            self.tabs_focused = true;
+            if self.screen == Screen::Dashboard {
+                self.header = Some(self.sort.col);
+            } else {
+                self.tabs_focused = true;
+            }
             return;
         }
         if rows.is_empty() {
@@ -395,6 +397,21 @@ impl App {
         if moved { vec![Effect::Save] } else { vec![] }
     }
 
+    fn step_column(&self, from: Col, delta: isize) -> Col {
+        let labels = self.labels();
+        let ids: Vec<Uuid> = self
+            .visible_rows()
+            .iter()
+            .filter_map(|r| match r {
+                Row::Session(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let cols = dash::visible(self, &labels, &ids);
+        let at = cols.iter().position(|c| *c == from).unwrap_or(0) as isize;
+        cols[(at + delta).clamp(0, cols.len() as isize - 1) as usize]
+    }
+
     fn after(&mut self, f: impl FnOnce(&mut Self)) -> Vec<Effect> {
         f(self);
         self.sync_selection();
@@ -407,6 +424,7 @@ impl App {
             .position(|(s, _)| *s == self.screen)
             .unwrap_or(0);
         self.screen = TABS[(i + by) % TABS.len()].0;
+        self.header = None;
     }
 
     pub fn picker_matches(&self, query: &str) -> Vec<String> {
@@ -596,14 +614,46 @@ impl App {
                         a.tabs_focused = false;
                         a.cursor = 0;
                         a.selection = None;
+                        if a.screen == Screen::Dashboard {
+                            a.header = Some(a.sort.col);
+                        }
                     });
                 }
                 _ => {}
             }
         }
-        let session = self.selected_session().cloned();
+        if let Some(col) = self.header
+            && !ctrl
+            && !self.tabs_focused
+        {
+            match key.code {
+                KeyCode::Char('h') | KeyCode::Left => {
+                    return self.after(|a| a.header = Some(a.step_column(col, -1)));
+                }
+                KeyCode::Char('l') | KeyCode::Right => {
+                    return self.after(|a| a.header = Some(a.step_column(col, 1)));
+                }
+                KeyCode::Enter => return self.after(|a| a.sort = a.sort.toggle(col)),
+                KeyCode::Char('k') | KeyCode::Up => {
+                    return self.after(|a| {
+                        a.header = None;
+                        a.tabs_focused = true;
+                    });
+                }
+                KeyCode::Char('j') | KeyCode::Down => {
+                    return self.after(|a| {
+                        a.header = None;
+                        a.cursor = 0;
+                        a.selection = None;
+                    });
+                }
+                _ => {}
+            }
+        }
+        let on_rows = self.header.is_none() && !self.tabs_focused;
+        let session = self.selected_session().filter(|_| on_rows).cloned();
         let heading = match &self.selection {
-            Some(Selection::Heading(g)) => Some(g.clone()),
+            Some(Selection::Heading(g)) if on_rows => Some(g.clone()),
             _ => None,
         };
         let home = self.screen == Screen::Home;
@@ -712,9 +762,9 @@ impl App {
             KeyCode::Char(c @ '1'..='9') => {
                 if let Some((screen, _)) = TABS.get(c as usize - '1' as usize) {
                     self.screen = *screen;
+                    self.header = None;
                 }
             }
-            KeyCode::Char('o') if !home => self.sort = self.sort.next(),
             KeyCode::Char('g') => match &session {
                 Some(s) if s.group == Group::Global => self.flash("global sessions have no git"),
                 Some(s) => {
@@ -1319,12 +1369,11 @@ mod tests {
         a.on_key(ch('l'));
         assert_eq!(a.screen, Screen::Dashboard);
         assert!(a.tabs_focused);
-        a.on_key(ch('o'));
-        assert_eq!(a.sort, SortBy::Project);
         a.on_key(ch('l'));
         assert_eq!(a.screen, Screen::Home);
         a.on_key(ch('h'));
         assert_eq!(a.screen, Screen::Dashboard);
+        a.on_key(ch('h'));
         a.on_key(ch('j'));
         assert!(!a.tabs_focused);
         assert_eq!(a.selected_index(), Some(0));
@@ -1354,6 +1403,68 @@ mod tests {
         assert_eq!(a.screen, Screen::Dashboard);
         a.on_key(ch('1'));
         assert_eq!(a.visible_rows().len(), before);
+    }
+
+    fn to_header(a: &mut App) {
+        a.on_key(ch('2'));
+        for _ in 0..20 {
+            if a.header.is_some() {
+                return;
+            }
+            a.on_key(ch('k'));
+        }
+        panic!("never reached the header");
+    }
+
+    #[test]
+    fn dashboard_header_sits_between_the_tabs_and_the_rows() {
+        let mut a = app();
+        to_header(&mut a);
+        assert_eq!(a.header, Some(Col::Status));
+        assert!(!a.tabs_focused);
+        a.on_key(ch('k'));
+        assert!(a.tabs_focused);
+        assert_eq!(a.header, None);
+        a.on_key(ch('j'));
+        assert_eq!(a.header, Some(Col::Status));
+        assert!(!a.tabs_focused);
+        a.on_key(key(KeyCode::Down));
+        assert_eq!(a.header, None);
+        assert_eq!(a.selected_index(), Some(0));
+        a.on_key(key(KeyCode::Up));
+        assert_eq!(a.header, Some(Col::Status));
+        a.on_key(ch('1'));
+        assert_eq!(a.header, None);
+    }
+
+    #[test]
+    fn header_columns_move_with_h_l_and_sort_with_enter() {
+        let mut a = app();
+        to_header(&mut a);
+        a.on_key(ch('l'));
+        assert_eq!(a.header, Some(Col::Name));
+        assert!(a.on_key(key(KeyCode::Enter)).is_empty());
+        assert_eq!(
+            a.sort,
+            Sort {
+                col: Col::Name,
+                desc: false
+            }
+        );
+        a.on_key(key(KeyCode::Enter));
+        assert_eq!(
+            a.sort,
+            Sort {
+                col: Col::Name,
+                desc: true
+            }
+        );
+        a.on_key(key(KeyCode::Left));
+        a.on_key(ch('h'));
+        assert_eq!(a.header, Some(Col::Status));
+        assert_eq!(a.screen, Screen::Dashboard);
+        assert!(a.on_key(ch('x')).is_empty());
+        assert!(a.dialog.is_none());
     }
 
     #[test]
@@ -1402,10 +1513,7 @@ mod tests {
                 resume_id: None,
             },
         );
-        a.on_key(ch('2'));
-        for _ in 0..5 {
-            a.on_key(ch('k'));
-        }
+        to_header(&mut a);
         a.on_key(ch('j'));
         assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
         a.on_key(ch('j'));

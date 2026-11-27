@@ -2,6 +2,7 @@ pub mod app;
 pub mod claude;
 pub mod config;
 pub mod cost;
+pub mod dash;
 pub mod format;
 pub mod git;
 pub mod git_view;

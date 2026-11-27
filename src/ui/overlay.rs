@@ -27,7 +27,7 @@ const LEFT: [Section; 2] = [
             ("/", "filter sessions"),
             ("h l tab", "switch tabs, on the tabs"),
             ("1 2", "jump to a tab"),
-            ("o", "cycle dashboard sort"),
+            ("h l enter", "sort, on the dash header"),
             ("esc", "close dialog, clear filter"),
         ],
     ),

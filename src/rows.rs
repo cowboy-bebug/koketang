@@ -25,13 +25,6 @@ pub enum Glyph {
     Paused,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SortBy {
-    Status,
-    Project,
-    Active,
-}
-
 impl Glyph {
     pub fn char(self) -> char {
         match self {
@@ -42,30 +35,12 @@ impl Glyph {
         }
     }
 
-    fn rank(self) -> u8 {
+    pub fn rank(self) -> u8 {
         match self {
             Glyph::Waiting => 0,
             Glyph::Running => 1,
             Glyph::Idle => 2,
             Glyph::Paused => 3,
-        }
-    }
-}
-
-impl SortBy {
-    pub fn next(self) -> SortBy {
-        match self {
-            SortBy::Status => SortBy::Project,
-            SortBy::Project => SortBy::Active,
-            SortBy::Active => SortBy::Status,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            SortBy::Status => "status",
-            SortBy::Project => "project",
-            SortBy::Active => "active",
         }
     }
 }
@@ -179,30 +154,13 @@ pub fn active_at(s: &Session, statuses: &HashMap<Uuid, Status>) -> i64 {
     statuses.get(&s.id).map_or(s.created_at, |st| st.at)
 }
 
-pub fn dashboard_rows(
-    state: &State,
-    labels: &HashMap<PathBuf, String>,
-    statuses: &HashMap<Uuid, Status>,
-    filter: &str,
-    sort: SortBy,
-) -> Vec<Uuid> {
-    let mut list: Vec<&Session> = state
+pub fn dashboard_rows(state: &State, labels: &HashMap<PathBuf, String>, filter: &str) -> Vec<Uuid> {
+    state
         .sessions
         .iter()
         .filter(|s| matches(s, labels, filter))
-        .collect();
-    let project_rank = |g: &Group| match g {
-        Group::Global => (0, String::new()),
-        Group::Project(_) => (1, group_label(g, labels)),
-    };
-    match sort {
-        SortBy::Status => {
-            list.sort_by_key(|s| (glyph(s, statuses.get(&s.id)).rank(), s.name.to_lowercase()))
-        }
-        SortBy::Project => list.sort_by_key(|s| (project_rank(&s.group), s.name.to_lowercase())),
-        SortBy::Active => list.sort_by_key(|s| std::cmp::Reverse(active_at(s, statuses))),
-    }
-    list.into_iter().map(|s| s.id).collect()
+        .map(|s| s.id)
+        .collect()
 }
 
 pub fn waiting_count(state: &State, statuses: &HashMap<Uuid, Status>) -> usize {
@@ -372,21 +330,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn sort_cycles() {
-        assert_eq!(SortBy::Status.next(), SortBy::Project);
-        assert_eq!(SortBy::Project.next(), SortBy::Active);
-        assert_eq!(SortBy::Active.next(), SortBy::Status);
-    }
-
-    fn dash(
-        state: &State,
-        statuses: &HashMap<Uuid, Status>,
-        filter: &str,
-        sort: SortBy,
-    ) -> Vec<String> {
+    fn dash(state: &State, filter: &str) -> Vec<String> {
         let labels = project_labels(&state.projects);
-        dashboard_rows(state, &labels, statuses, filter, sort)
+        dashboard_rows(state, &labels, filter)
             .into_iter()
             .map(|id| state.session(id).unwrap().name.clone())
             .collect()
@@ -404,37 +350,10 @@ mod tests {
     }
 
     #[test]
-    fn dashboard_status_sort() {
-        let (s, m) = dash_fixture();
-        assert_eq!(
-            dash(&s, &m, "", SortBy::Status),
-            ["vet partner", "squad clone", "confluence", "asleep"]
-        );
-    }
-
-    #[test]
-    fn dashboard_project_sort() {
-        let (s, m) = dash_fixture();
-        assert_eq!(
-            dash(&s, &m, "", SortBy::Project),
-            ["confluence", "squad clone", "vet partner", "asleep"]
-        );
-    }
-
-    #[test]
-    fn dashboard_active_sort() {
-        let (s, m) = dash_fixture();
-        assert_eq!(
-            dash(&s, &m, "", SortBy::Active),
-            ["confluence", "squad clone", "vet partner", "asleep"]
-        );
-    }
-
-    #[test]
     fn dashboard_filter() {
-        let (s, m) = dash_fixture();
-        assert_eq!(dash(&s, &m, "org", SortBy::Status), ["asleep"]);
-        assert_eq!(dash(&s, &m, "GLOBAL", SortBy::Status), ["confluence"]);
+        let (s, _) = dash_fixture();
+        assert_eq!(dash(&s, "org"), ["asleep"]);
+        assert_eq!(dash(&s, "GLOBAL"), ["confluence"]);
     }
 
     #[test]

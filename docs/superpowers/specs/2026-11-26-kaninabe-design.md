@@ -229,12 +229,17 @@ every five seconds while the view is open. Global sessions have no git view.
 
 The dashboard is the second tab, a boxed, full-width table of every session. The
 box title shows the session count and the sort order. Waiting sessions sort
-first by default. `o` cycles the sort order (status, project, last active). A
-totals strip sits at the top of the box.
+first by default. The column header row takes the cursor, between the tab strip
+and the first row. On it, `h` `l` move between columns and `enter` sorts by the
+one under the cursor, or flips the direction when it already sorts. Text, age
+and last active start ascending (newest first for times), and diff, PR, context
+and cost start with the biggest first. The sorted column is cyan with a ▲ or ▼
+chevron, and blank cells always sort last. A totals strip sits at the top of the
+box.
 
 ```
  kaninabe                                                     ◎ 1 waiting
- ┌ dashboard [3] · sort status ──────────────────────────────────────────────────────────┐
+ ┌ dashboard [3] · sort status ▲ ────────────────────────────────────────────────────────┐
  │ ● 1 running   ◎ 1 waiting   ○ 1 idle   ◌ 0 paused    +270 −48   1 PR   $3.17        │
  │ ───────────────────────────────────────────────────────────────────────────────────── │
  │    NAME             REPO          BRANCH            DIFF      PR    COST   AGE  ACTIVE  LAST │
@@ -242,7 +247,7 @@ totals strip sits at the top of the box.
  │ ●  procedure flags  consultation  el/proc-flags     +56 −11         $0.95  5h   1s      Bash(pnpm test)│
  │ ○  confluence       global                                          $0.42  2d   2d      idle  │
  └───────────────────────────────────────────────────────────────────────────────────────┘
-  enter attach  ·  d back  ·  / filter  ·  o sort  ·  ? help
+  enter attach  ·  d back  ·  / filter  ·  ? help
 ```
 
 - LAST says what the session is doing now, or else what Claude last said
@@ -335,7 +340,8 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 | `h` `l` `tab` `shift-tab` | tab strip | previous or next tab (wraps) |
 | `j` or `enter` | tab strip | back down to the top of the list |
 | `1` `2` | anywhere | jump to the home or dashboard tab |
-| `o` | dashboard | cycle sort order |
+| `k` | top dashboard row | move the cursor up onto the column header |
+| `h` `l` `enter` | dashboard header | pick a column, sort by it or flip it |
 | `?` | anywhere | help |
 | `Q` | anywhere | quit (sessions keep running); plain `q` says so |
 

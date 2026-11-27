@@ -325,6 +325,13 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
         && now() - at < FLASH_SECS
     {
         Line::from(Span::styled(format!("  {msg}"), Style::new().fg(WAITING)))
+    } else if app.header.is_some() && app.screen == Screen::Dashboard {
+        key_hints(&[
+            ("h l", "column"),
+            ("enter", "sort"),
+            ("j", "rows"),
+            ("k", "tabs"),
+        ])
     } else if app.git.is_some() {
         key_hints(&[
             ("j k", "move"),
@@ -342,12 +349,7 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
                 ("/", "filter"),
                 ("?", "help"),
             ]),
-            Screen::Dashboard => key_hints(&[
-                ("enter", "attach"),
-                ("/", "filter"),
-                ("o", "sort"),
-                ("?", "help"),
-            ]),
+            Screen::Dashboard => key_hints(&[("enter", "attach"), ("/", "filter"), ("?", "help")]),
         }
     };
     f.render_widget(Paragraph::new(line), area);
