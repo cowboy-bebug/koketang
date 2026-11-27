@@ -8,8 +8,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{
-    WAITING, bold, branch, context_style, cursor_line, dim, highlight, model, name, pad, panel, pr,
-    repo, session_glyph, titled,
+    WAITING, bold, branch, context_style, cursor_line, dim, model, name, pad, panel, pr, repo,
+    session_glyph, titled,
 };
 use crate::app::App;
 use crate::dash::{self, Col};
@@ -108,10 +108,11 @@ fn header_cell(app: &App, col: Col) -> Span<'static> {
     let sorted = app.sort.col == col;
     let mut text = col.label().to_string();
     if sorted {
+        text.push(' ');
         text.push_str(app.sort.chevron());
     }
     let style = if app.header == Some(col) {
-        highlight().add_modifier(Modifier::BOLD)
+        super::title().add_modifier(Modifier::UNDERLINED)
     } else if sorted {
         super::title()
     } else {
@@ -186,7 +187,8 @@ fn cells(app: &App, labels: &HashMap<PathBuf, String>, s: &Session, shown: &[Col
 
 fn session_line(app: &App, s: &Session, c: &Cells, shown: &[Col], last_w: usize) -> Line<'static> {
     let (glyph, gstyle) = session_glyph(app, s);
-    let mut spans = vec![Span::raw(" "), Span::styled(glyph, gstyle), Span::raw("  ")];
+    let gap = " ".repeat(Col::Status.width().saturating_sub(2));
+    let mut spans = vec![Span::raw(" "), Span::styled(glyph, gstyle), Span::raw(gap)];
     for col in shown {
         let text = pad(&c.text[col], col.width().saturating_sub(2)) + "  ";
         let style = match col {

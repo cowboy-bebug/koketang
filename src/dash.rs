@@ -58,7 +58,7 @@ impl Default for Sort {
 impl Col {
     pub fn label(self) -> &'static str {
         match self {
-            Col::Status => "●",
+            Col::Status => "ST",
             Col::Name => "NAME",
             Col::Repo => "REPO",
             Col::Branch => "BRANCH",
@@ -90,7 +90,7 @@ impl Col {
 
     pub fn width(self) -> usize {
         match self {
-            Col::Status => 4,
+            Col::Status => 6,
             Col::Name => 20,
             Col::Repo => 14,
             Col::Branch => 20,
@@ -99,8 +99,8 @@ impl Col {
             Col::Model => 12,
             Col::Ctx => 6,
             Col::Cost => 8,
-            Col::Age => 5,
-            Col::Active => 8,
+            Col::Age => 6,
+            Col::Active => 9,
         }
     }
 

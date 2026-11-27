@@ -482,30 +482,45 @@ fn dashboard_header_shows_the_sort_with_a_chevron() {
     app.sync_selection();
     let s = screen(&render(&app, 160, 30));
     assert!(s.contains("sort status ▲"), "{s}");
-    assert_eq!(style_of(&app, 160, 30, "●▲").fg, Some(Color::Cyan));
+    assert_eq!(style_of(&app, 160, 30, "ST ▲").fg, Some(Color::Cyan));
     app.sort = Sort {
         col: Col::Active,
         desc: true,
     };
     let s = screen(&render(&app, 160, 30));
-    assert!(s.contains("ACTIVE▼"), "{s}");
+    assert!(s.contains("ACTIVE ▼ LAST"), "{s}");
     assert!(s.contains("sort active ▼"), "{s}");
-    assert_eq!(style_of(&app, 160, 30, "ACTIVE▼").fg, Some(Color::Cyan));
+    assert_eq!(style_of(&app, 160, 30, "ACTIVE ▼").fg, Some(Color::Cyan));
     assert_ne!(style_of(&app, 160, 30, "NAME").fg, Some(Color::Cyan));
-    assert!(!s.contains("●▲"), "{s}");
+    assert!(s.contains("ST   NAME"), "{s}");
+    app.sort = Sort {
+        col: Col::Age,
+        desc: false,
+    };
+    let s = screen(&render(&app, 160, 30));
+    assert!(s.contains("AGE ▲ ACTIVE"), "{s}");
 }
 
 #[test]
 fn dashboard_header_cursor_highlights_its_column() {
     use crate::dash::Col;
-    use ratatui::style::Color;
+    use ratatui::style::{Color, Modifier};
     let mut app = fixture();
     app.screen = Screen::Dashboard;
     app.sync_selection();
     assert!(!marked(&app, 160, 30, "NAME"));
     app.header = Some(Col::Name);
-    assert_eq!(style_of(&app, 160, 30, "NAME").bg, Some(Color::Cyan));
-    assert_ne!(style_of(&app, 160, 30, "REPO").bg, Some(Color::Cyan));
+    let name = style_of(&app, 160, 30, "NAME");
+    assert_eq!((name.fg, name.bg), (Some(Color::Cyan), Some(Color::Reset)));
+    assert!(
+        name.add_modifier
+            .contains(Modifier::UNDERLINED | Modifier::BOLD)
+    );
+    assert!(
+        !style_of(&app, 160, 30, "REPO")
+            .add_modifier
+            .contains(Modifier::UNDERLINED)
+    );
     let lines = render(&app, 160, 30);
     let header = lines.iter().find(|l| l.contains("NAME")).unwrap();
     assert!(header.trim_start_matches('│').starts_with('▌'), "{header}");
