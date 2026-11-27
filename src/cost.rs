@@ -68,6 +68,35 @@ pub fn total(dir: &Path, id: &str) -> Option<f64> {
     (!costs.is_empty()).then(|| costs.values().map(|r| r.max - r.first).sum())
 }
 
+const SPENT: &str = "spent.json";
+
+static SPENT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[derive(Serialize, Deserialize, Default)]
+struct Spent {
+    usd: f64,
+}
+
+pub fn spent(dir: &Path) -> f64 {
+    std::fs::read_to_string(dir.join(SPENT))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Spent>(&t).ok())
+        .map_or(0.0, |s| s.usd)
+}
+
+pub fn retire(dir: &Path, id: &str) -> Result<()> {
+    let _guard = SPENT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(t) = total(dir, id) {
+        let usd = spent(dir) + t;
+        std::fs::create_dir_all(dir)?;
+        let tmp = dir.join(format!(".spent.{}.tmp", std::process::id()));
+        std::fs::write(&tmp, serde_json::to_vec(&Spent { usd })?)?;
+        std::fs::rename(&tmp, dir.join(SPENT))?;
+    }
+    remove(dir, id);
+    Ok(())
+}
+
 pub fn remove(dir: &Path, id: &str) {
     if valid_id(id) {
         let _ = std::fs::remove_file(path(dir, id));
@@ -105,6 +134,22 @@ mod tests {
             "cost": { "total_cost_usd": usd },
         })
         .to_string()
+    }
+
+    #[test]
+    fn retiring_a_session_keeps_its_spend_in_the_running_total() {
+        let d = tempfile::tempdir().unwrap();
+        record(d.path(), "kn", "r1", &payload("a", 0.0)).unwrap();
+        record(d.path(), "kn", "r1", &payload("a", 1.5)).unwrap();
+        record(d.path(), "kn2", "r1", &payload("a", 0.0)).unwrap();
+        record(d.path(), "kn2", "r1", &payload("a", 0.5)).unwrap();
+        assert_eq!(spent(d.path()), 0.0);
+        retire(d.path(), "kn").unwrap();
+        assert_eq!(total(d.path(), "kn"), None);
+        assert_eq!(spent(d.path()), 1.5);
+        retire(d.path(), "kn2").unwrap();
+        retire(d.path(), "never-ran").unwrap();
+        assert_eq!(spent(d.path()), 2.0);
     }
 
     #[test]

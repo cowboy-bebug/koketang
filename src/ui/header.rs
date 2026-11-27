@@ -143,9 +143,17 @@ fn info(app: &App) -> Vec<Line<'static>> {
         ));
     }
     let mut spend = Vec::new();
-    if !app.costs.is_empty() {
+    if !app.costs.is_empty() || app.spent > 0.0 {
+        let live: f64 = app.costs.values().sum();
         spend.push(Span::styled("cost ", label()));
-        spend.push(Span::raw(cost::format(app.costs.values().sum())));
+        spend.push(Span::raw(cost::format(live)));
+        if app.spent > 0.0 {
+            spend.push(Span::styled(" · ", dim()));
+            spend.push(Span::raw(format!(
+                "{} all time",
+                cost::format(live + app.spent)
+            )));
+        }
     }
     let latest = app
         .usage

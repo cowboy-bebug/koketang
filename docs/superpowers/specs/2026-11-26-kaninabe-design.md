@@ -532,6 +532,11 @@ whole dollars from `$100`. A session with no recorded cost
 shows nothing. On a subscription the number is what the API would have
 charged, which is still useful for comparing sessions.
 
+Killing a session adds its cost to `status/spent.json` before its cost file is
+deleted. The header's cost is the sum over live sessions, and once anything has
+been killed it also shows `$N all time`, the live sum plus `spent.json`, so the
+running total never goes down.
+
 ### Model, context and limits
 
 The same status line payload carries `model.display_name`,

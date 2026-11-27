@@ -514,6 +514,19 @@ fn dashboard_header_cursor_highlights_its_column() {
 }
 
 #[test]
+fn header_shows_the_all_time_cost_once_sessions_were_killed() {
+    let mut app = fixture();
+    let id = app.selected_session().unwrap().id;
+    app.costs.insert(id, 1.8);
+    let header = screen(&render(&app, 140, 30)[..6]);
+    assert!(header.contains("cost $1.80"), "{header}");
+    assert!(!header.contains("all time"), "{header}");
+    app.spent = 10.0;
+    let header = screen(&render(&app, 140, 30)[..6]);
+    assert!(header.contains("cost $1.80 · $11.80 all time"), "{header}");
+}
+
+#[test]
 fn long_input_scrolls_to_cursor() {
     let mut app = fixture();
     let path = format!("~/{}the-end", "deep/".repeat(20));
