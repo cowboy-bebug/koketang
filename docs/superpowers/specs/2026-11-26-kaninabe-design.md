@@ -233,13 +233,13 @@ first by default. The column header row takes the cursor, between the tab strip
 and the first row. On it, `h` `l` move between columns and `enter` sorts by the
 one under the cursor, or flips the direction when it already sorts. Text, age
 and last active start ascending (newest first for times), and diff, PR, context
-and cost start with the biggest first. The sorted column is cyan with a ▲ or ▼
+and cost start with the biggest first. The sorted column is cyan with a ▴ or ▾
 chevron, and blank cells always sort last. A totals strip sits at the top of the
 box.
 
 ```
  kaninabe                                                     ◎ 1 waiting
- ┌ dashboard [3] · sort status ▲ ────────────────────────────────────────────────────────┐
+ ┌ dashboard [3] · sort status ▴ ────────────────────────────────────────────────────────┐
  │ ● 1 running   ◎ 1 waiting   ○ 1 idle   ◌ 0 paused    +270 −48   1 PR   $3.17        │
  │ ───────────────────────────────────────────────────────────────────────────────────── │
  │    NAME             REPO          BRANCH            DIFF      PR    COST   AGE  ACTIVE  LAST │

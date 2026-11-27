@@ -132,7 +132,7 @@ impl Sort {
     }
 
     pub fn chevron(self) -> &'static str {
-        if self.desc { "▼" } else { "▲" }
+        if self.desc { "▾" } else { "▴" }
     }
 }
 
@@ -359,8 +359,8 @@ mod tests {
         assert_eq!(s, by(Col::Cost, true));
         assert_eq!(s.toggle(Col::Cost), by(Col::Cost, false));
         assert_eq!(s.toggle(Col::Name), by(Col::Name, false));
-        assert_eq!(by(Col::Name, false).chevron(), "▲");
-        assert_eq!(by(Col::Cost, true).chevron(), "▼");
+        assert_eq!(by(Col::Name, false).chevron(), "▴");
+        assert_eq!(by(Col::Cost, true).chevron(), "▾");
     }
 
     #[test]

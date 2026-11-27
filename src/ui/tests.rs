@@ -481,16 +481,16 @@ fn dashboard_header_shows_the_sort_with_a_chevron() {
     app.screen = Screen::Dashboard;
     app.sync_selection();
     let s = screen(&render(&app, 160, 30));
-    assert!(s.contains("sort status ▲"), "{s}");
-    assert_eq!(style_of(&app, 160, 30, "ST ▲").fg, Some(Color::Cyan));
+    assert!(s.contains("sort status ▴"), "{s}");
+    assert_eq!(style_of(&app, 160, 30, "ST ▴").fg, Some(Color::Cyan));
     app.sort = Sort {
         col: Col::Active,
         desc: true,
     };
     let s = screen(&render(&app, 160, 30));
-    assert!(s.contains("ACTIVE ▼ LAST"), "{s}");
-    assert!(s.contains("sort active ▼"), "{s}");
-    assert_eq!(style_of(&app, 160, 30, "ACTIVE ▼").fg, Some(Color::Cyan));
+    assert!(s.contains("ACTIVE ▾ LAST"), "{s}");
+    assert!(s.contains("sort active ▾"), "{s}");
+    assert_eq!(style_of(&app, 160, 30, "ACTIVE ▾").fg, Some(Color::Cyan));
     assert_ne!(style_of(&app, 160, 30, "NAME").fg, Some(Color::Cyan));
     assert!(s.contains("ST   NAME"), "{s}");
     app.sort = Sort {
@@ -498,7 +498,7 @@ fn dashboard_header_shows_the_sort_with_a_chevron() {
         desc: false,
     };
     let s = screen(&render(&app, 160, 30));
-    assert!(s.contains("AGE ▲ ACTIVE"), "{s}");
+    assert!(s.contains("AGE ▴ ACTIVE"), "{s}");
 }
 
 #[test]
