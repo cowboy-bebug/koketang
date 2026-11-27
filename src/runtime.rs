@@ -338,8 +338,20 @@ fn suspend(terminal: &mut DefaultTerminal, mut cmd: Command) -> Result<()> {
     suspend_then(terminal, &mut cmd, false)
 }
 
+fn wheel_arrows(on: bool) -> &'static str {
+    if on { "\x1b[?1007h" } else { "\x1b[?1007l" }
+}
+
+fn set_wheel_arrows(on: bool) {
+    use std::io::Write;
+    let mut out = std::io::stdout();
+    let _ = out.write_all(wheel_arrows(on).as_bytes());
+    let _ = out.flush();
+}
+
 fn suspend_then(terminal: &mut DefaultTerminal, cmd: &mut Command, erase_line: bool) -> Result<()> {
     disable_raw_mode()?;
+    set_wheel_arrows(true);
     execute!(std::io::stdout(), LeaveAlternateScreen)?;
     let result = cmd.status();
     if erase_line {
@@ -351,6 +363,7 @@ fn suspend_then(terminal: &mut DefaultTerminal, cmd: &mut Command, erase_line: b
     }
     enable_raw_mode()?;
     execute!(std::io::stdout(), EnterAlternateScreen)?;
+    set_wheel_arrows(false);
     terminal.clear()?;
     result?;
     Ok(())
@@ -757,6 +770,7 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
     }
     scan_repos(&tx, ctx.home.clone());
     let mut terminal = ratatui::init();
+    set_wheel_arrows(false);
     let mut rt = Runtime {
         ctx,
         tx,
@@ -767,6 +781,7 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
         quit: false,
     };
     let result = event_loop(&mut terminal, &mut rt, &rx);
+    set_wheel_arrows(true);
     ratatui::restore();
     result
 }
@@ -834,6 +849,12 @@ mod tests {
             stats: Some(t),
             prs: Some(t),
         }
+    }
+
+    #[test]
+    fn wheel_arrow_keys_toggle_alternate_scroll() {
+        assert_eq!(wheel_arrows(false), "\x1b[?1007l");
+        assert_eq!(wheel_arrows(true), "\x1b[?1007h");
     }
 
     #[test]
