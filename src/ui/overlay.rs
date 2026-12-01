@@ -23,7 +23,8 @@ const LEFT: [Section; 2] = [
         &[
             ("j k ↑ ↓", "move (k at top: tabs)"),
             ("enter l", "attach"),
-            ("tab", "collapse or expand a group"),
+            ("tab", "fold project, or git view"),
+            ("gg G", "jump to top or bottom"),
             ("/", "filter sessions"),
             ("h l tab", "switch tabs, on the tabs"),
             ("1 2", "jump to a tab"),
@@ -59,7 +60,7 @@ const RIGHT: [Section; 3] = [
     (
         "Git view",
         &[
-            ("g", "open or close it"),
+            ("tab", "fold a section, or close"),
             ("J K", "scroll the detail"),
             ("enter", "open in your pager"),
         ],

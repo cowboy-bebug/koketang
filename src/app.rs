@@ -86,6 +86,7 @@ pub struct App {
     pub sort: Sort,
     pub header: Option<Col>,
     pub last_attached: Option<Effect>,
+    pending_g: bool,
     pub message: Option<(String, i64)>,
     pub creating: HashSet<Uuid>,
     pub cwd: PathBuf,
@@ -133,6 +134,7 @@ impl App {
             sort: Sort::default(),
             header: None,
             last_attached: None,
+            pending_g: false,
             message: None,
             creating: HashSet::new(),
             cwd,
@@ -328,14 +330,45 @@ impl App {
         }
     }
 
+    fn close_git(&mut self) -> Vec<Effect> {
+        self.git = None;
+        self.git_detail = None;
+        vec![]
+    }
+
+    fn git_jump(&mut self, last: bool) -> Vec<Effect> {
+        let rows = self.git_rows();
+        let mut picks = (0..rows.len()).filter(|&i| git_view::selectable(&rows[i]));
+        let target = if last {
+            picks.next_back()
+        } else {
+            picks.next()
+        };
+        match (target, &mut self.git) {
+            (Some(i), Some(view)) => {
+                view.cursor = i;
+                self.git_detail_effect()
+            }
+            _ => vec![],
+        }
+    }
+
     fn git_key(&mut self, key: KeyEvent, ctrl: bool) -> Vec<Effect> {
         let id = self.git.as_ref().map(|g| g.id).unwrap_or_default();
+        if std::mem::take(&mut self.pending_g) {
+            return if key.code == KeyCode::Char('g') {
+                self.git_jump(false)
+            } else {
+                vec![]
+            };
+        }
         match key.code {
-            KeyCode::Char('g' | 'q') | KeyCode::Esc => {
-                self.git = None;
-                self.git_detail = None;
+            KeyCode::Char('q') | KeyCode::Esc => self.close_git(),
+            KeyCode::Char('g') => {
+                self.pending_g = true;
                 vec![]
             }
+            KeyCode::Char('G') => self.git_jump(true),
             KeyCode::Char('j') | KeyCode::Down => self.git_move(true),
             KeyCode::Char('k') | KeyCode::Up => self.git_move(false),
             KeyCode::Char('J') => {
@@ -355,6 +388,9 @@ impl App {
                 let Some(view) = &mut self.git else {
                     return vec![];
                 };
+                if !matches!(rows.get(view.cursor), Some(GitRow::Heading(..))) {
+                    return self.close_git();
+                }
                 let Some(section) = git_view::section_of(&rows, view.cursor) else {
                     return vec![];
                 };
@@ -402,6 +438,17 @@ impl App {
         };
         self.sync_selection();
         if moved { vec![Effect::Save] } else { vec![] }
+    }
+
+    fn jump(&mut self, last: bool) {
+        let rows = self.visible_rows();
+        if rows.is_empty() {
+            return;
+        }
+        self.cursor = if last { rows.len() - 1 } else { 0 };
+        self.selection = row_selection(&rows[self.cursor]);
+        self.header = None;
+        self.tabs_focused = false;
     }
 
     fn go_back(&mut self) -> Vec<Effect> {
@@ -635,6 +682,12 @@ impl App {
             };
             return self.reorder(delta);
         }
+        if !ctrl && std::mem::take(&mut self.pending_g) {
+            if key.code == KeyCode::Char('g') {
+                return self.after(|a| a.jump(false));
+            }
+            return vec![];
+        }
         if self.tabs_focused && !ctrl {
             match key.code {
                 KeyCode::Char('h') | KeyCode::Left => {
@@ -737,15 +790,25 @@ impl App {
                     self.last_attached = Some(Effect::Attach(s.id));
                 }
             }
-            KeyCode::Tab if home => {
-                let group = heading.or_else(|| session.as_ref().map(|s| s.group.clone()));
-                if let Some(g) = group
-                    && !self.collapsed.remove(&g)
-                {
-                    self.collapsed.insert(g.clone());
-                    self.selection = Some(Selection::Heading(g));
+            KeyCode::Tab => match (&heading, &session) {
+                (Some(g), _) if home => {
+                    if !self.collapsed.remove(g) {
+                        self.collapsed.insert(g.clone());
+                    }
                 }
-            }
+                (_, Some(s)) if s.group == Group::Global => {
+                    self.flash("global sessions have no git")
+                }
+                (_, Some(s)) => {
+                    self.screen = Screen::Home;
+                    self.git = Some(GitView::new(s.id));
+                    self.git_detail = None;
+                    out.push(Effect::LoadGit(s.id));
+                }
+                _ => {}
+            },
+            KeyCode::Char('g') => self.pending_g = true,
+            KeyCode::Char('G') => self.jump(true),
             KeyCode::Char('n') => {
                 let group = match (&heading, &session) {
                     _ if !home => Group::Global,
@@ -803,16 +866,6 @@ impl App {
                     self.header = None;
                 }
             }
-            KeyCode::Char('g') => match &session {
-                Some(s) if s.group == Group::Global => self.flash("global sessions have no git"),
-                Some(s) => {
-                    self.screen = Screen::Home;
-                    self.git = Some(GitView::new(s.id));
-                    self.git_detail = None;
-                    out.push(Effect::LoadGit(s.id));
-                }
-                None => {}
-            },
             KeyCode::Char('/') => {
                 self.filter = Some(self.filter.take().unwrap_or_default());
                 self.filter_editing = true;
@@ -1213,15 +1266,33 @@ mod tests {
     }
 
     #[test]
-    fn tab_on_session_collapses_its_group_onto_the_heading() {
+    fn tab_on_session_opens_git_without_folding() {
         let mut a = app();
         select(&mut a, "vet partner");
-        a.on_key(key(KeyCode::Tab));
-        assert!(a.collapsed.contains(&proj("/r/consultation")));
-        assert_eq!(
-            a.selection,
-            Some(Selection::Heading(proj("/r/consultation")))
-        );
+        let v = id(&a, "vet partner");
+        assert_eq!(a.on_key(key(KeyCode::Tab)), [Effect::LoadGit(v)]);
+        assert!(!a.collapsed.contains(&proj("/r/consultation")));
+        assert_eq!(selected_name(&a).as_deref(), Some("vet partner"));
+    }
+
+    #[test]
+    fn gg_and_capital_g_jump_to_the_ends_of_the_list() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        let rows = a.visible_rows().len();
+        assert!(a.on_key(ch('G')).is_empty());
+        assert_eq!(a.selected_index(), Some(rows - 1));
+        assert!(a.on_key(ch('g')).is_empty());
+        assert!(a.git.is_none());
+        assert_eq!(a.selected_index(), Some(rows - 1));
+        a.on_key(ch('g'));
+        assert_eq!(a.selected_index(), Some(0));
+        a.on_key(ch('G'));
+        a.on_key(ch('g'));
+        a.on_key(ch('k'));
+        assert_eq!(a.selected_index(), Some(rows - 1));
+        a.on_key(ch('g'));
+        assert_eq!(a.selected_index(), Some(rows - 1));
     }
 
     #[test]
@@ -1611,13 +1682,13 @@ mod tests {
     fn q_and_esc_close_the_git_view() {
         let mut a = app();
         select(&mut a, "vet partner");
-        a.on_key(ch('g'));
+        a.on_key(key(KeyCode::Tab));
         assert!(a.on_key(ch('q')).is_empty());
         assert!(a.git.is_none());
-        a.on_key(ch('g'));
+        a.on_key(key(KeyCode::Tab));
         a.on_key(key(KeyCode::Esc));
         assert!(a.git.is_none());
-        a.on_key(ch('g'));
+        a.on_key(key(KeyCode::Tab));
         assert_eq!(a.on_key(ch('Q')), [Effect::Quit]);
     }
 
@@ -1755,25 +1826,23 @@ mod tests {
     }
 
     #[test]
-    fn g_opens_git_for_project_sessions_only() {
+    fn tab_opens_git_for_project_sessions_only() {
         let mut a = app();
         select(&mut a, "confluence");
-        assert!(a.on_key(ch('g')).is_empty());
+        assert!(a.on_key(key(KeyCode::Tab)).is_empty());
         assert!(a.git.is_none());
         assert!(a.message.as_ref().unwrap().0.contains("no git"));
         select(&mut a, "vet partner");
         let v = id(&a, "vet partner");
-        assert_eq!(a.on_key(ch('g')), [Effect::LoadGit(v)]);
+        assert_eq!(a.on_key(key(KeyCode::Tab)), [Effect::LoadGit(v)]);
         assert_eq!(a.git.as_ref().map(|g| g.id), Some(v));
-        a.on_key(ch('g'));
-        assert!(a.git.is_none());
-        a.on_key(ch('g'));
-        a.on_key(key(KeyCode::Esc));
+        a.on_key(key(KeyCode::Tab));
         assert!(a.git.is_none());
         a.on_key(ch('2'));
         select(&mut a, "vet partner");
-        a.on_key(ch('g'));
+        a.on_key(key(KeyCode::Tab));
         assert_eq!(a.screen, Screen::Home);
+        assert!(a.git.is_some());
     }
 
     #[test]
@@ -1782,7 +1851,7 @@ mod tests {
         let mut a = app();
         select(&mut a, "vet partner");
         let v = id(&a, "vet partner");
-        a.on_key(ch('g'));
+        a.on_key(key(KeyCode::Tab));
         a.git_status.insert(v, git_fixture());
         let commit = |h: &str| Item::Commit(h.into());
         assert_eq!(a.git_loaded(v), [Effect::GitDetail(v, commit("a1"))]);
@@ -1799,6 +1868,17 @@ mod tests {
             a.on_key(key(KeyCode::Enter)),
             [Effect::GitPager(v, commit("b1"))]
         );
+        a.on_key(ch('g'));
+        a.on_key(ch('g'));
+        let at = |a: &App| a.git_rows()[a.git.as_ref().unwrap().cursor].clone();
+        assert!(matches!(
+            at(&a),
+            GitRow::Heading(crate::git_view::Section::Changes, _)
+        ));
+        assert_eq!(a.on_key(ch('G')), [Effect::GitDetail(v, commit("b1"))]);
+        a.on_key(ch('k'));
+        a.on_key(ch('k'));
+        a.on_key(ch('k'));
         a.on_key(key(KeyCode::Tab));
         assert!(
             a.git
@@ -1811,6 +1891,19 @@ mod tests {
             a.on_key(ch('k')),
             [Effect::GitDetail(v, Item::Change("README".into()))]
         );
+    }
+
+    #[test]
+    fn tab_on_a_git_item_goes_back_to_the_preview() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        let v = id(&a, "vet partner");
+        a.on_key(key(KeyCode::Tab));
+        a.git_status.insert(v, git_fixture());
+        a.git_loaded(v);
+        assert!(a.on_key(key(KeyCode::Tab)).is_empty());
+        assert!(a.git.is_none());
+        assert!(a.git_detail.is_none());
     }
 
     #[test]

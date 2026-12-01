@@ -212,7 +212,7 @@ shows the app name on the left and the number of waiting sessions on the right.
 
 ### Git view
 
-`g` on a project session opens a magit-style, read-only git view inside the
+`tab` on a project session opens a magit-style, read-only git view inside the
 preview box. Its title holds `preview` and `git` as tabs, the active one a
 reverse-video pill like the top tabs. The top half lists `Head:` and `Base:`
 lines, then foldable sections for untracked files, changes and recent commits.
@@ -220,10 +220,12 @@ Recent commits is one log: the branch's own commits, a `── <base> ──` di
 the fork point, then the base history dimmed. The bottom half shows the selected
 commit (`git show`) or file diff in colour and follows the cursor.
 
-In the view, `j` `k` move, `tab` folds the section, `J` `K` scroll the detail,
-`enter` opens the item in the pager, and `g`, `q` or `esc` returns to the
-session list. Short hashes are yellow, as git colours them. The data refreshes
-every five seconds while the view is open. Global sessions have no git view.
+In the view, `j` `k` move, `gg` `G` jump to the first and last rows, `J` `K`
+scroll the detail, and `enter` opens the item in the pager. `tab` on a section
+heading folds it, and `tab` on a file or commit goes back to the preview, the
+same split as on home. `q` or `esc` also goes back. Short hashes are yellow, as
+git colours them. The data refreshes every five seconds while the view is open.
+Global sessions have no git view.
 
 ### Dashboard
 
@@ -321,7 +323,9 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 |---|---|---|
 | `j` `k` and arrows | lists | move |
 | `enter` or `l` | session | attach (resumes first if paused) |
-| `tab` | group heading or session | collapse or expand the group |
+| `tab` | group heading | collapse or expand the group |
+| `tab` | session | toggle the preview and the git view |
+| `gg` `G` | any list | jump to the top or bottom |
 | `ctrl-q` | inside a session | detach back to kaninabe |
 | `ctrl-q` | kaninabe | attach to the last session again (Claude or shell) |
 | `n` | on a project or its sessions | new project session |

@@ -335,10 +335,10 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
     } else if app.git.is_some() {
         key_hints(&[
             ("j k", "move"),
-            ("tab", "fold"),
+            ("tab", "fold or back"),
             ("J K", "scroll"),
             ("enter", "open"),
-            ("g", "back"),
+            ("q", "back"),
         ])
     } else {
         match app.screen {

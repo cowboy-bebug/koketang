@@ -1370,7 +1370,7 @@ fn git_view_renders_in_the_preview_pane() {
         "── origin/main ──",
         "Author: someone",
         "+added line",
-        "g back",
+        "tab fold or back",
     ] {
         assert!(s.contains(want), "{want}\n{s}");
     }
