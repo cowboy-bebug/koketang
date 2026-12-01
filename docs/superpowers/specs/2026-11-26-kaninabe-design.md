@@ -548,6 +548,10 @@ and `6% ctx`, and context at 80% or more shows in the waiting colour. Limits
 belong to the account, so the header shows them once, from the session that
 reported most recently, as `5h 4% (resets in 2h)   7d 12%`.
 
+The header's left side fills the same four lines as the mascot. Line one has
+the session and project counts, then `filter /text` when a filter is set. Line
+two has the status counts, line three the cost, and line four the limits.
+
 ## Files
 
 | Path | Contents |

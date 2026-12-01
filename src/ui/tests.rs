@@ -863,6 +863,41 @@ fn header_shows_logo_counts_and_cost() {
 }
 
 #[test]
+fn header_fills_four_lines_with_limits_last() {
+    let mut app = fixture();
+    let id = app.selected_session().unwrap().id;
+    app.costs.insert(id, 1.25);
+    let now = format::now();
+    let mut u = usage(None, None, now);
+    u.five_hour = Some(crate::usage::Limit {
+        used_pct: 4,
+        resets_at: now + 2 * 3600 + 60,
+    });
+    u.seven_day = Some(crate::usage::Limit {
+        used_pct: 12,
+        resets_at: now + 86_400,
+    });
+    app.usage.insert(id, u);
+    app.filter = Some(LineInput::new("vet"));
+    app.filter_editing = false;
+    let lines = render(&app, 140, 30);
+    assert!(
+        lines[1].contains("7 sessions in 4 projects"),
+        "{}",
+        lines[1]
+    );
+    assert!(lines[1].contains("/vet"), "{}", lines[1]);
+    assert!(lines[2].contains("◐ 2 running"), "{}", lines[2]);
+    assert!(lines[3].contains("cost $1.25"), "{}", lines[3]);
+    assert!(!lines[3].contains("5h"), "{}", lines[3]);
+    assert!(
+        lines[4].contains("5h 4% (resets in 2h)   7d 12%"),
+        "{}",
+        lines[4]
+    );
+}
+
+#[test]
 fn short_terminal_keeps_a_one_line_top() {
     let lines = render(&fixture(), 120, 16);
     assert!(lines[0].starts_with(" kaninabe"), "{}", lines[0]);

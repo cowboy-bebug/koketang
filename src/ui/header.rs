@@ -155,6 +155,7 @@ fn info(app: &App) -> Vec<Line<'static>> {
             )));
         }
     }
+    let mut limits = Vec::new();
     let latest = app
         .usage
         .values()
@@ -164,31 +165,36 @@ fn info(app: &App) -> Vec<Line<'static>> {
         let now = now();
         for (name, limit) in [("5h", &u.five_hour), ("7d", &u.seven_day)] {
             let Some(l) = limit else { continue };
-            if !spend.is_empty() {
-                spend.push(Span::raw("   "));
+            if !limits.is_empty() {
+                limits.push(Span::raw("   "));
             }
-            spend.push(Span::styled(format!("{name} "), label()));
-            spend.push(Span::styled(
+            limits.push(Span::styled(format!("{name} "), label()));
+            limits.push(Span::styled(
                 format!("{}%", l.used_pct),
                 limit_style(l.used_pct),
             ));
             if name == "5h" {
-                spend.push(Span::styled(
+                limits.push(Span::styled(
                     format!(" (resets in {})", ago(l.resets_at - now)),
                     dim(),
                 ));
             }
         }
     }
-    let cost = Line::from(spend);
-    let filter = match &app.filter {
-        Some(f) if !app.filter_editing => Line::from(vec![
-            Span::styled("filter ", label()),
-            Span::raw(format!("/{}", f.text)),
-        ]),
-        _ => Line::default(),
-    };
-    vec![Line::raw(summary), Line::from(status), cost, filter]
+    let mut top = vec![Span::raw(summary)];
+    if let Some(f) = &app.filter
+        && !app.filter_editing
+    {
+        top.push(Span::raw("   "));
+        top.push(Span::styled("filter ", label()));
+        top.push(Span::raw(format!("/{}", f.text)));
+    }
+    vec![
+        Line::from(top),
+        Line::from(status),
+        Line::from(spend),
+        Line::from(limits),
+    ]
 }
 
 pub fn draw(f: &mut Frame, app: &App, area: Rect) {
