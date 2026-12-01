@@ -419,18 +419,63 @@ fn kill_dialog_is_drawn_in_red() {
     kill_dialog(&mut app);
     let title = style_of(&app, 120, 30, "kill vet partner?");
     assert_eq!(title.fg, Some(Color::Red));
-    assert!(title.add_modifier.contains(Modifier::BOLD));
+    assert!(
+        title
+            .add_modifier
+            .contains(Modifier::BOLD | Modifier::REVERSED)
+    );
     let lines = render(&app, 120, 30);
     let y = lines
         .iter()
         .position(|l| l.contains("kill vet partner?"))
         .unwrap();
-    let x = lines[y].chars().position(|c| c == '┌').unwrap();
+    let byte = lines[y].find("kill vet partner?").unwrap();
+    let x = lines[y][..byte].chars().count() - 2;
+    assert_eq!(lines[y + 1].chars().nth(x), Some('│'));
     let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
     let labels = app.labels();
     t.draw(|f| draw(f, &app, &labels)).unwrap();
-    assert_eq!(t.backend().buffer()[(x as u16, y as u16)].fg, Color::Red);
+    assert_eq!(
+        t.backend().buffer()[(x as u16, y as u16 + 1)].fg,
+        Color::Red
+    );
     assert_eq!(style_of(&app, 120, 30, "y kill").fg, Some(Color::Red));
+}
+
+fn cell_after(app: &App, w: u16, h: u16, needle: &str, dx: u16) -> ratatui::style::Style {
+    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, app, &labels)).unwrap();
+    let buf = t.backend().buffer().clone();
+    for y in 0..h {
+        let line: String = (0..w).map(|x| buf[(x, y)].symbol().to_string()).collect();
+        if let Some(byte) = line.find(needle) {
+            let col = line[..byte].chars().count() as u16 + dx;
+            return buf[(col, y)].style();
+        }
+    }
+    panic!("{needle:?} not on screen");
+}
+
+#[test]
+fn popup_titles_are_pills_like_the_tabs() {
+    use ratatui::style::{Color, Modifier};
+    let mut app = fixture();
+    app.dialog = Some(Dialog::NewSession {
+        group: Group::Global,
+        input: LineInput::new("x"),
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("┌ new global session ──"), "{s}");
+    let pill = cell_after(&app, 120, 30, "┌ new global session ", 1);
+    assert!(
+        pill.add_modifier
+            .contains(Modifier::BOLD | Modifier::REVERSED)
+    );
+    let after = cell_after(&app, 120, 30, "┌ new global session ", 22);
+    assert!(!after.add_modifier.contains(Modifier::REVERSED));
+    assert_eq!(after.fg, Some(Color::Cyan));
+    assert!(!s.contains('▒'));
 }
 
 #[test]
@@ -1132,7 +1177,13 @@ fn panel_titles_are_bold_cyan_with_yellow_counts() {
     let id = app.selected_session().unwrap().id;
     app.costs.insert(id, 1.8);
     app.dialog = Some(Dialog::Help);
-    assert_eq!(style_of(&app, 120, 40, "help").fg, Some(Color::Cyan));
+    let help = style_of(&app, 120, 40, "┌ help ");
+    assert_eq!(help.fg, Some(Color::Cyan));
+    let pill = cell_after(&app, 120, 40, "┌ help ", 2);
+    assert!(
+        pill.add_modifier
+            .contains(Modifier::BOLD | Modifier::REVERSED)
+    );
 }
 
 #[test]

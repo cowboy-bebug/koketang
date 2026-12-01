@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{WAITING, bold, dim, key, key_hints, pad, title};
+use super::{WAITING, bold, dim, key, key_hints, pad};
 use crate::app::{App, Dialog, PICKER_ROWS};
 use crate::input::LineInput;
 use crate::picker;
@@ -135,8 +135,20 @@ fn draw_help(f: &mut Frame, size: Rect) {
         .borders(Borders::ALL)
         .border_style(Style::new().fg(Color::Cyan))
         .padding(Padding::uniform(1))
-        .title(Span::styled(" help ", title()));
+        .title(pill("help", Color::Cyan));
     f.render_widget(Paragraph::new(lines).block(block), area);
+}
+
+fn pill(title: &str, accent: Color) -> Span<'static> {
+    let style = if accent == Color::Red {
+        bold().fg(Color::Red)
+    } else {
+        super::heading()
+    };
+    Span::styled(
+        format!(" {} ", title.trim()),
+        style.add_modifier(Modifier::REVERSED),
+    )
 }
 
 pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: Rect) {
@@ -326,7 +338,7 @@ fn boxed(
         .borders(Borders::ALL)
         .border_style(Style::new().fg(accent))
         .padding(Padding::new(2, 2, 1, 1))
-        .title(Span::styled(title.to_string(), bold().fg(accent)));
+        .title(pill(title, accent));
     let inner = block.inner(area);
     f.render_widget(Paragraph::new(lines).block(block), area);
     if let Some(col) = cursor {

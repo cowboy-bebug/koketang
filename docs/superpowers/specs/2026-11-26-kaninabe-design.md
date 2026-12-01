@@ -265,6 +265,11 @@ box.
 
 ### Dialogs
 
+Every pop-up (help and the dialogs below) is a bordered box whose title sits in
+the top border as a reverse-video bold pill, the same style as the active top
+tab and preview tab, with the border carrying on after it. The border is cyan,
+and the kill confirm's border and pill are red.
+
 - **New session.** A single text field for the name. Nothing else.
 - **Add project.** A fuzzy picker in the style of fzf or Telescope. It lists git
   repositories found under the home folder (the current repository first,
