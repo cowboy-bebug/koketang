@@ -8,6 +8,7 @@ ansi-to-tui = "8"
 anyhow = "1.0.105"
 crossterm = "0.29"
 etcetera = "0.11.0"
+jiff = "0.2"
 log = "0.4.35"
 ratatui = "0.30"
 serde = { version = "1.0.229", features = ["derive"] }
