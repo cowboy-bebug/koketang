@@ -41,7 +41,7 @@ const LEFT: [Section; 2] = [
             ("v", "full diff against the base"),
             ("p", "pause or resume"),
             ("x", "kill"),
-            ("ctrl-q", "detach (inside a session)"),
+            ("ctrl-q", "detach, or back to last"),
             ("shift ↑ ↓", "scroll (inside a session)"),
         ],
     ),

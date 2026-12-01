@@ -85,6 +85,7 @@ pub struct App {
     pub collapsed: HashSet<Group>,
     pub sort: Sort,
     pub header: Option<Col>,
+    pub last_attached: Option<Effect>,
     pub message: Option<(String, i64)>,
     pub creating: HashSet<Uuid>,
     pub cwd: PathBuf,
@@ -131,6 +132,7 @@ impl App {
             collapsed: HashSet::new(),
             sort: Sort::default(),
             header: None,
+            last_attached: None,
             message: None,
             creating: HashSet::new(),
             cwd,
@@ -231,6 +233,9 @@ impl App {
         self.prs.remove(&id);
         self.previews.remove(&id);
         self.creating.remove(&id);
+        if matches!(self.last_attached, Some(Effect::Attach(l) | Effect::Shell(l)) if l == id) {
+            self.last_attached = None;
+        }
     }
 
     pub fn open_kill_confirm(&mut self, id: Uuid, plan: KillPlan) {
@@ -399,6 +404,32 @@ impl App {
         if moved { vec![Effect::Save] } else { vec![] }
     }
 
+    fn go_back(&mut self) -> Vec<Effect> {
+        let target = self.last_attached.clone();
+        let id = match &target {
+            Some(Effect::Attach(id) | Effect::Shell(id)) => *id,
+            _ => {
+                self.flash("no session to go back to yet");
+                return vec![];
+            }
+        };
+        let Some(paused) = self.state.session(id).map(|s| s.paused) else {
+            self.last_attached = None;
+            self.flash("no session to go back to yet");
+            return vec![];
+        };
+        self.selection = Some(Selection::Session(id));
+        self.header = None;
+        self.tabs_focused = false;
+        self.sync_selection();
+        let mut out = vec![];
+        if paused {
+            out.push(Effect::Resume(id));
+        }
+        out.extend(target);
+        out
+    }
+
     fn step_column(&self, from: Col, delta: isize) -> Col {
         let labels = self.labels();
         let ids: Vec<Uuid> = self
@@ -473,6 +504,9 @@ impl App {
         }
         if self.filter_editing {
             return self.filter_key(key);
+        }
+        if ctrl && key.code == KeyCode::Char('q') {
+            return self.go_back();
         }
         if self.git.is_some() {
             return self.git_key(key, ctrl);
@@ -700,6 +734,7 @@ impl App {
                         out.push(Effect::Resume(s.id));
                     }
                     out.push(Effect::Attach(s.id));
+                    self.last_attached = Some(Effect::Attach(s.id));
                 }
             }
             KeyCode::Tab if home => {
@@ -754,6 +789,7 @@ impl App {
                         out.push(Effect::Resume(s.id));
                     }
                     out.push(Effect::Shell(s.id));
+                    self.last_attached = Some(Effect::Shell(s.id));
                 }
             }
             KeyCode::Char('v') => match &session {
@@ -1596,6 +1632,43 @@ mod tests {
             "sessions are still starting or stopping"
         );
         assert_eq!(a.on_key(ctrl('c')), [Effect::Quit]);
+    }
+
+    #[test]
+    fn ctrl_q_goes_back_to_the_last_session() {
+        let mut a = app();
+        assert!(a.on_key(ctrl('q')).is_empty());
+        assert!(a.message.is_some());
+        select(&mut a, "vet partner");
+        let v = id(&a, "vet partner");
+        a.on_key(key(KeyCode::Enter));
+        select(&mut a, "squad clone");
+        a.on_key(ch('2'));
+        assert_eq!(a.on_key(ctrl('q')), [Effect::Attach(v)]);
+        assert_eq!(selected_name(&a).as_deref(), Some("vet partner"));
+    }
+
+    #[test]
+    fn ctrl_q_returns_to_the_shell_when_that_was_last() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        let v = id(&a, "vet partner");
+        a.on_key(ch('s'));
+        select(&mut a, "squad clone");
+        assert_eq!(a.on_key(ctrl('q')), [Effect::Shell(v)]);
+        let i = a.state.sessions.iter().position(|s| s.id == v).unwrap();
+        a.state.sessions[i].paused = true;
+        assert_eq!(a.on_key(ctrl('q')), [Effect::Resume(v), Effect::Shell(v)]);
+    }
+
+    #[test]
+    fn ctrl_q_forgets_a_killed_session() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        let v = id(&a, "vet partner");
+        a.on_key(key(KeyCode::Enter));
+        a.forget(v);
+        assert!(a.on_key(ctrl('q')).is_empty());
     }
 
     #[test]

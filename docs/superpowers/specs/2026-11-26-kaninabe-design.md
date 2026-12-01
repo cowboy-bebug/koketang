@@ -323,6 +323,7 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 | `enter` or `l` | session | attach (resumes first if paused) |
 | `tab` | group heading or session | collapse or expand the group |
 | `ctrl-q` | inside a session | detach back to kaninabe |
+| `ctrl-q` | kaninabe | attach to the last session again (Claude or shell) |
 | `n` | on a project or its sessions | new project session |
 | `n` | anywhere else | new global session |
 | `A` | anywhere | add a project |
