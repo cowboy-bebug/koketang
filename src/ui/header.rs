@@ -7,7 +7,7 @@ use ratatui::widgets::Paragraph;
 use super::{dim, glyph_style, label, limit_style, logo, panel};
 use crate::app::{App, INTRO_FRAMES};
 use crate::cost;
-use crate::format::{ago, now};
+use crate::format::{clock, day_clock};
 use crate::rows::{self, Glyph};
 
 pub const HEIGHT: u16 = 6;
@@ -100,30 +100,38 @@ fn icon(app: &App) -> Vec<Line<'static>> {
         .collect()
 }
 
-fn plural(n: usize, word: &str) -> String {
-    if n == 1 {
-        format!("1 {word}")
-    } else {
-        format!("{n} {word}s")
+const LABEL_W: usize = 10;
+
+fn row(name: &str, mut value: Vec<Span<'static>>) -> Line<'static> {
+    if value.is_empty() {
+        return Line::default();
     }
+    let mut spans = vec![Span::styled(format!("{name:<LABEL_W$}"), label())];
+    spans.append(&mut value);
+    Line::from(spans)
+}
+
+fn bar(pct: u8) -> String {
+    let filled = (usize::from(pct) * 10).div_ceil(100).min(10);
+    format!("[{}{}]", "▓".repeat(filled), "░".repeat(10 - filled))
 }
 
 fn info(app: &App) -> Vec<Line<'static>> {
     let n = app.state.sessions.len();
-    let summary = if n == 0 {
-        "no sessions".to_string()
+    let projects = app.state.projects.len();
+    let mut sessions = vec![Span::raw(if n == 0 {
+        "none".to_string()
     } else {
         format!(
-            "{} in {}",
-            plural(n, "session"),
-            plural(app.state.projects.len(), "project")
+            "{n} in {projects} {}",
+            if projects == 1 { "project" } else { "projects" }
         )
-    };
+    })];
+
     let mut counts = [0usize; 4];
     for s in &app.state.sessions {
         counts[rows::glyph(s, app.statuses.get(&s.id)) as usize] += 1;
     }
-    let mut status = Vec::new();
     for (g, word) in [
         (Glyph::Running, "running"),
         (Glyph::Waiting, "waiting"),
@@ -134,18 +142,23 @@ fn info(app: &App) -> Vec<Line<'static>> {
         if c == 0 {
             continue;
         }
-        if !status.is_empty() {
-            status.push(Span::raw("  "));
-        }
-        status.push(Span::styled(
+        sessions.push(Span::raw("   "));
+        sessions.push(Span::styled(
             format!("{} {c} {word}", g.char()),
             glyph_style(g),
         ));
     }
+    if let Some(f) = &app.filter
+        && !app.filter_editing
+    {
+        sessions.push(Span::raw("   "));
+        sessions.push(Span::styled("filter ", label()));
+        sessions.push(Span::raw(format!("/{}", f.text)));
+    }
+
     let mut spend = Vec::new();
     if !app.costs.is_empty() || app.spent > 0.0 {
         let live: f64 = app.costs.values().sum();
-        spend.push(Span::styled("cost ", label()));
         spend.push(Span::raw(cost::format(live)));
         if app.spent > 0.0 {
             spend.push(Span::styled(" · ", dim()));
@@ -155,6 +168,7 @@ fn info(app: &App) -> Vec<Line<'static>> {
             )));
         }
     }
+
     let mut limits = Vec::new();
     let latest = app
         .usage
@@ -162,38 +176,35 @@ fn info(app: &App) -> Vec<Line<'static>> {
         .filter(|u| u.five_hour.is_some() || u.seven_day.is_some())
         .max_by_key(|u| u.at);
     if let Some(u) = latest {
-        let now = now();
-        for (name, limit) in [("5h", &u.five_hour), ("7d", &u.seven_day)] {
-            let Some(l) = limit else { continue };
-            if !limits.is_empty() {
-                limits.push(Span::raw("   "));
-            }
-            limits.push(Span::styled(format!("{name} "), label()));
-            limits.push(Span::styled(
-                format!("{}%", l.used_pct),
-                limit_style(l.used_pct),
-            ));
-            if name == "5h" {
-                limits.push(Span::styled(
-                    format!(" (resets in {})", ago(l.resets_at - now)),
-                    dim(),
-                ));
-            }
+        let shown: Vec<_> = [
+            ("5-hour", &u.five_hour, clock as fn(i64) -> String),
+            ("weekly", &u.seven_day, day_clock),
+        ]
+        .into_iter()
+        .filter_map(|(name, limit, when)| limit.as_ref().map(|l| (name, l, when)))
+        .collect();
+        let pct_w = shown
+            .iter()
+            .map(|(_, l, _)| format!("{}%", l.used_pct).len())
+            .max()
+            .unwrap_or(0);
+        for (name, l, when) in shown {
+            let style = limit_style(l.used_pct);
+            let pct = format!("{}%", l.used_pct);
+            limits.push(vec![
+                Span::raw(format!("{name}  ")),
+                Span::styled(bar(l.used_pct), style),
+                Span::styled(format!(" {pct:<pct_w$}"), style),
+                Span::styled(format!(" (resets {})", when(l.resets_at)), dim()),
+            ]);
         }
     }
-    let mut top = vec![Span::raw(summary)];
-    if let Some(f) = &app.filter
-        && !app.filter_editing
-    {
-        top.push(Span::raw("   "));
-        top.push(Span::styled("filter ", label()));
-        top.push(Span::raw(format!("/{}", f.text)));
-    }
+    let mut limits = limits.into_iter();
     vec![
-        Line::from(top),
-        Line::from(status),
-        Line::from(spend),
-        Line::from(limits),
+        row("sessions", sessions),
+        row("cost", spend),
+        row("session", limits.next().unwrap_or_default()),
+        row("", limits.next().unwrap_or_default()),
     ]
 }
 

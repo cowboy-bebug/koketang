@@ -546,11 +546,22 @@ the latest of these in `status/<kaninabe id>.usage.json`. The dashboard shows
 MODEL and CTX columns (hidden when blank), the preview title adds the model
 and `6% ctx`, and context at 80% or more shows in the waiting colour. Limits
 belong to the account, so the header shows them once, from the session that
-reported most recently, as `5h 4% (resets in 2h)   7d 12%`.
+reported most recently, on two rows of the header (see below).
 
-The header's left side fills the same four lines as the mascot. Line one has
-the session and project counts, then `filter /text` when a filter is set. Line
-two has the status counts, line three the cost, and line four the limits.
+The header's left side fills the same four lines as the mascot, as labelled
+rows like the details box:
+
+```
+sessions  16 in 8 projects   ◐ 1 running   ● 15 idle
+cost      $330 · $346 all time
+session   5-hour  [▓░░░░░░░░░] 4% (resets 12:00)
+          weekly  [░░░░░░░░░░] 2% (resets Fri 09:00)
+```
+
+The first row adds `filter /text` when a filter is set. Each limit bar has ten
+cells, filled in tenths rounded up, and the bar and its percentage are green,
+yellow or red by how full it is. The 5-hour reset is a local clock time and the
+weekly reset adds the weekday.
 
 ## Files
 

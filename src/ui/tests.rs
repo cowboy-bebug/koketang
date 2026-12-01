@@ -534,11 +534,14 @@ fn header_shows_the_all_time_cost_once_sessions_were_killed() {
     let id = app.selected_session().unwrap().id;
     app.costs.insert(id, 1.8);
     let header = screen(&render(&app, 140, 30)[..6]);
-    assert!(header.contains("cost $1.80"), "{header}");
+    assert!(header.contains("cost      $1.80"), "{header}");
     assert!(!header.contains("all time"), "{header}");
     app.spent = 10.0;
     let header = screen(&render(&app, 140, 30)[..6]);
-    assert!(header.contains("cost $1.80 · $11.80 all time"), "{header}");
+    assert!(
+        header.contains("cost      $1.80 · $11.80 all time"),
+        "{header}"
+    );
 }
 
 #[test]
@@ -849,13 +852,13 @@ fn header_shows_logo_counts_and_cost() {
     let mut app = fixture();
     let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
     app.costs.insert(ids[1], 1.25);
-    let lines = render(&app, 140, 30);
+    let lines = render(&app, 160, 30);
     let header = screen(&lines[..6]);
     assert!(lines[0].starts_with("┌ kaninabe "), "{header}");
     assert!(lines[5].starts_with('└'), "{header}");
     assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
     assert!(header.contains("▀████████████████▀  | / /"), "{header}");
-    assert!(header.contains("7 sessions in 4 projects"), "{header}");
+    assert!(header.contains("sessions  7 in 4 projects"), "{header}");
     assert!(header.contains("◐ 2 running"), "{header}");
     assert!(header.contains("◎ 2 waiting"), "{header}");
     assert!(header.contains("○ 1 paused"), "{header}");
@@ -882,19 +885,57 @@ fn header_fills_four_lines_with_limits_last() {
     app.filter_editing = false;
     let lines = render(&app, 140, 30);
     assert!(
-        lines[1].contains("7 sessions in 4 projects"),
+        lines[1].contains("sessions  7 in 4 projects   ◐ 2 running"),
         "{}",
         lines[1]
     );
     assert!(lines[1].contains("/vet"), "{}", lines[1]);
-    assert!(lines[2].contains("◐ 2 running"), "{}", lines[2]);
-    assert!(lines[3].contains("cost $1.25"), "{}", lines[3]);
-    assert!(!lines[3].contains("5h"), "{}", lines[3]);
+    assert!(lines[2].contains("cost      $1.25"), "{}", lines[2]);
     assert!(
-        lines[4].contains("5h 4% (resets in 2h)   7d 12%"),
+        lines[3].contains(&format!(
+            "session   5-hour  [▓░░░░░░░░░] 4%  (resets {})",
+            format::clock(now + 2 * 3600 + 60)
+        )),
+        "{}",
+        lines[3]
+    );
+    assert!(
+        lines[4].contains(&format!(
+            "│           weekly  [▓▓░░░░░░░░] 12% (resets {})",
+            format::day_clock(now + 86_400)
+        )),
         "{}",
         lines[4]
     );
+}
+
+#[test]
+fn limit_bars_fill_by_tenths_and_share_the_limit_colour() {
+    use ratatui::style::Color;
+    let mut app = fixture();
+    let id = app.selected_session().unwrap().id;
+    let now = format::now();
+    let mut u = usage(None, None, now);
+    u.five_hour = Some(crate::usage::Limit {
+        used_pct: 0,
+        resets_at: now + 3600,
+    });
+    u.seven_day = Some(crate::usage::Limit {
+        used_pct: 85,
+        resets_at: now + 86_400,
+    });
+    app.usage.insert(id, u);
+    let header = screen(&render(&app, 160, 30)[..6]);
+    assert!(
+        header.contains("5-hour  [░░░░░░░░░░] 0%  (resets"),
+        "{header}"
+    );
+    assert!(
+        header.contains("weekly  [▓▓▓▓▓▓▓▓▓░] 85% (resets"),
+        "{header}"
+    );
+    assert_eq!(style_of(&app, 160, 30, "▓▓▓▓▓▓▓▓▓░").fg, Some(Color::Red));
+    assert_eq!(style_of(&app, 160, 30, "░░░░░░░░░░").fg, Some(Color::Green));
 }
 
 #[test]
@@ -908,15 +949,15 @@ fn short_terminal_keeps_a_one_line_top() {
 #[test]
 fn crab_is_red() {
     use ratatui::style::Color;
-    let claw = style_of(&fixture(), 140, 30, "▄▀▀▄          ▄▀▀▄");
+    let claw = style_of(&fixture(), 160, 30, "▄▀▀▄          ▄▀▀▄");
     assert_eq!((claw.fg, claw.bg), (Some(Color::Red), Some(Color::Reset)));
-    let rim = style_of(&fixture(), 140, 30, "▀████████████████▀");
+    let rim = style_of(&fixture(), 160, 30, "▀████████████████▀");
     assert_eq!(rim.fg, Some(Color::DarkGray));
 }
 
 #[test]
 fn header_drops_the_icon_before_the_counts() {
-    let lines = render(&fixture(), 120, 30);
+    let lines = render(&fixture(), 140, 30);
     let header = screen(&lines[..6]);
     assert!(header.contains("○ 1 paused"), "{header}");
     assert!(!header.contains("▄▀▀▄"), "{header}");
@@ -1005,8 +1046,17 @@ fn header_shows_the_latest_limits() {
     app.usage.insert(ids[1], old);
     app.usage.insert(ids[2], new);
     let header = screen(&render(&app, 140, 30)[..6]);
-    assert!(header.contains("5h 4% (resets in 2h)"), "{header}");
-    assert!(header.contains("7d 12%"), "{header}");
+    assert!(
+        header.contains(&format!(
+            "5-hour  [▓░░░░░░░░░] 4%  (resets {})",
+            format::clock(now + 2 * 3600 + 60)
+        )),
+        "{header}"
+    );
+    assert!(
+        header.contains("weekly  [▓▓░░░░░░░░] 12% (resets"),
+        "{header}"
+    );
 }
 
 #[test]
@@ -1091,7 +1141,7 @@ fn labels_are_bold_yellow() {
     let mut app = fixture();
     let id = app.selected_session().unwrap().id;
     app.costs.insert(id, 1.8);
-    for needle in ["project  consultation", "branch   elim", "cost $"] {
+    for needle in ["project  consultation", "branch   elim", "cost      $"] {
         let st = style_of(&app, 120, 40, needle);
         assert_eq!(st.fg, Some(Color::Yellow), "{needle}");
         assert!(st.add_modifier.contains(Modifier::BOLD), "{needle}");
@@ -1170,7 +1220,7 @@ fn red_cells(app: &App, w: u16) -> usize {
 }
 
 fn icon_rows(app: &App) -> String {
-    screen(&render(app, 140, 30)[1..5])
+    screen(&render(app, 160, 30)[1..5])
 }
 
 #[test]
@@ -1210,9 +1260,9 @@ fn waiting_sessions_pulse() {
 
 #[test]
 fn mascot_rises_out_of_the_pot_on_load() {
-    assert_eq!(red_cells(&animated(0), 140), 0);
-    let mid = red_cells(&animated(INTRO_FRAMES / 2), 140);
-    let done = red_cells(&animated(INTRO_FRAMES), 140);
+    assert_eq!(red_cells(&animated(0), 160), 0);
+    let mid = red_cells(&animated(INTRO_FRAMES / 2), 160);
+    let done = red_cells(&animated(INTRO_FRAMES), 160);
     assert!(mid > 0 && mid < done, "{mid} {done}");
 }
 
@@ -1254,7 +1304,7 @@ fn mascot_is_still_when_idle_or_animations_are_off() {
         f.frame = 3;
         icon_rows(&f)
     });
-    assert!(red_cells(&off, 140) > 0);
+    assert!(red_cells(&off, 160) > 0);
 }
 
 #[test]
