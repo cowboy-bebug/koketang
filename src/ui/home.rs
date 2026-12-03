@@ -9,8 +9,8 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
-    GUTTER, WAITING, branch, context_style, cursor_line, diff_spans, dim, heading, key, list_width,
-    model, name, pad, pad_left, panel, pr, session_glyph, title, titled,
+    GUTTER, Tab, WAITING, branch, context_style, cursor_line, diff_spans, dim, key, list_width,
+    model, name, pad, pad_left, panel, pr, session_glyph, subject, tab_spans, title, titled,
 };
 use crate::app::{App, Selection};
 use crate::cost;
@@ -326,23 +326,12 @@ fn draw_preview(
         return;
     };
     let git_open = app.git.as_ref().is_some_and(|g| g.id == s.id);
-    let tab = |label: &'static str, on: bool| {
-        if on {
-            Span::styled(
-                format!(" {label} "),
-                heading().add_modifier(Modifier::REVERSED),
-            )
-        } else {
-            Span::styled(format!(" {label} "), dim())
-        }
-    };
-    let title = Line::from(vec![
-        tab("preview", !git_open),
-        tab("git", git_open),
-        Span::styled("─ ", dim()),
-        Span::styled(s.name.clone(), title()),
-        Span::raw(" "),
-    ]);
+    let mut spans = tab_spans(
+        &[Tab::new("preview", !git_open), Tab::new("git", git_open)],
+        false,
+    );
+    spans.extend(subject(Span::styled(s.name.clone(), title())));
+    let title = Line::from(spans);
     f.render_widget(panel(title), outer);
     if git_open {
         draw_git(f, app, content);

@@ -266,28 +266,78 @@ fn top_line(app: &App, width: u16) -> Line<'static> {
     right_aligned(left, right, width)
 }
 
-fn tab_strip(app: &App, width: u16) -> Line<'static> {
-    let mut left = vec![Span::raw(" ")];
-    for (i, (screen, label)) in TABS.iter().enumerate() {
-        if i > 0 {
-            left.push(Span::raw("  "));
-        }
-        let n = format!(" {} ", i + 1);
-        match (*screen == app.screen, app.tabs_focused) {
-            (true, true) => left.push(Span::styled(
-                format!("{n}{label} "),
-                highlight().add_modifier(Modifier::BOLD),
-            )),
-            (true, false) => left.push(Span::styled(
-                format!("{n}{label} "),
-                heading().add_modifier(Modifier::REVERSED),
-            )),
-            _ => {
-                left.push(Span::styled(n, key()));
-                left.push(Span::styled(format!("{label} "), dim()));
-            }
+pub struct Tab {
+    pub key: Option<String>,
+    pub label: String,
+    pub active: bool,
+}
+
+impl Tab {
+    pub fn new(label: &str, active: bool) -> Tab {
+        Tab {
+            key: None,
+            label: label.to_string(),
+            active,
         }
     }
+}
+
+pub fn tab_spans(tabs: &[Tab], focused: bool) -> Vec<Span<'static>> {
+    let plain = Style::new().fg(Color::Reset);
+    let mut out = Vec::new();
+    for (i, t) in tabs.iter().enumerate() {
+        if i > 0 {
+            out.push(Span::raw(" "));
+        }
+        if t.active {
+            let text = match &t.key {
+                Some(k) => format!(" {k} {} ", t.label),
+                None => format!(" {} ", t.label),
+            };
+            let style = if focused {
+                highlight().add_modifier(Modifier::BOLD)
+            } else {
+                heading().add_modifier(Modifier::REVERSED)
+            };
+            out.push(Span::styled(text, style));
+            continue;
+        }
+        out.push(Span::raw(" "));
+        if let Some(k) = &t.key {
+            out.push(Span::styled(k.clone(), key()));
+            out.push(Span::raw(" "));
+        }
+        out.push(Span::styled(t.label.clone(), plain));
+        out.push(Span::raw(" "));
+    }
+    out
+}
+
+pub fn subject(what: Span<'static>) -> Vec<Span<'static>> {
+    vec![
+        Span::raw(" "),
+        Span::styled("─ ", dim()),
+        what,
+        Span::raw(" "),
+    ]
+}
+
+pub fn count(n: usize) -> Span<'static> {
+    Span::styled(format!("[{n}]"), bold().fg(Color::Yellow))
+}
+
+fn tab_strip(app: &App, width: u16) -> Line<'static> {
+    let tabs: Vec<Tab> = TABS
+        .iter()
+        .enumerate()
+        .map(|(i, (screen, label))| Tab {
+            key: Some((i + 1).to_string()),
+            label: label.to_string(),
+            active: *screen == app.screen,
+        })
+        .collect();
+    let mut left = vec![Span::raw(" ")];
+    left.extend(tab_spans(&tabs, app.tabs_focused));
     let right = if app.tabs_focused {
         vec![
             Span::styled("h l", key()),

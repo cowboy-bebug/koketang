@@ -3,12 +3,12 @@ use std::path::PathBuf;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::home::wrap;
-use super::{bold, branch, cursor_line, dim, pad, pad_left, panel};
+use super::{Tab, bold, branch, count, cursor_line, dim, pad, pad_left, panel, subject, tab_spans};
 use crate::app::App;
 use crate::cost;
 use crate::format::{ago, now};
@@ -46,26 +46,18 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
     }
 }
 
-fn tabs(count: usize, open: Option<&Killed>) -> Line<'static> {
-    let tab = |label: String, on: bool| {
-        if on {
-            Span::styled(
-                format!(" {label} "),
-                super::heading().add_modifier(Modifier::REVERSED),
-            )
-        } else {
-            Span::styled(format!(" {label} "), dim())
-        }
-    };
-    let mut spans = vec![
-        tab(format!("killed [{count}]"), open.is_none()),
-        tab("conversation".into(), open.is_some()),
-    ];
-    if let Some(k) = open {
-        spans.push(Span::styled("─ ", dim()));
-        spans.push(Span::styled(k.name.clone(), super::title()));
-        spans.push(Span::raw(" "));
-    }
+fn tabs(n: usize, open: Option<&Killed>) -> Line<'static> {
+    let mut spans = tab_spans(
+        &[
+            Tab::new("killed", open.is_none()),
+            Tab::new("conversation", open.is_some()),
+        ],
+        false,
+    );
+    spans.extend(subject(match open {
+        Some(k) => Span::styled(k.name.clone(), super::title()),
+        None => count(n),
+    }));
     Line::from(spans)
 }
 

@@ -678,7 +678,7 @@ fn history_tab_lists_killed_sessions() {
     let lines = render(&app, 150, 30);
     let s = screen(&lines);
     assert!(lines[6].contains("3 history"), "{}", lines[6]);
-    assert!(s.contains("killed [2]"), "{s}");
+    assert!(s.contains("conversation  ─ [2]"), "{s}");
     let header = lines.iter().find(|l| l.contains("NAME")).unwrap();
     for col in ["REPO", "BRANCH", "COST", "LIVED", "KILLED", "LAST"] {
         assert!(header.contains(col), "{col}\n{header}");
@@ -725,16 +725,22 @@ fn tab_swaps_the_table_for_the_conversation() {
             .contains(Modifier::REVERSED)
     };
     let lines = render(&app, 150, 30);
-    let title = lines.iter().find(|l| l.contains("killed [2]")).unwrap();
-    assert!(title.contains(" conversation "), "{title}");
-    assert!(reversed(&app, " killed [2] "));
+    let title = lines
+        .iter()
+        .find(|l| l.contains("killed   conversation"))
+        .unwrap();
+    assert!(title.contains("conversation  ─ [2]"), "{title}");
+    assert!(reversed(&app, " killed "));
     assert!(!reversed(&app, " conversation "));
     app.convo = Some(id);
     let lines = render(&app, 150, 30);
     let s = screen(&lines);
-    let title = lines.iter().find(|l| l.contains("killed [2]")).unwrap();
-    assert!(title.contains("conversation ─ permissions"), "{title}");
-    assert!(!reversed(&app, " killed [2] "));
+    let title = lines
+        .iter()
+        .find(|l| l.contains("killed   conversation"))
+        .unwrap();
+    assert!(title.contains("conversation  ─ permissions"), "{title}");
+    assert!(!reversed(&app, " killed "));
     assert!(reversed(&app, " conversation "));
     assert!(!s.contains("admin stuff is done"), "{s}");
     assert!(!s.contains("LIVED"), "{s}");
@@ -786,6 +792,84 @@ fn the_conversation_scrolls_within_its_box() {
     app.convo_scroll = usize::MAX;
     let s = screen(&render(&app, 150, 30));
     assert!(s.contains("reply 39"), "{s}");
+}
+
+fn gap_after(lines: &[String], active: &str, next: &str) -> usize {
+    let line = lines
+        .iter()
+        .find(|l| l.contains(active) && l.contains(next))
+        .unwrap_or_else(|| panic!("{active:?} and {next:?} on one line"));
+    let end = line[..line.find(active).unwrap() + active.len()]
+        .chars()
+        .count();
+    let start = line[..line.find(next).unwrap()].chars().count();
+    start - end
+}
+
+#[test]
+fn every_tab_row_shares_one_style() {
+    use ratatui::style::{Color, Modifier};
+    let home = fixture();
+    let lines = render(&home, 150, 30);
+    let top = gap_after(&lines, "1 home", "2 dashboard");
+    assert_eq!(gap_after(&lines, "preview", "git"), top);
+    assert_eq!(style_of(&home, 150, 30, "git ").fg, Some(Color::Reset));
+    assert!(lines.iter().any(|l| l.contains("git  ─ vet partner")));
+
+    let (mut hist, id) = with_history();
+    let lines = render(&hist, 150, 30);
+    assert_eq!(gap_after(&lines, "killed", "conversation"), top);
+    let title = lines.iter().find(|l| l.contains("conversation")).unwrap();
+    assert!(title.contains("conversation  ─ [2] "), "{title}");
+    assert_eq!(style_of(&hist, 150, 30, "[2] ").fg, Some(Color::Yellow));
+    let inactive = style_of(&hist, 150, 30, "conversation ");
+    assert_eq!(inactive.fg, Some(Color::Reset));
+    assert!(!inactive.add_modifier.contains(Modifier::REVERSED));
+    hist.convo = Some(id);
+    let lines = render(&hist, 150, 30);
+    assert_eq!(gap_after(&lines, "killed", "conversation"), top);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("conversation  ─ permissions "))
+    );
+    let killed = style_of(&hist, 150, 30, "killed ");
+    assert_eq!(killed.fg, Some(Color::Reset));
+    assert!(!killed.add_modifier.contains(Modifier::REVERSED));
+}
+
+fn columns(lines: &[String], row_has: &str, words: &[&str]) -> Vec<usize> {
+    let line = lines.iter().find(|l| l.contains(row_has)).unwrap();
+    words
+        .iter()
+        .map(|w| line[..line.find(w).unwrap()].chars().count())
+        .collect()
+}
+
+#[test]
+fn tab_labels_stay_put_when_the_active_tab_changes() {
+    let mut app = fixture();
+    let words = ["home", "dashboard", "history"];
+    let home = columns(&render(&app, 150, 30), "dashboard", &words);
+    for screen in [Screen::Dashboard, Screen::History] {
+        app.screen = screen;
+        app.sync_selection();
+        assert_eq!(columns(&render(&app, 150, 30), "dashboard", &words), home);
+    }
+    let (mut hist, id) = with_history();
+    let words = ["killed", "conversation"];
+    let table = columns(&render(&hist, 150, 30), "conversation", &words);
+    hist.convo = Some(id);
+    assert_eq!(
+        columns(&render(&hist, 150, 30), "conversation", &words),
+        table
+    );
+    let open = with_git_view();
+    let words = ["preview", "git "];
+    assert_eq!(
+        columns(&render(&fixture(), 150, 30), "preview", &words),
+        columns(&render(&open, 150, 30), "preview", &words)
+    );
 }
 
 #[test]
@@ -935,7 +1019,7 @@ fn home_row_shows_cost() {
 fn preview_title_carries_details() {
     let lines = render(&fixture(), 140, 30);
     assert!(
-        lines[8].contains("preview  git ─ vet partner ─"),
+        lines[8].contains("preview   git  ─ vet partner ─"),
         "{}",
         lines[8]
     );
@@ -1322,10 +1406,7 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
             .add_modifier
             .contains(ratatui::style::Modifier::UNDERLINED)
     );
-    assert_eq!(
-        style_of(&app, 120, 30, "dashboard").fg,
-        Some(Color::DarkGray)
-    );
+    assert_eq!(style_of(&app, 120, 30, "dashboard").fg, Some(Color::Reset));
     assert!(marked(&app, 120, 30, "◎ vet partner"));
 
     app.tabs_focused = true;
@@ -1609,7 +1690,7 @@ fn git_view_renders_in_the_preview_pane() {
     let app = with_git_view();
     let s = screen(&render(&app, 140, 40));
     for want in [
-        "preview  git",
+        "preview   git",
         "Head:",
         "elim/vet-partner",
         "Base:",
@@ -1754,7 +1835,7 @@ fn preview_and_git_tabs_match_the_top_tabs() {
     use ratatui::style::{Color, Modifier};
     let open = with_git_view();
     let preview = style_of(&open, 140, 40, "preview");
-    assert_eq!(preview.fg, Some(Color::DarkGray));
+    assert_eq!(preview.fg, Some(Color::Reset));
     assert!(!preview.add_modifier.contains(Modifier::REVERSED));
     let closed = fixture();
     let preview = style_of(&closed, 140, 40, "preview");

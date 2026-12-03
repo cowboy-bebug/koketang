@@ -337,6 +337,18 @@ vanish on one of the two kinds of theme).
 - Dark grey (bright black) is metadata, borders and per-session costs. The
   header total stays in the normal text colour.
 
+Tabs and headings follow one rule: pills are tabs you can switch, cyan text is a
+heading that isn't one. Every row of tabs (the top strip, the preview box and
+the history box) is drawn by one helper. Every tab, active or not, takes the
+same width (one space of padding each side, one space between tabs), so
+switching tabs only changes which one is filled and never moves a label. The
+active tab is a bold reverse-video pill, cyan instead when the cursor is on the
+top strip. Inactive tabs are plain text in the default colour, with the top
+strip's number keys in blue. After the last tab come a space, `─` and the
+subject: the session name in cyan, or the history count in yellow. Plain box
+titles (`sessions [13]`, the details box, the dashboard) stay cyan headings with
+a yellow count.
+
 ### Animation
 
 Animation only says that something is happening, and stops when nothing is.
