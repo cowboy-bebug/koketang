@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::state::{Group, Session};
-use crate::status::{Status, last_line};
+use crate::status::Status;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Killed {
@@ -18,7 +18,6 @@ pub struct Killed {
     pub created_at: i64,
     pub killed_at: i64,
     pub cost: Option<f64>,
-    pub last: String,
     pub conversations: Vec<String>,
 }
 
@@ -47,7 +46,6 @@ pub fn record(
         created_at: s.created_at,
         killed_at: now,
         cost,
-        last: last_line(false, status),
         conversations,
     }
 }
@@ -127,7 +125,6 @@ mod tests {
         assert!(k.branch_kept);
         assert_eq!((k.created_at, k.killed_at), (100, 200));
         assert_eq!(k.cost, Some(0.52));
-        assert_eq!(k.last, "A permission group is a role.");
         assert_eq!(
             k.conversations,
             [s.id.to_string(), "c1".into(), "c2".into()]
@@ -141,7 +138,6 @@ mod tests {
         assert_eq!(k.conversations, [s.id.to_string(), "late".into()]);
         let k = record(&s, None, None, false, 200);
         assert_eq!(k.conversations, [s.id.to_string()]);
-        assert_eq!(k.last, "");
     }
 
     #[test]
@@ -154,11 +150,11 @@ mod tests {
         crate::cost::record(d.path(), &id, "r1", &payload(0.0)).unwrap();
         crate::cost::record(d.path(), &id, "r1", &payload(2.5)).unwrap();
         let k = record_from_disk(d.path(), &s, true, 200);
-        assert_eq!(k.last, "A permission group is a role.");
         assert_eq!(k.conversations, [id.clone(), "c1".into(), "c2".into()]);
         assert_eq!(k.cost, Some(2.5));
         let none = record_from_disk(tempfile::tempdir().unwrap().path(), &s, false, 200);
-        assert_eq!((none.last.as_str(), none.cost), ("", None));
+        assert_eq!(none.cost, None);
+        assert_eq!(none.conversations, [id]);
     }
 
     #[test]

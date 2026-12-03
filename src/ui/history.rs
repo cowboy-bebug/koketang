@@ -81,9 +81,6 @@ fn draw_table(
         f.render_widget(Paragraph::new(Line::styled(note, dim())), inner);
         return;
     }
-    let width = inner.width as usize;
-    let fixed: usize = PREFIX + COLUMNS.iter().map(|(_, w)| w).sum::<usize>();
-    let last_w = width.saturating_sub(fixed);
     let mut header = " ".repeat(PREFIX);
     for (label, w) in COLUMNS {
         let text = if label == "COST" {
@@ -93,7 +90,6 @@ fn draw_table(
         };
         header.push_str(&text);
     }
-    header.push_str("LAST");
     let mut lines = vec![Line::styled(header, bold())];
     let room = (inner.height as usize).saturating_sub(1);
     let selected = app.selected_index();
@@ -122,8 +118,6 @@ fn draw_table(
             };
             spans.push(Span::styled(fitted, style));
         }
-        let last = if k.last.is_empty() { "killed" } else { &k.last };
-        spans.push(Span::raw(pad(last, last_w).trim_end().to_string()));
         let line = Line::from(spans);
         if Some(i) == selected && !app.tabs_focused {
             lines.push(cursor_line(line));

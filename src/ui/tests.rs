@@ -661,7 +661,6 @@ fn with_history() -> (App, Uuid) {
         created_at: killed - 86_400,
         killed_at: killed,
         cost,
-        last: format!("{name} is done"),
         conversations: vec![],
     };
     let permissions = k("permissions", now - 7200, Some(0.52));
@@ -680,9 +679,10 @@ fn history_tab_lists_killed_sessions() {
     assert!(lines[6].contains("3 history"), "{}", lines[6]);
     assert!(s.contains("conversation  ─ [2]"), "{s}");
     let header = lines.iter().find(|l| l.contains("NAME")).unwrap();
-    for col in ["REPO", "BRANCH", "COST", "LIVED", "KILLED", "LAST"] {
+    for col in ["REPO", "BRANCH", "COST", "LIVED", "KILLED"] {
         assert!(header.contains(col), "{col}\n{header}");
     }
+    assert!(!header.contains("LAST"), "{header}");
     let first = lines
         .iter()
         .position(|l| l.contains("permissions"))
@@ -692,11 +692,6 @@ fn history_tab_lists_killed_sessions() {
         .position(|l| l.contains("admin stuff"))
         .unwrap();
     assert!(first < second, "{s}");
-    assert!(
-        lines[first].contains("permissions is done"),
-        "{}",
-        lines[first]
-    );
     let end = |needle: &str| {
         let l = lines.iter().find(|l| l.contains(needle)).unwrap();
         l[..l.find(needle).unwrap() + needle.len()].chars().count()

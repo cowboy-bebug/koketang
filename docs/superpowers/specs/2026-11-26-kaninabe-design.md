@@ -266,8 +266,8 @@ box.
 ### History
 
 The third tab lists killed sessions, newest first, in a full-width table:
-NAME, REPO, BRANCH, COST (right-aligned), LIVED (created to killed), KILLED
-(how long ago) and LAST. `/` filters it by name or project.
+NAME, REPO, BRANCH, COST (right-aligned), LIVED (created to killed) and KILLED
+(how long ago). `/` filters it by name or project.
 
 The box title holds two tabs, `killed [N]` and `conversation`, the active one a
 reverse-video pill like the home preview's `preview` and `git`. `tab` on a row
@@ -509,12 +509,13 @@ Killing a global session only does steps 1 and 4. Claude's transcript is left
 alone in every case.
 
 Before step 4, kaninabe appends a record to `history.jsonl`: id, name, project,
-branch and whether it was kept, created and killed times, final cost, last
-message, and every conversation id the session used. The status file keeps that
-list, adding the hook's `session_id` on each prompt that brings a new one, so
-`/clear` doesn't lose earlier conversations. The list starts with the kaninabe
-id, which a fresh session's first conversation uses, and falls back to the
-latest resume id for sessions from before the list existed.
+branch and whether it was kept, created and killed times, final cost, and every
+conversation id the session used, read from its status and cost files on disk.
+The status file keeps that list, adding the hook's `session_id` on each prompt
+that brings a new one, so `/clear` doesn't lose earlier conversations. The list
+starts with the kaninabe id, which a fresh session's first conversation uses,
+and falls back to the latest resume id for sessions from before the list
+existed.
 
 ### Quitting and starting kaninabe
 

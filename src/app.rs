@@ -2090,7 +2090,6 @@ mod tests {
             created_at: at - 100,
             killed_at: at,
             cost: Some(1.0),
-            last: "done".into(),
             conversations: vec![format!("c-{name}")],
         }
     }
