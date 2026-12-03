@@ -386,6 +386,7 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 | `s` | session | open a shell in the session's directory |
 | `v` | project session | view the full diff against the base |
 | `p` | session | pause or resume |
+| `R` | session | restart Claude on the same conversation (twice if busy) |
 | `x` | session | kill (with confirm) |
 | `D` | project heading or session | remove the project, only when it has no sessions |
 | `k` | top of a list | move the cursor up onto the tab strip |
@@ -482,6 +483,16 @@ branch and any uncommitted changes stay exactly as they are. kaninabe does not
 commit anything. Resume (`p` again, or `enter`) starts a new tmux session in
 the same directory running `claude --resume <uuid> --name <name> --settings
 <hooks file>`.
+
+### Restart
+
+`R` restarts a session's Claude so it picks up a newer `claude` binary. It
+kills the tmux session and launches it again exactly as resume does: same
+worktree, and `--resume` on the latest conversation when the session has been
+prompted. The shell window goes with the tmux session. A paused session just
+resumes. While Claude is running or waiting on a question or permission, the
+first `R` only says "Claude is busy, press R again to restart anyway", and a
+second `R` on the same session within five seconds restarts it.
 
 ### Kill
 

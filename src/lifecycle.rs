@@ -131,6 +131,11 @@ pub fn start(ctx: &Ctx, s: &Session) -> Result<()> {
     launch(ctx, s, None)
 }
 
+pub fn restart(ctx: &Ctx, s: &Session) -> Result<()> {
+    let _ = ctx.tmux.kill_session(&s.tmux_name());
+    launch(ctx, s, None)
+}
+
 pub fn pause(ctx: &Ctx, s: &Session) -> Result<()> {
     ctx.tmux.kill_session(&s.tmux_name())
 }

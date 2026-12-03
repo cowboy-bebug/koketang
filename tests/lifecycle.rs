@@ -241,6 +241,39 @@ fn pause_then_resume_fresh() {
 }
 
 #[test]
+fn restart_relaunches_the_same_conversation() {
+    let e = env(&[], None);
+    let id = Uuid::new_v4();
+    let created =
+        lifecycle::create_project_session(&e.ctx, id, &e.repo.work, "restartable").unwrap();
+    let s = created.session;
+    log_lines(&e, 2);
+    let st = Status {
+        activity: Activity::Idle,
+        at: 0,
+        detail: None,
+        pending_tool: None,
+        last_message: None,
+        prompted: true,
+        resume_id: Some("conv-2".into()),
+        conversations: vec![],
+    };
+    status::write(&e.ctx.paths.status_dir, &id.to_string(), &st).unwrap();
+    lifecycle::restart(&e.ctx, &s).unwrap();
+    assert!(live(&e, &s));
+    let lines = log_lines(&e, 4);
+    assert!(
+        lines[2].starts_with("--resume conv-2 --name restartable "),
+        "{}",
+        lines[2]
+    );
+    lifecycle::pause(&e.ctx, &s).unwrap();
+    lifecycle::restart(&e.ctx, &s).unwrap();
+    assert!(live(&e, &s));
+    lifecycle::pause(&e.ctx, &s).unwrap();
+}
+
+#[test]
 fn start_with_missing_worktree_errs() {
     let e = env(&[], None);
     let created =

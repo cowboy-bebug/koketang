@@ -604,6 +604,14 @@ impl Runtime {
                     });
                 }
             }
+            Effect::Restart(id) => {
+                if let Some(s) = self.session(id) {
+                    self.app.creating.insert(id);
+                    spawn(&self.tx, move || {
+                        Msg::Resumed(id, lifecycle::restart(&ctx, &s).map_err(err))
+                    });
+                }
+            }
         }
         Ok(())
     }

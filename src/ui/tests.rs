@@ -391,7 +391,7 @@ fn dialogs_render() {
     app.dialog = Some(Dialog::Help);
     let s = screen(&render(&app, 120, 40));
     assert!(s.contains("ctrl-q"), "{s}");
-    assert!(s.contains("switch tabs, on the tabs"), "{s}");
+    assert!(s.contains("switch or jump to a tab"), "{s}");
     app.dialog = Some(Dialog::NewSession {
         group: proj("/r/consultation"),
         input: LineInput::new("new idea"),
@@ -1118,7 +1118,7 @@ fn help_has_sections() {
     }
     assert!(!s.contains("Status"), "{s}");
     assert!(s.contains("M-jk M-↑↓ move"), "{s}");
-    assert!(s.contains("jump to a tab"), "{s}");
+    assert!(s.contains("switch or jump to a tab"), "{s}");
     assert!(
         lines
             .iter()

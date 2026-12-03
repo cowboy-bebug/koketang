@@ -13,6 +13,7 @@ use crate::picker;
 
 pub const PICKER_ROWS: usize = 8;
 pub const INTRO_FRAMES: u64 = 10;
+const RESTART_CONFIRM_SECS: i64 = 5;
 const CONVO_JUMP: usize = 10;
 use crate::dash::{self, Col, Sort};
 use crate::rows::{self, Row};
@@ -64,6 +65,7 @@ pub enum Effect {
     Kill(Uuid),
     Pause(Uuid),
     Resume(Uuid),
+    Restart(Uuid),
     Save,
     Quit,
 }
@@ -98,6 +100,7 @@ pub struct App {
     pub popup_bg: Option<ratatui::style::Color>,
     pub history: Vec<crate::history::Killed>,
     pub convo: Option<Uuid>,
+    restart_armed: Option<(Uuid, i64)>,
     away: Option<Selection>,
     pub convo_scroll: usize,
     pub convo_max: std::cell::Cell<usize>,
@@ -154,6 +157,7 @@ impl App {
             popup_bg: None,
             history: Vec::new(),
             convo: None,
+            restart_armed: None,
             away: None,
             convo_scroll: 0,
             convo_max: std::cell::Cell::new(0),
@@ -880,7 +884,11 @@ impl App {
         let busy = session
             .as_ref()
             .is_some_and(|s| self.creating.contains(&s.id));
-        let guarded = !ctrl && matches!(key.code, KeyCode::Char('x') | KeyCode::Char('p'));
+        let guarded = !ctrl
+            && matches!(
+                key.code,
+                KeyCode::Char('x') | KeyCode::Char('p') | KeyCode::Char('R')
+            );
         if busy && guarded {
             self.flash("still busy, try again in a moment");
             return out;
@@ -970,6 +978,29 @@ impl App {
                         id: s.id,
                         input: LineInput::new(s.name.clone()),
                     });
+                }
+            }
+            KeyCode::Char('R') => {
+                if let Some(s) = &session {
+                    if s.paused {
+                        out.push(Effect::Resume(s.id));
+                    } else {
+                        let busy = matches!(
+                            rows::glyph(s, self.statuses.get(&s.id)),
+                            rows::Glyph::Running | rows::Glyph::Waiting
+                        );
+                        let t = crate::format::now();
+                        let armed = self
+                            .restart_armed
+                            .take()
+                            .is_some_and(|(id, at)| id == s.id && t - at < RESTART_CONFIRM_SECS);
+                        if busy && !armed {
+                            self.restart_armed = Some((s.id, t));
+                            self.flash("Claude is busy, press R again to restart anyway");
+                        } else {
+                            out.push(Effect::Restart(s.id));
+                        }
+                    }
                 }
             }
             KeyCode::Char('p') => {
@@ -2159,6 +2190,71 @@ mod tests {
         a.on_key(ch('/'));
         type_text(&mut a, "old");
         assert_eq!(a.visible_rows(), [Row::Killed(old)]);
+    }
+
+    fn set_activity(a: &mut App, name: &str, activity: Activity) {
+        let v = id(a, name);
+        a.statuses.insert(
+            v,
+            Status {
+                activity,
+                at: 1,
+                detail: None,
+                pending_tool: None,
+                last_message: None,
+                prompted: true,
+                resume_id: None,
+                conversations: vec![],
+            },
+        );
+    }
+
+    #[test]
+    fn capital_r_restarts_an_idle_session() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        set_activity(&mut a, "vet partner", Activity::Idle);
+        let v = id(&a, "vet partner");
+        assert_eq!(a.on_key(ch('R')), [Effect::Restart(v)]);
+    }
+
+    #[test]
+    fn capital_r_asks_twice_when_claude_is_busy() {
+        for activity in [Activity::Running, Activity::Waiting] {
+            let mut a = app();
+            select(&mut a, "vet partner");
+            set_activity(&mut a, "vet partner", activity);
+            let v = id(&a, "vet partner");
+            assert!(a.on_key(ch('R')).is_empty());
+            assert!(a.message.as_ref().unwrap().0.contains("press R again"));
+            assert_eq!(a.on_key(ch('R')), [Effect::Restart(v)]);
+            assert!(a.on_key(ch('R')).is_empty());
+            select(&mut a, "squad clone");
+            set_activity(&mut a, "squad clone", activity);
+            assert!(a.on_key(ch('R')).is_empty());
+            select(&mut a, "vet partner");
+            assert!(a.on_key(ch('R')).is_empty());
+        }
+    }
+
+    #[test]
+    fn capital_r_resumes_a_paused_session() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        let v = id(&a, "vet partner");
+        let i = a.state.sessions.iter().position(|s| s.id == v).unwrap();
+        a.state.sessions[i].paused = true;
+        assert_eq!(a.on_key(ch('R')), [Effect::Resume(v)]);
+    }
+
+    #[test]
+    fn capital_r_waits_while_a_session_is_starting() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        let v = id(&a, "vet partner");
+        a.creating.insert(v);
+        assert!(a.on_key(ch('R')).is_empty());
+        assert!(a.message.as_ref().unwrap().0.contains("busy"));
     }
 
     #[test]

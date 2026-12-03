@@ -26,8 +26,7 @@ const LEFT: [Section; 2] = [
             ("tab", "fold project, or git view"),
             ("gg G", "jump to top or bottom"),
             ("/", "filter sessions"),
-            ("h l tab", "switch tabs, on the tabs"),
-            ("1 2 3", "jump to a tab"),
+            ("h l 1 2 3", "switch or jump to a tab"),
             ("h l enter", "sort, on the dash header"),
             ("esc", "close dialog, clear filter"),
         ],
@@ -41,9 +40,9 @@ const LEFT: [Section; 2] = [
             ("s", "shell in its folder"),
             ("v", "full diff against the base"),
             ("p", "pause or resume"),
+            ("R", "restart Claude"),
             ("x", "kill"),
             ("ctrl-q", "detach, or back to last"),
-            ("shift ↑ ↓", "scroll (inside a session)"),
         ],
     ),
 ];
@@ -77,6 +76,7 @@ const RIGHT: [Section; 4] = [
         "General",
         &[
             ("?", "this help"),
+            ("shift ↑ ↓", "scroll (inside a session)"),
             ("Q", "quit (sessions keep going)"),
             ("ctrl-c", "quit right away"),
         ],
