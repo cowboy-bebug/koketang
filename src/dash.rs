@@ -104,6 +104,10 @@ impl Col {
         }
     }
 
+    pub fn right_aligned(self) -> bool {
+        self == Col::Cost
+    }
+
     fn optional(self) -> bool {
         matches!(
             self,

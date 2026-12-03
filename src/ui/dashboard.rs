@@ -8,8 +8,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{
-    WAITING, bold, branch, context_style, cursor_line, dim, model, name, pad, panel, pr, repo,
-    session_glyph, titled,
+    WAITING, bold, branch, context_style, cursor_line, dim, model, name, pad, pad_left, panel, pr,
+    repo, session_glyph, titled,
 };
 use crate::app::App;
 use crate::dash::{self, Col};
@@ -135,8 +135,14 @@ fn header(app: &App, shown: &[Col]) -> Line<'static> {
     for col in shown {
         let cell = header_cell(app, *col);
         let gap = col.width().saturating_sub(cell.width());
+        let lead = if col.right_aligned() {
+            gap.saturating_sub(2)
+        } else {
+            0
+        };
+        spans.push(Span::raw(" ".repeat(lead)));
         spans.push(cell);
-        spans.push(Span::raw(" ".repeat(gap)));
+        spans.push(Span::raw(" ".repeat(gap - lead)));
     }
     spans.push(Span::styled("LAST", bold()));
     Line::from(spans)
@@ -190,7 +196,12 @@ fn session_line(app: &App, s: &Session, c: &Cells, shown: &[Col], last_w: usize)
     let gap = " ".repeat(Col::Status.width().saturating_sub(2));
     let mut spans = vec![Span::raw(" "), Span::styled(glyph, gstyle), Span::raw(gap)];
     for col in shown {
-        let text = pad(&c.text[col], col.width().saturating_sub(2)) + "  ";
+        let w = col.width().saturating_sub(2);
+        let text = if col.right_aligned() {
+            pad_left(&c.text[col], w)
+        } else {
+            pad(&c.text[col], w)
+        } + "  ";
         let style = match col {
             Col::Status => Style::new(),
             Col::Name => name(),

@@ -629,6 +629,26 @@ fn header_shows_the_all_time_cost_once_sessions_were_killed() {
 }
 
 #[test]
+fn dashboard_costs_are_right_aligned() {
+    let mut app = fixture();
+    let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+    app.costs.insert(ids[1], 136.0);
+    app.costs.insert(ids[2], 21.74);
+    app.costs.insert(ids[3], 0.5);
+    app.screen = Screen::Dashboard;
+    app.sync_selection();
+    let lines = render(&app, 160, 30);
+    let end = |needle: &str| {
+        let l = lines.iter().find(|l| l.contains(needle)).unwrap();
+        let byte = l.find(needle).unwrap() + needle.len();
+        l[..byte].chars().count()
+    };
+    assert_eq!(end("$136"), end("$21.74"));
+    assert_eq!(end("$0.50"), end("$21.74"));
+    assert_eq!(end("COST"), end("$21.74"));
+}
+
+#[test]
 fn long_input_scrolls_to_cursor() {
     let mut app = fixture();
     let path = format!("~/{}the-end", "deep/".repeat(20));
