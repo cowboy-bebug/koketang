@@ -443,6 +443,56 @@ fn kill_dialog_is_drawn_in_red() {
     assert_eq!(style_of(&app, 120, 30, "y kill").fg, Some(Color::Red));
 }
 
+#[test]
+fn delete_dialog_stands_apart_from_the_kill_dialog() {
+    use ratatui::style::{Color, Modifier};
+    let (mut app, id) = with_history();
+    app.dialog = Some(Dialog::DeleteRecord {
+        id,
+        input: LineInput::new("del"),
+    });
+    let lines = render(&app, 120, 30);
+    let s = screen(&lines);
+    for want in [
+        "Deletes the record of permissions from kaninabe.",
+        "This can't be undone.",
+        "Gone   name, repo, branch, cost, conversation link",
+        "Kept   Claude's transcript, the all-time cost",
+        "type delete to confirm",
+        "enter delete  ·  esc cancel",
+    ] {
+        assert!(s.contains(want), "{want}\n{s}");
+    }
+    let pill = style_of(&app, 120, 30, "delete forever");
+    assert_eq!(pill.fg, Some(Color::Red));
+    assert!(
+        pill.add_modifier
+            .contains(Modifier::BOLD | Modifier::REVERSED)
+    );
+    let y = lines
+        .iter()
+        .position(|l| l.contains("delete forever"))
+        .unwrap();
+    assert!(lines[y].contains("╔"), "{}", lines[y]);
+    assert!(lines[y + 1].contains("║"), "{}", lines[y + 1]);
+    assert_eq!(cell_after(&app, 120, 30, "╔", 0).fg, Some(Color::Red));
+    assert_eq!(style_of(&app, 120, 30, "Gone").fg, Some(Color::Red));
+    assert_eq!(style_of(&app, 120, 30, "Kept").fg, Some(Color::Green));
+    assert_eq!(style_of(&app, 120, 30, "enter delete").fg, Some(Color::Red));
+    let input = lines
+        .iter()
+        .position(|l| l.contains("type delete"))
+        .unwrap()
+        + 1;
+    assert!(lines[input].contains("del"), "{}", lines[input]);
+    let mut t = Terminal::new(TestBackend::new(120, 30)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, &app, &labels)).unwrap();
+    let byte = lines[input].find("del").unwrap();
+    let x = lines[input][..byte].chars().count() as u16 + 3;
+    t.backend_mut().assert_cursor_position((x, input as u16));
+}
+
 fn cell_after(app: &App, w: u16, h: u16, needle: &str, dx: u16) -> ratatui::style::Style {
     let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
     let labels = app.labels();
@@ -680,6 +730,10 @@ fn history_tab_lists_killed_sessions() {
     assert!(lines[6].contains("2 sessions"), "{}", lines[6]);
     assert!(s.contains("live   killed  ─ [2] · sort killed ▴"), "{s}");
     assert!(s.contains("$13.27 spent by 2 killed sessions"), "{s}");
+    assert!(
+        s.contains("tab conversation  ·  x delete  ·  / filter"),
+        "{s}"
+    );
     let header = lines.iter().find(|l| l.contains("NAME")).unwrap();
     assert!(header.contains("KILLED ▴"), "{header}");
     for col in ["REPO", "BRANCH", "COST", "LIVED", "KILLED"] {
@@ -1141,7 +1195,14 @@ fn help_has_sections() {
     let small = render(&app, 80, 24);
     let small_s = screen(&small);
     for line in [
-        "Navigate", "Projects", "General", "ctrl-q", "Git view", "Killed", "ctrl-c",
+        "Navigate",
+        "Projects",
+        "General",
+        "ctrl-q",
+        "Git view",
+        "Killed",
+        "x         delete forever",
+        "ctrl-c",
     ] {
         assert!(small_s.contains(line), "{small_s}");
     }

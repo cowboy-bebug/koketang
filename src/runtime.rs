@@ -589,6 +589,18 @@ impl Runtime {
                     });
                 }
             }
+            Effect::DeleteRecord(id) => match crate::history::remove(&ctx.paths.history_file, id) {
+                Ok(()) => {
+                    let name = self.app.killed(id).map(|k| k.name.clone());
+                    self.app.drop_record(id);
+                    if let Some(name) = name {
+                        self.app.flash(format!("deleted {name} from kaninabe"));
+                    }
+                }
+                Err(e) => self
+                    .app
+                    .flash(format!("could not delete the record: {e:#}")),
+            },
             Effect::Pause(id) => {
                 if let Some(s) = self.session(id) {
                     spawn(&self.tx, move || {

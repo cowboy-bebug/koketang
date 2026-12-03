@@ -49,6 +49,7 @@ pub enum Dialog {
     AddProject { input: LineInput, selected: usize },
     Rename { id: Uuid, input: LineInput },
     ConfirmKill { id: Uuid, plan: KillPlan },
+    DeleteRecord { id: Uuid, input: LineInput },
     Help,
 }
 
@@ -66,6 +67,7 @@ pub enum Effect {
     LoadTranscript(Uuid, Vec<String>),
     PrepareKill(Uuid),
     Kill(Uuid),
+    DeleteRecord(Uuid),
     Pause(Uuid),
     Resume(Uuid),
     Restart(Uuid),
@@ -529,6 +531,15 @@ impl App {
         self.history.iter().find(|k| k.id == id)
     }
 
+    pub fn drop_record(&mut self, id: Uuid) {
+        self.history.retain(|k| k.id != id);
+        self.transcripts.remove(&id);
+        if self.convo == Some(id) {
+            self.convo = None;
+        }
+        self.sync_selection();
+    }
+
     fn selected_killed(&self) -> Option<Uuid> {
         match self.selection {
             Some(Selection::Killed(id)) => Some(id),
@@ -768,6 +779,17 @@ impl App {
                     vec![]
                 }
             },
+            Dialog::DeleteRecord { id, mut input } => {
+                if key.code == KeyCode::Enter {
+                    if input.text.trim() == "delete" {
+                        return vec![Effect::DeleteRecord(id)];
+                    }
+                } else {
+                    input.handle(key);
+                }
+                self.dialog = Some(Dialog::DeleteRecord { id, input });
+                vec![]
+            }
             Dialog::NewSession { group, mut input } => {
                 if key.code == KeyCode::Enter {
                     let name = input.text.trim().to_string();
@@ -995,6 +1017,11 @@ impl App {
             KeyCode::Char('x') => {
                 if let Some(s) = &session {
                     out.push(Effect::PrepareKill(s.id));
+                } else if let Some(id) = self.selected_killed().filter(|_| on_rows) {
+                    self.dialog = Some(Dialog::DeleteRecord {
+                        id,
+                        input: LineInput::default(),
+                    });
                 }
             }
             KeyCode::Char('D') => {
@@ -2268,6 +2295,36 @@ mod tests {
         a.view = View::Live;
         a.sync_selection();
         assert!(a.visible_rows().is_empty());
+    }
+
+    #[test]
+    fn x_on_a_killed_row_asks_to_type_delete() {
+        let (mut a, new, _) = history_app();
+        assert!(a.on_key(ch('x')).is_empty());
+        assert!(matches!(&a.dialog, Some(Dialog::DeleteRecord { id, .. }) if *id == new));
+        type_text(&mut a, "delet");
+        assert!(a.on_key(key(KeyCode::Enter)).is_empty());
+        assert!(a.dialog.is_some());
+        type_text(&mut a, "e");
+        assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::DeleteRecord(new)]);
+        assert!(a.dialog.is_none());
+        a.on_key(ch('x'));
+        a.on_key(key(KeyCode::Esc));
+        assert!(a.dialog.is_none());
+        a.on_key(ch('k'));
+        assert!(a.on_key(ch('x')).is_empty());
+        assert!(a.dialog.is_none());
+    }
+
+    #[test]
+    fn dropping_a_record_closes_its_conversation() {
+        let (mut a, new, old) = history_app();
+        a.on_key(key(KeyCode::Tab));
+        a.transcripts.insert(new, Ok(vec![]));
+        a.drop_record(new);
+        assert!(a.killed(new).is_none());
+        assert!(a.convo.is_none() && !a.transcripts.contains_key(&new));
+        assert_eq!(a.selection, Some(Selection::Killed(old)));
     }
 
     #[test]

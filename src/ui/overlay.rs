@@ -68,6 +68,7 @@ const RIGHT: [Section; 4] = [
         "Killed",
         &[
             ("tab", "show the conversation"),
+            ("x", "delete forever"),
             ("j k J K", "scroll it, by 1 or 10"),
         ],
     ),
@@ -236,6 +237,12 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
                 BorderType::Plain,
             )
         }
+        Dialog::DeleteRecord { id, input } => {
+            let Some(k) = app.killed(*id) else {
+                return;
+            };
+            draw_delete(f, size, &k.name, input)
+        }
     };
     if let (Some(area), Some(bg)) = (area, app.popup_bg) {
         f.buffer_mut().set_style(area, Style::new().bg(bg));
@@ -262,6 +269,48 @@ fn input_box(
         Some((0, col)),
         Color::Cyan,
         BorderType::Plain,
+    )
+}
+
+fn draw_delete(f: &mut Frame, size: Rect, name: &str, input: &LineInput) -> Option<Rect> {
+    let red = bold().fg(Color::Red);
+    let (shown, col) = input.visible(INPUT_WIDTH.min((size.width as usize).saturating_sub(8)));
+    let mut hints = key_hints(&[("enter", "delete"), ("esc", "cancel")]);
+    hints.spans[1].style = red;
+    let lines = vec![
+        Line::from(vec![
+            Span::raw("Deletes the record of "),
+            Span::styled(name.to_string(), bold()),
+            Span::raw(" from kaninabe."),
+        ]),
+        Line::raw("This can't be undone."),
+        Line::default(),
+        Line::from(vec![
+            Span::styled("Gone", red),
+            Span::raw("   name, repo, branch, cost, conversation link"),
+        ]),
+        Line::from(vec![
+            Span::styled("Kept", bold().fg(Color::Green)),
+            Span::raw("   Claude's transcript, the all-time cost"),
+        ]),
+        Line::default(),
+        Line::from(vec![
+            Span::raw("type "),
+            Span::styled("delete", red),
+            Span::raw(" to confirm"),
+        ]),
+        Line::raw(shown),
+        Line::default(),
+        hints,
+    ];
+    boxed(
+        f,
+        size,
+        " delete forever ",
+        lines,
+        Some((7, col)),
+        Color::Red,
+        BorderType::Double,
     )
 }
 

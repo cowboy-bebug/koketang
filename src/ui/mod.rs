@@ -446,9 +446,12 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
                 ("gg G", "ends"),
                 ("tab", "back"),
             ]),
-            Screen::Sessions => {
-                key_hints(&[("tab", "conversation"), ("/", "filter"), ("?", "help")])
-            }
+            Screen::Sessions => key_hints(&[
+                ("tab", "conversation"),
+                ("x", "delete"),
+                ("/", "filter"),
+                ("?", "help"),
+            ]),
         }
     };
     f.render_widget(Paragraph::new(line), area);

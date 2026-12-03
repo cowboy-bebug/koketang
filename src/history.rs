@@ -69,6 +69,27 @@ pub fn append(path: &Path, k: &Killed) -> Result<()> {
     Ok(())
 }
 
+pub fn remove(path: &Path, id: Uuid) -> Result<()> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    let target = id.to_string();
+    let kept: String = text
+        .lines()
+        .filter(|l| {
+            serde_json::from_str::<serde_json::Value>(l)
+                .map_or(true, |v| v["id"].as_str() != Some(target.as_str()))
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let tmp = path.with_extension(format!("jsonl.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, kept)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
 pub fn load(path: &Path) -> Vec<Killed> {
     std::fs::read_to_string(path)
         .unwrap_or_default()
@@ -155,6 +176,28 @@ mod tests {
         let none = record_from_disk(tempfile::tempdir().unwrap().path(), &s, false, 200);
         assert_eq!(none.cost, None);
         assert_eq!(none.conversations, [id]);
+    }
+
+    #[test]
+    fn remove_drops_one_record_and_keeps_every_other_line() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("history.jsonl");
+        let a = record(&session(), None, Some(1.0), false, 10);
+        let b = record(&session(), None, None, true, 20);
+        append(&path, &a).unwrap();
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        writeln!(f, "not json").unwrap();
+        append(&path, &b).unwrap();
+        remove(&path, a.id).unwrap();
+        assert_eq!(load(&path), std::slice::from_ref(&b));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with("not json\n"), "{text}");
+        remove(&path, a.id).unwrap();
+        assert_eq!(load(&path), [b]);
+        remove(&d.path().join("missing.jsonl"), a.id).unwrap();
     }
 
     #[test]
