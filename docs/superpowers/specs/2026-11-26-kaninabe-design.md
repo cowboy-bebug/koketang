@@ -270,6 +270,14 @@ the top border as a reverse-video bold pill, the same style as the active top
 tab and preview tab, with the border carrying on after it. The border is cyan,
 and the kill confirm's border and pill are red.
 
+At startup, before taking over the screen, kaninabe asks the terminal for its
+foreground and background colours (OSC 10 and 11, through
+`terminal-colorsaurus`, waiting at most 300ms). When it answers, pop-ups are
+filled with the background mixed 14% toward the foreground, a little darker on a
+light theme and a little lighter on a dark one, like a card on a web page. When
+it doesn't, pop-ups keep the terminal's own background. Switching the terminal
+theme takes effect on the next start.
+
 - **New session.** A single text field for the name. Nothing else.
 - **Add project.** A fuzzy picker in the style of fzf or Telescope. It lists git
   repositories found under the home folder (the current repository first,

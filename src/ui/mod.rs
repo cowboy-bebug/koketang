@@ -73,6 +73,13 @@ pub fn limit_style(pct: u8) -> Style {
     Style::new().fg(c)
 }
 
+const POPUP_TINT: f32 = 0.14;
+
+pub fn popup_tint(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Color {
+    let mix = |b: u8, f: u8| (f32::from(b) + (f32::from(f) - f32::from(b)) * POPUP_TINT) as u8;
+    Color::Rgb(mix(bg.0, fg.0), mix(bg.1, fg.1), mix(bg.2, fg.2))
+}
+
 pub fn pr() -> Style {
     Style::new().fg(Color::Blue)
 }

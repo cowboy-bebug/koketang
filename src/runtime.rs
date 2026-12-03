@@ -345,6 +345,16 @@ fn suspend(terminal: &mut DefaultTerminal, mut cmd: Command) -> Result<()> {
     suspend_then(terminal, &mut cmd, false)
 }
 
+fn popup_tint() -> Option<ratatui::style::Color> {
+    let mut options = terminal_colorsaurus::QueryOptions::default();
+    options.timeout = Duration::from_millis(300);
+    let palette = terminal_colorsaurus::color_palette(options).ok()?;
+    Some(ui::popup_tint(
+        palette.background.scale_to_8bit(),
+        palette.foreground.scale_to_8bit(),
+    ))
+}
+
 fn wheel_arrows(on: bool) -> &'static str {
     if on { "\x1b[?1007h" } else { "\x1b[?1007l" }
 }
@@ -780,6 +790,7 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
         std::thread::spawn(move || poller(ctx, targets, tx));
     }
     scan_repos(&tx, ctx.home.clone());
+    app.popup_bg = popup_tint();
     let mut terminal = ratatui::init();
     set_wheel_arrows(false);
     let mut rt = Runtime {

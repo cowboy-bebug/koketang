@@ -479,6 +479,45 @@ fn popup_titles_are_pills_like_the_tabs() {
 }
 
 #[test]
+fn popup_tint_mixes_the_background_toward_the_text() {
+    use ratatui::style::Color;
+    assert_eq!(
+        crate::ui::popup_tint((250, 250, 250), (30, 30, 30)),
+        Color::Rgb(219, 219, 219)
+    );
+    assert_eq!(
+        crate::ui::popup_tint((20, 20, 20), (220, 220, 220)),
+        Color::Rgb(48, 48, 48)
+    );
+}
+
+#[test]
+fn popups_fill_with_the_tint_when_known() {
+    use ratatui::style::Color;
+    let mut app = fixture();
+    app.dialog = Some(Dialog::Help);
+    let inside = |app: &App| cell_after(app, 120, 40, "┌ help ", 0).bg;
+    let padding = |app: &App| {
+        let lines = render(app, 120, 40);
+        let y = lines.iter().position(|l| l.contains("┌ help ")).unwrap();
+        let byte = lines[y].find("┌ help ").unwrap();
+        let x = lines[y][..byte].chars().count() as u16 + 1;
+        let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        let labels = app.labels();
+        t.draw(|f| draw(f, app, &labels)).unwrap();
+        t.backend().buffer()[(x, y as u16 + 1)].bg
+    };
+    assert_eq!(padding(&app), Color::Reset);
+    app.popup_bg = Some(Color::Rgb(232, 232, 232));
+    assert_eq!(padding(&app), Color::Rgb(232, 232, 232));
+    assert_eq!(inside(&app), Some(Color::Rgb(232, 232, 232)));
+    assert_ne!(
+        style_of(&app, 120, 40, "sessions [7]").bg,
+        Some(Color::Rgb(232, 232, 232))
+    );
+}
+
+#[test]
 fn dialogs_leave_the_screen_behind_them_alone() {
     let mut app = fixture();
     let plain = style_of(&app, 120, 30, "sessions [7]");

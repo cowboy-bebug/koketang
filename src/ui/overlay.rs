@@ -98,7 +98,7 @@ fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {
     lines
 }
 
-fn draw_help(f: &mut Frame, size: Rect) {
+fn draw_help(f: &mut Frame, size: Rect) -> Option<Rect> {
     let col_w = KEY_W + DESC_W;
     let left = section_lines(&LEFT);
     let right = section_lines(&RIGHT);
@@ -122,7 +122,7 @@ fn draw_help(f: &mut Frame, size: Rect) {
     let w = (lines.iter().map(Line::width).max().unwrap_or(0) as u16 + 4).min(size.width);
     let h = (lines.len() as u16 + 4).min(size.height);
     if w < 3 || h < 3 {
-        return;
+        return None;
     }
     let area = Rect::new(
         size.x + (size.width - w) / 2,
@@ -137,6 +137,7 @@ fn draw_help(f: &mut Frame, size: Rect) {
         .padding(Padding::uniform(1))
         .title(pill("help", Color::Cyan));
     f.render_widget(Paragraph::new(lines).block(block), area);
+    Some(area)
 }
 
 fn pill(title: &str, accent: Color) -> Span<'static> {
@@ -155,7 +156,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
     let Some(dialog) = &app.dialog else {
         return;
     };
-    match dialog {
+    let area = match dialog {
         Dialog::Help => draw_help(f, size),
         Dialog::NewSession { group, input } => {
             let title = match group {
@@ -168,20 +169,16 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
                 &title,
                 input,
                 &[("enter", "create"), ("esc", "cancel")],
-            );
+            )
         }
-        Dialog::Rename { input, .. } => {
-            input_box(
-                f,
-                size,
-                " rename ",
-                input,
-                &[("enter", "rename"), ("esc", "cancel")],
-            );
-        }
-        Dialog::AddProject { input, selected } => {
-            draw_picker(f, app, size, input, *selected);
-        }
+        Dialog::Rename { input, .. } => input_box(
+            f,
+            size,
+            " rename ",
+            input,
+            &[("enter", "rename"), ("esc", "cancel")],
+        ),
+        Dialog::AddProject { input, selected } => draw_picker(f, app, size, input, *selected),
         Dialog::ConfirmKill { id, plan } => {
             let Some(s) = app.state.session(*id) else {
                 return;
@@ -229,18 +226,27 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
                 lines,
                 None,
                 Color::Red,
-            );
+            )
         }
+    };
+    if let (Some(area), Some(bg)) = (area, app.popup_bg) {
+        f.buffer_mut().set_style(area, Style::new().bg(bg));
     }
 }
 
 const INPUT_WIDTH: usize = 56;
 
-fn input_box(f: &mut Frame, size: Rect, title: &str, input: &LineInput, hints: &[(&str, &str)]) {
+fn input_box(
+    f: &mut Frame,
+    size: Rect,
+    title: &str,
+    input: &LineInput,
+    hints: &[(&str, &str)],
+) -> Option<Rect> {
     let room = INPUT_WIDTH.min((size.width as usize).saturating_sub(4));
     let (shown, col) = input.visible(room);
     let lines = vec![Line::raw(shown), Line::raw(""), key_hints(hints)];
-    boxed(f, size, title, lines, Some(col), Color::Cyan);
+    boxed(f, size, title, lines, Some(col), Color::Cyan)
 }
 
 const PICKER_WIDTH: usize = 64;
@@ -257,7 +263,13 @@ fn keep_end(s: &str, width: usize) -> (String, usize) {
     )
 }
 
-fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected: usize) {
+fn draw_picker(
+    f: &mut Frame,
+    app: &App,
+    size: Rect,
+    input: &LineInput,
+    selected: usize,
+) -> Option<Rect> {
     let room = PICKER_WIDTH.min((size.width as usize).saturating_sub(4));
     let (shown, col) = input.visible(room);
     let matches = app.picker_matches(&input.text);
@@ -305,7 +317,7 @@ fn draw_picker(f: &mut Frame, app: &App, size: Rect, input: &LineInput, selected
         ("enter", "add"),
         ("esc", "cancel"),
     ]));
-    boxed(f, size, " add project ", lines, Some(col), Color::Cyan);
+    boxed(f, size, " add project ", lines, Some(col), Color::Cyan)
 }
 
 fn boxed(
@@ -315,7 +327,7 @@ fn boxed(
     lines: Vec<Line<'static>>,
     cursor: Option<usize>,
     accent: Color,
-) {
+) -> Option<Rect> {
     let content_w = lines
         .iter()
         .map(Line::width)
@@ -325,7 +337,7 @@ fn boxed(
     let w = (content_w as u16 + 6).clamp(44, 74).min(size.width);
     let h = (lines.len() as u16 + 4).min(size.height);
     if w < 3 || h < 3 {
-        return;
+        return None;
     }
     let area = Rect::new(
         size.x + (size.width - w) / 2,
@@ -347,4 +359,5 @@ fn boxed(
             f.set_cursor_position((x, inner.y));
         }
     }
+    Some(area)
 }
