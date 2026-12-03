@@ -23,15 +23,18 @@ use crate::status::Status;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Home,
-    Dashboard,
-    History,
+    Sessions,
 }
 
-pub const TABS: [(Screen, &str); 3] = [
-    (Screen::Home, "home"),
-    (Screen::Dashboard, "dashboard"),
-    (Screen::History, "history"),
-];
+pub const TABS: [(Screen, &str); 2] = [(Screen::Home, "home"), (Screen::Sessions, "sessions")];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    Live,
+    Killed,
+}
+
+pub const VIEWS: [(View, &str); 2] = [(View::Live, "live"), (View::Killed, "killed")];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Selection {
@@ -84,16 +87,19 @@ pub struct App {
     pub prs: HashMap<Uuid, String>,
     pub previews: HashMap<Uuid, String>,
     pub screen: Screen,
+    pub view: View,
     pub selection: Option<Selection>,
     pub dialog: Option<Dialog>,
     pub filter: Option<LineInput>,
     pub filter_editing: bool,
     pub tabs_focused: bool,
+    pub subtabs_focused: bool,
     pub animations: bool,
     pub frame: u64,
     pub scanning: bool,
     pub collapsed: HashSet<Group>,
     pub sort: Sort,
+    pub killed_sort: Sort,
     pub header: Option<Col>,
     pub last_attached: Option<Effect>,
     pending_g: bool,
@@ -141,16 +147,19 @@ impl App {
             prs: HashMap::new(),
             previews: HashMap::new(),
             screen: Screen::Home,
+            view: View::Live,
             selection: None,
             dialog: None,
             filter: None,
             filter_editing: false,
             tabs_focused: false,
+            subtabs_focused: false,
             animations: false,
             frame: 0,
             scanning: false,
             collapsed: HashSet::new(),
             sort: Sort::default(),
+            killed_sort: Sort::killed(),
             header: None,
             last_attached: None,
             pending_g: false,
@@ -191,28 +200,46 @@ impl App {
             Screen::Home => {
                 rows::home_rows(&self.state, &labels, self.filter_text(), &self.collapsed)
             }
-            Screen::Dashboard => {
+            Screen::Sessions if self.view == View::Live => {
                 let mut ids = rows::dashboard_rows(&self.state, &labels, self.filter_text());
                 dash::sort(self, &labels, &mut ids);
                 ids.into_iter().map(Row::Session).collect()
             }
-            Screen::History => {
+            Screen::Sessions => {
                 let needle = self.filter_text().trim().to_lowercase();
+                let hit = |t: &str| t.to_lowercase().contains(&needle);
                 let mut list: Vec<&crate::history::Killed> = self
                     .history
                     .iter()
                     .filter(|k| {
                         needle.is_empty()
-                            || k.name.to_lowercase().contains(&needle)
-                            || rows::group_label(&k.group, &labels)
-                                .to_lowercase()
-                                .contains(&needle)
+                            || hit(&k.name)
+                            || hit(&rows::group_label(&k.group, &labels))
+                            || k.branch.as_deref().is_some_and(hit)
                     })
                     .collect();
-                list.sort_by_key(|k| std::cmp::Reverse(k.killed_at));
+                dash::sort_killed(&labels, self.killed_sort, &mut list);
                 list.into_iter().map(|k| Row::Killed(k.id)).collect()
             }
         }
+    }
+
+    pub fn on_killed(&self) -> bool {
+        self.screen == Screen::Sessions && self.view == View::Killed
+    }
+
+    pub fn current_sort(&self) -> Sort {
+        if self.view == View::Killed {
+            self.killed_sort
+        } else {
+            self.sort
+        }
+    }
+
+    fn unfocus(&mut self) {
+        self.tabs_focused = false;
+        self.subtabs_focused = false;
+        self.header = None;
     }
 
     pub fn selected_index(&self) -> Option<usize> {
@@ -221,7 +248,7 @@ impl App {
     }
 
     pub fn sync_selection(&mut self) {
-        let on_history = self.screen == Screen::History;
+        let on_history = self.on_killed();
         let wrong = match &self.selection {
             Some(Selection::Killed(_)) => !on_history,
             Some(_) => on_history,
@@ -254,8 +281,8 @@ impl App {
     fn move_cursor(&mut self, delta: isize) {
         let rows = self.visible_rows();
         if delta < 0 && (rows.is_empty() || self.cursor == 0) {
-            if self.screen == Screen::Dashboard {
-                self.header = Some(self.sort.col);
+            if self.screen == Screen::Sessions {
+                self.header = Some(self.current_sort().col);
             } else {
                 self.tabs_focused = true;
             }
@@ -574,8 +601,7 @@ impl App {
         }
         self.cursor = if last { rows.len() - 1 } else { 0 };
         self.selection = row_selection(&rows[self.cursor]);
-        self.header = None;
-        self.tabs_focused = false;
+        self.unfocus();
     }
 
     fn go_back(&mut self) -> Vec<Effect> {
@@ -593,8 +619,11 @@ impl App {
             return vec![];
         };
         self.selection = Some(Selection::Session(id));
-        self.header = None;
-        self.tabs_focused = false;
+        self.unfocus();
+        if self.on_killed() {
+            self.view = View::Live;
+            self.convo = None;
+        }
         self.sync_selection();
         let mut out = vec![];
         if paused {
@@ -604,17 +633,31 @@ impl App {
         out
     }
 
-    fn step_column(&self, from: Col, delta: isize) -> Col {
+    pub fn columns(&self) -> Vec<Col> {
         let labels = self.labels();
-        let ids: Vec<Uuid> = self
-            .visible_rows()
+        let rows = self.visible_rows();
+        if self.view == View::Killed {
+            let list: Vec<&crate::history::Killed> = rows
+                .iter()
+                .filter_map(|r| match r {
+                    Row::Killed(id) => self.killed(*id),
+                    _ => None,
+                })
+                .collect();
+            return dash::visible_killed(&labels, &list);
+        }
+        let ids: Vec<Uuid> = rows
             .iter()
             .filter_map(|r| match r {
                 Row::Session(id) => Some(*id),
                 _ => None,
             })
             .collect();
-        let cols = dash::visible(self, &labels, &ids);
+        dash::visible(self, &labels, &ids)
+    }
+
+    fn step_column(&self, from: Col, delta: isize) -> Col {
+        let cols = self.columns();
         let at = cols.iter().position(|c| *c == from).unwrap_or(0) as isize;
         cols[(at + delta).clamp(0, cols.len() as isize - 1) as usize]
     }
@@ -632,6 +675,21 @@ impl App {
             .unwrap_or(0);
         self.screen = TABS[(i + by) % TABS.len()].0;
         self.header = None;
+    }
+
+    fn shift_view(&mut self, by: usize) {
+        let i = VIEWS.iter().position(|(v, _)| *v == self.view).unwrap_or(0);
+        self.view = VIEWS[(i + by) % VIEWS.len()].0;
+        self.convo = None;
+        self.header = None;
+    }
+
+    fn toggle_sort(&mut self, col: Col) {
+        if self.view == View::Killed {
+            self.killed_sort = self.killed_sort.toggle(col);
+        } else {
+            self.sort = self.sort.toggle(col);
+        }
     }
 
     pub fn picker_matches(&self, query: &str) -> Vec<String> {
@@ -686,8 +744,9 @@ impl App {
             return self.git_key(key, ctrl);
         }
         if self.convo.is_some()
-            && self.screen == Screen::History
+            && self.on_killed()
             && !self.tabs_focused
+            && !self.subtabs_focused
             && let Some(out) = self.convo_key(key, ctrl)
         {
             return out;
@@ -835,11 +894,44 @@ impl App {
                 KeyCode::Char('j') | KeyCode::Down | KeyCode::Enter => {
                     return self.after(|a| {
                         a.tabs_focused = false;
+                        if a.screen == Screen::Sessions {
+                            a.subtabs_focused = true;
+                        } else {
+                            a.cursor = 0;
+                            a.selection = None;
+                        }
+                    });
+                }
+                _ => {}
+            }
+        }
+        if self.subtabs_focused && !ctrl {
+            match key.code {
+                KeyCode::Char('h') | KeyCode::Left | KeyCode::BackTab => {
+                    return self.after(|a| a.shift_view(VIEWS.len() - 1));
+                }
+                KeyCode::Char('l') | KeyCode::Right | KeyCode::Tab => {
+                    return self.after(|a| a.shift_view(1));
+                }
+                KeyCode::Char('k') | KeyCode::Up => {
+                    return self.after(|a| {
+                        a.subtabs_focused = false;
+                        a.tabs_focused = true;
+                    });
+                }
+                KeyCode::Char('j') | KeyCode::Down => {
+                    return self.after(|a| {
+                        a.subtabs_focused = false;
+                        if a.convo.is_none() {
+                            a.header = Some(a.current_sort().col);
+                        }
+                    });
+                }
+                KeyCode::Enter => {
+                    return self.after(|a| {
+                        a.subtabs_focused = false;
                         a.cursor = 0;
                         a.selection = None;
-                        if a.screen == Screen::Dashboard {
-                            a.header = Some(a.sort.col);
-                        }
                     });
                 }
                 _ => {}
@@ -848,6 +940,7 @@ impl App {
         if let Some(col) = self.header
             && !ctrl
             && !self.tabs_focused
+            && !self.subtabs_focused
         {
             match key.code {
                 KeyCode::Char('h') | KeyCode::Left => {
@@ -856,11 +949,11 @@ impl App {
                 KeyCode::Char('l') | KeyCode::Right => {
                     return self.after(|a| a.header = Some(a.step_column(col, 1)));
                 }
-                KeyCode::Enter => return self.after(|a| a.sort = a.sort.toggle(col)),
+                KeyCode::Enter => return self.after(|a| a.toggle_sort(col)),
                 KeyCode::Char('k') | KeyCode::Up => {
                     return self.after(|a| {
                         a.header = None;
-                        a.tabs_focused = true;
+                        a.subtabs_focused = true;
                     });
                 }
                 KeyCode::Char('j') | KeyCode::Down => {
@@ -873,7 +966,7 @@ impl App {
                 _ => {}
             }
         }
-        let on_rows = self.header.is_none() && !self.tabs_focused;
+        let on_rows = self.header.is_none() && !self.tabs_focused && !self.subtabs_focused;
         let session = self.selected_session().filter(|_| on_rows).cloned();
         let heading = match &self.selection {
             Some(Selection::Heading(g)) if on_rows => Some(g.clone()),
@@ -928,7 +1021,7 @@ impl App {
                     self.last_attached = Some(Effect::Attach(s.id));
                 }
             }
-            KeyCode::Tab if self.screen == Screen::History => {
+            KeyCode::Tab if self.on_killed() => {
                 if let Some(id) = self.selected_killed().filter(|_| on_rows) {
                     out.extend(self.show_convo(id));
                 }
@@ -1029,7 +1122,7 @@ impl App {
             KeyCode::Char(c @ '1'..='9') => {
                 if let Some((screen, _)) = TABS.get(c as usize - '1' as usize) {
                     self.screen = *screen;
-                    self.header = None;
+                    self.unfocus();
                 }
             }
             KeyCode::Char('/') => {
@@ -1642,15 +1735,12 @@ mod tests {
         }
         assert!(a.tabs_focused);
         a.on_key(ch('l'));
-        assert_eq!(a.screen, Screen::Dashboard);
+        assert_eq!(a.screen, Screen::Sessions);
         assert!(a.tabs_focused);
-        a.on_key(ch('l'));
-        assert_eq!(a.screen, Screen::History);
         a.on_key(ch('l'));
         assert_eq!(a.screen, Screen::Home);
         a.on_key(ch('h'));
-        assert_eq!(a.screen, Screen::History);
-        a.on_key(ch('h'));
+        assert_eq!(a.screen, Screen::Sessions);
         a.on_key(ch('h'));
         assert_eq!(a.screen, Screen::Home);
         a.on_key(ch('j'));
@@ -1674,14 +1764,12 @@ mod tests {
         assert!(a.tabs_focused);
         let before = a.visible_rows().len();
         a.on_key(key(KeyCode::Tab));
-        assert_eq!(a.screen, Screen::Dashboard);
+        assert_eq!(a.screen, Screen::Sessions);
         assert!(a.tabs_focused);
-        a.on_key(key(KeyCode::Tab));
-        assert_eq!(a.screen, Screen::History);
         a.on_key(key(KeyCode::Tab));
         assert_eq!(a.screen, Screen::Home);
         a.on_key(key(KeyCode::BackTab));
-        assert_eq!(a.screen, Screen::History);
+        assert_eq!(a.screen, Screen::Sessions);
         a.on_key(ch('1'));
         assert_eq!(a.visible_rows().len(), before);
     }
@@ -1698,17 +1786,21 @@ mod tests {
     }
 
     #[test]
-    fn dashboard_header_sits_between_the_tabs_and_the_rows() {
+    fn the_header_sits_between_the_sub_tabs_and_the_rows() {
         let mut a = app();
         to_header(&mut a);
         assert_eq!(a.header, Some(Col::Status));
-        assert!(!a.tabs_focused);
+        assert!(!a.tabs_focused && !a.subtabs_focused);
         a.on_key(ch('k'));
-        assert!(a.tabs_focused);
+        assert!(a.subtabs_focused);
         assert_eq!(a.header, None);
+        a.on_key(ch('k'));
+        assert!(a.tabs_focused && !a.subtabs_focused);
+        a.on_key(ch('j'));
+        assert!(a.subtabs_focused && !a.tabs_focused);
         a.on_key(ch('j'));
         assert_eq!(a.header, Some(Col::Status));
-        assert!(!a.tabs_focused);
+        assert!(!a.subtabs_focused);
         a.on_key(key(KeyCode::Down));
         assert_eq!(a.header, None);
         assert_eq!(a.selected_index(), Some(0));
@@ -1743,7 +1835,7 @@ mod tests {
         a.on_key(key(KeyCode::Left));
         a.on_key(ch('h'));
         assert_eq!(a.header, Some(Col::Status));
-        assert_eq!(a.screen, Screen::Dashboard);
+        assert_eq!(a.screen, Screen::Sessions);
         assert!(a.on_key(ch('x')).is_empty());
         assert!(a.dialog.is_none());
     }
@@ -1753,8 +1845,11 @@ mod tests {
         let mut a = app();
         select(&mut a, "squad clone");
         a.on_key(ch('2'));
-        assert_eq!(a.screen, Screen::Dashboard);
+        assert_eq!(a.screen, Screen::Sessions);
+        assert_eq!(a.view, View::Live);
         assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+        a.on_key(ch('3'));
+        assert_eq!(a.screen, Screen::Sessions);
         a.on_key(ch('1'));
         assert_eq!(a.screen, Screen::Home);
         a.on_key(ch('d'));
@@ -2100,14 +2195,94 @@ mod tests {
         let new = killed("new work", 20);
         let ids = (new.id, old.id);
         a.history = vec![old, new];
-        a.on_key(ch('3'));
+        to_killed(&mut a);
         (a, ids.0, ids.1)
+    }
+
+    fn to_killed(a: &mut App) {
+        a.on_key(ch('2'));
+        for _ in 0..20 {
+            if a.subtabs_focused {
+                break;
+            }
+            a.on_key(ch('k'));
+        }
+        a.on_key(ch('l'));
+        assert_eq!(a.view, View::Killed);
+        a.on_key(key(KeyCode::Enter));
+        assert!(!a.subtabs_focused);
+    }
+
+    #[test]
+    fn sub_tabs_switch_between_live_and_killed() {
+        let (mut a, new, _) = history_app();
+        assert_eq!(a.selection, Some(Selection::Killed(new)));
+        a.on_key(ch('k'));
+        assert_eq!(a.header, Some(Col::Killed));
+        a.on_key(ch('k'));
+        assert!(a.subtabs_focused);
+        a.on_key(ch('h'));
+        assert_eq!(a.view, View::Live);
+        assert!(a.subtabs_focused);
+        a.on_key(key(KeyCode::Tab));
+        assert_eq!(a.view, View::Killed);
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.view, View::Live);
+        a.on_key(key(KeyCode::Enter));
+        assert!(!a.subtabs_focused && a.header.is_none());
+        assert!(a.selected_session().is_some());
+        a.on_key(ch('1'));
+        a.on_key(ch('2'));
+        assert_eq!(a.view, View::Live);
+    }
+
+    #[test]
+    fn killed_rows_sort_from_their_own_header() {
+        let (mut a, new, old) = history_app();
+        a.on_key(ch('k'));
+        a.on_key(key(KeyCode::Enter));
+        assert_eq!(
+            a.killed_sort,
+            Sort {
+                col: Col::Killed,
+                desc: true
+            }
+        );
+        assert_eq!(a.sort, Sort::default());
+        assert_eq!(a.visible_rows(), [Row::Killed(old), Row::Killed(new)]);
+        a.on_key(ch('h'));
+        assert_eq!(a.header, Some(Col::Lived));
+        for _ in 0..10 {
+            a.on_key(ch('h'));
+        }
+        assert_eq!(a.header, Some(Col::Name));
+    }
+
+    #[test]
+    fn the_filter_carries_across_live_and_killed() {
+        let (mut a, _, old) = history_app();
+        a.on_key(ch('/'));
+        type_text(&mut a, "old");
+        a.on_key(key(KeyCode::Enter));
+        assert_eq!(a.visible_rows(), [Row::Killed(old)]);
+        a.view = View::Live;
+        a.sync_selection();
+        assert!(a.visible_rows().is_empty());
+    }
+
+    #[test]
+    fn x_on_a_live_row_confirms_the_kill() {
+        let mut a = app();
+        select(&mut a, "squad clone");
+        a.on_key(ch('2'));
+        let s = id(&a, "squad clone");
+        assert_eq!(a.on_key(ch('x')), [Effect::PrepareKill(s)]);
     }
 
     #[test]
     fn history_lists_killed_sessions_newest_first() {
         let (mut a, new, old) = history_app();
-        assert_eq!(a.screen, Screen::History);
+        assert_eq!((a.screen, a.view), (Screen::Sessions, View::Killed));
         assert_eq!(a.visible_rows(), [Row::Killed(new), Row::Killed(old)]);
         assert_eq!(a.selection, Some(Selection::Killed(new)));
         assert!(a.selected_session().is_none());
@@ -2168,7 +2343,8 @@ mod tests {
     fn an_empty_history_keeps_the_home_selection_for_later() {
         let mut a = app();
         select(&mut a, "squad clone");
-        a.on_key(ch('3'));
+        a.on_key(ch('2'));
+        a.view = View::Killed;
         a.sync_selection();
         a.sync_selection();
         assert_eq!(a.selection, None);

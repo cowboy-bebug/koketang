@@ -797,7 +797,7 @@ impl Runtime {
     fn publish_targets(&self, size: Rect) {
         let preview = match self.app.screen {
             Screen::Home => ui::preview_area(size).map(|r| (r.width, r.height)),
-            Screen::Dashboard | Screen::History => None,
+            Screen::Sessions => None,
         };
         let mut t = self.targets.lock().unwrap();
         t.sessions = poll_sessions(&self.app.state, &self.app.creating);

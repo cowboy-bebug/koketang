@@ -9,7 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::{
     WAITING, bold, branch, context_style, cursor_line, dim, model, name, pad, pad_left, panel, pr,
-    repo, session_glyph, titled,
+    repo, session_glyph,
 };
 use crate::app::App;
 use crate::dash::{self, Col};
@@ -31,12 +31,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
         return;
     }
     let rows = app.visible_rows();
-    let mut title = titled("sessions", Some(&rows.len().to_string()));
-    title.spans.push(Span::styled(
-        format!("· sort {} {} ", app.sort.col.word(), app.sort.chevron()),
-        dim(),
-    ));
-    let block = panel(title);
+    let block = panel(super::sessions_title(app, rows.len(), None));
     let inner = block.inner(body);
     f.render_widget(block, body);
     let width = inner.width as usize;
@@ -61,14 +56,14 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
     let mut lines = vec![
         totals(app),
         Line::styled("─".repeat(width), dim()),
-        header(app, &shown),
+        header(app, &shown, true),
     ];
     let fixed: usize = Col::Status.width() + shown.iter().map(|c| c.width()).sum::<usize>();
     let last_w = width.saturating_sub(fixed);
     let room = (inner.height as usize).saturating_sub(lines.len());
     let selected = app.selected_index();
     let offset = selected.map_or(0, |i| (i + 1).saturating_sub(room));
-    let on_rows = !app.tabs_focused && app.header.is_none();
+    let on_rows = !app.tabs_focused && !app.subtabs_focused && app.header.is_none();
     for (i, (s, c)) in sessions
         .iter()
         .zip(&cells)
@@ -105,11 +100,12 @@ fn totals(app: &App) -> Line<'static> {
 }
 
 fn header_cell(app: &App, col: Col) -> Span<'static> {
-    let sorted = app.sort.col == col;
+    let sort = app.current_sort();
+    let sorted = sort.col == col;
     let mut text = col.label().to_string();
     if sorted {
         text.push(' ');
-        text.push_str(app.sort.chevron());
+        text.push_str(sort.chevron());
     }
     let style = if app.header == Some(col) {
         super::title().add_modifier(Modifier::UNDERLINED)
@@ -121,17 +117,20 @@ fn header_cell(app: &App, col: Col) -> Span<'static> {
     Span::styled(text, style)
 }
 
-fn header(app: &App, shown: &[Col]) -> Line<'static> {
+pub(super) fn header(app: &App, shown: &[Col], live: bool) -> Line<'static> {
     let marker = if app.header.is_some() {
         Span::styled("▌", Style::new().fg(Color::Cyan))
     } else {
         Span::raw(" ")
     };
-    let mut spans = vec![marker, header_cell(app, Col::Status)];
-    let used: usize = spans.iter().map(|s| s.width()).sum();
-    spans.push(Span::raw(
-        " ".repeat(Col::Status.width().saturating_sub(used)),
-    ));
+    let mut spans = vec![marker];
+    if live {
+        spans.push(header_cell(app, Col::Status));
+        let used: usize = spans.iter().map(|s| s.width()).sum();
+        spans.push(Span::raw(
+            " ".repeat(Col::Status.width().saturating_sub(used)),
+        ));
+    }
     for col in shown {
         let cell = header_cell(app, *col);
         let gap = col.width().saturating_sub(cell.width());
@@ -144,7 +143,9 @@ fn header(app: &App, shown: &[Col]) -> Line<'static> {
         spans.push(cell);
         spans.push(Span::raw(" ".repeat(gap - lead)));
     }
-    spans.push(Span::styled("LAST", bold()));
+    if live {
+        spans.push(Span::styled("LAST", bold()));
+    }
     Line::from(spans)
 }
 
@@ -213,7 +214,7 @@ fn session_line(app: &App, s: &Session, c: &Cells, shown: &[Col], last_w: usize)
             Col::Diff => Style::new(),
             Col::Cost => dim(),
             Col::Branch => branch(),
-            Col::Age => Style::new(),
+            Col::Age | Col::Lived | Col::Killed => Style::new(),
         };
         spans.push(Span::styled(text, style));
     }

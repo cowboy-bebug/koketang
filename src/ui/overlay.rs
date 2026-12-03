@@ -5,7 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Padding, Paragraph};
+use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use super::{WAITING, bold, dim, key, key_hints, pad};
@@ -26,8 +26,8 @@ const LEFT: [Section; 2] = [
             ("tab", "fold project, or git view"),
             ("gg G", "jump to top or bottom"),
             ("/", "filter sessions"),
-            ("h l 1 2 3", "switch or jump to a tab"),
-            ("h l enter", "sort, on the dash header"),
+            ("h l 1 2", "switch or jump to a tab"),
+            ("h l enter", "sort, on a table header"),
             ("esc", "close dialog, clear filter"),
         ],
     ),
@@ -65,11 +65,10 @@ const RIGHT: [Section; 4] = [
         ],
     ),
     (
-        "History",
+        "Killed",
         &[
             ("tab", "show the conversation"),
             ("j k J K", "scroll it, by 1 or 10"),
-            ("gg G", "jump to start or end"),
         ],
     ),
     (
@@ -234,6 +233,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
                 lines,
                 None,
                 Color::Red,
+                BorderType::Plain,
             )
         }
     };
@@ -254,7 +254,15 @@ fn input_box(
     let room = INPUT_WIDTH.min((size.width as usize).saturating_sub(4));
     let (shown, col) = input.visible(room);
     let lines = vec![Line::raw(shown), Line::raw(""), key_hints(hints)];
-    boxed(f, size, title, lines, Some(col), Color::Cyan)
+    boxed(
+        f,
+        size,
+        title,
+        lines,
+        Some((0, col)),
+        Color::Cyan,
+        BorderType::Plain,
+    )
 }
 
 const PICKER_WIDTH: usize = 64;
@@ -325,7 +333,15 @@ fn draw_picker(
         ("enter", "add"),
         ("esc", "cancel"),
     ]));
-    boxed(f, size, " add project ", lines, Some(col), Color::Cyan)
+    boxed(
+        f,
+        size,
+        " add project ",
+        lines,
+        Some((0, col)),
+        Color::Cyan,
+        BorderType::Plain,
+    )
 }
 
 fn boxed(
@@ -333,8 +349,9 @@ fn boxed(
     size: Rect,
     title: &str,
     lines: Vec<Line<'static>>,
-    cursor: Option<usize>,
+    cursor: Option<(usize, usize)>,
     accent: Color,
+    border: BorderType,
 ) -> Option<Rect> {
     let content_w = lines
         .iter()
@@ -356,15 +373,16 @@ fn boxed(
     f.render_widget(Clear, area);
     let block = Block::default()
         .borders(Borders::ALL)
+        .border_type(border)
         .border_style(Style::new().fg(accent))
         .padding(Padding::new(2, 2, 1, 1))
         .title(pill(title, accent));
     let inner = block.inner(area);
     f.render_widget(Paragraph::new(lines).block(block), area);
-    if let Some(col) = cursor {
+    if let Some((row, col)) = cursor {
         let x = inner.x + col as u16;
-        if x < inner.right() && inner.height > 0 {
-            f.set_cursor_position((x, inner.y));
+        if x < inner.right() && (row as u16) < inner.height {
+            f.set_cursor_position((x, inner.y + row as u16));
         }
     }
     Some(area)

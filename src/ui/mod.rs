@@ -14,7 +14,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use crate::app::{App, Screen, TABS};
+use crate::app::{App, Screen, TABS, VIEWS, View};
 use crate::format::{now, truncate};
 use crate::rows::{self, Glyph};
 use crate::state::Session;
@@ -326,6 +326,29 @@ pub fn count(n: usize) -> Span<'static> {
     Span::styled(format!("[{n}]"), bold().fg(Color::Yellow))
 }
 
+pub fn sessions_title(app: &App, n: usize, open: Option<&str>) -> Line<'static> {
+    let mut tabs: Vec<Tab> = VIEWS
+        .iter()
+        .map(|(v, label)| Tab::new(label, *v == app.view && open.is_none()))
+        .collect();
+    if open.is_some() {
+        tabs.push(Tab::new("conversation", true));
+    }
+    let mut spans = tab_spans(&tabs, app.subtabs_focused);
+    match open {
+        Some(name) => spans.extend(subject(Span::styled(name.to_string(), title()))),
+        None => {
+            spans.extend(subject(count(n)));
+            let sort = app.current_sort();
+            spans.push(Span::styled(
+                format!("· sort {} {} ", sort.col.word(), sort.chevron()),
+                dim(),
+            ));
+        }
+    }
+    Line::from(spans)
+}
+
 fn tab_strip(app: &App, width: u16) -> Line<'static> {
     let tabs: Vec<Tab> = TABS
         .iter()
@@ -383,12 +406,19 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
         && now() - at < FLASH_SECS
     {
         Line::from(Span::styled(format!("  {msg}"), Style::new().fg(WAITING)))
-    } else if app.header.is_some() && app.screen == Screen::Dashboard {
+    } else if app.subtabs_focused {
+        key_hints(&[
+            ("h l", "live or killed"),
+            ("j", "down"),
+            ("enter", "rows"),
+            ("k", "tabs"),
+        ])
+    } else if app.header.is_some() && app.screen == Screen::Sessions {
         key_hints(&[
             ("h l", "column"),
             ("enter", "sort"),
             ("j", "rows"),
-            ("k", "tabs"),
+            ("k", "up"),
         ])
     } else if app.git.is_some() {
         key_hints(&[
@@ -407,14 +437,16 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
                 ("/", "filter"),
                 ("?", "help"),
             ]),
-            Screen::Dashboard => key_hints(&[("enter", "attach"), ("/", "filter"), ("?", "help")]),
-            Screen::History if app.convo.is_some() => key_hints(&[
+            Screen::Sessions if app.view == View::Live => {
+                key_hints(&[("enter", "attach"), ("/", "filter"), ("?", "help")])
+            }
+            Screen::Sessions if app.convo.is_some() => key_hints(&[
                 ("j k", "scroll"),
                 ("J K", "jump 10"),
                 ("gg G", "ends"),
                 ("tab", "back"),
             ]),
-            Screen::History => {
+            Screen::Sessions => {
                 key_hints(&[("tab", "conversation"), ("/", "filter"), ("?", "help")])
             }
         }
@@ -446,8 +478,8 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>) {
     f.render_widget(Paragraph::new(tab_strip(app, size.width)), a.tabs);
     match app.screen {
         Screen::Home => home::draw(f, app, labels, a.body, preview_area(size)),
-        Screen::Dashboard => dashboard::draw(f, app, labels, a.body),
-        Screen::History => history::draw(f, app, labels, a.body),
+        Screen::Sessions if app.view == View::Live => dashboard::draw(f, app, labels, a.body),
+        Screen::Sessions => history::draw(f, app, labels, a.body),
     }
     footer(f, app, a.footer);
     overlay::draw(f, app, labels, size);

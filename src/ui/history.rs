@@ -8,23 +8,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::home::wrap;
-use super::{Tab, bold, branch, count, cursor_line, dim, pad, pad_left, panel, subject, tab_spans};
+use super::{bold, branch, cursor_line, dim, name, pad, pad_left, panel, repo};
 use crate::app::App;
 use crate::cost;
-use crate::format::{ago, now};
+use crate::dash::{self, Col};
 use crate::history::Killed;
-use crate::rows::{self, Row};
+use crate::rows::Row;
 use crate::transcript::Entry;
-
-const COLUMNS: [(&str, usize); 6] = [
-    ("NAME", 20),
-    ("REPO", 14),
-    ("BRANCH", 20),
-    ("COST", 8),
-    ("LIVED", 7),
-    ("KILLED", 8),
-];
-const PREFIX: usize = 2;
 
 pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: Rect) {
     if body.height == 0 {
@@ -39,26 +29,11 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, body: R
         })
         .collect();
     let open = app.convo.and_then(|id| app.killed(id));
-    let title = tabs(killed.len(), open);
+    let title = super::sessions_title(app, killed.len(), open.map(|k| k.name.as_str()));
     match open {
         Some(k) => draw_convo(f, app, k, body, title),
         None => draw_table(f, app, labels, &killed, body, title),
     }
-}
-
-fn tabs(n: usize, open: Option<&Killed>) -> Line<'static> {
-    let mut spans = tab_spans(
-        &[
-            Tab::new("killed", open.is_none()),
-            Tab::new("conversation", open.is_some()),
-        ],
-        false,
-    );
-    spans.extend(subject(match open {
-        Some(k) => Span::styled(k.name.clone(), super::title()),
-        None => count(n),
-    }));
-    Line::from(spans)
 }
 
 fn draw_table(
@@ -81,45 +56,50 @@ fn draw_table(
         f.render_widget(Paragraph::new(Line::styled(note, dim())), inner);
         return;
     }
-    let mut header = " ".repeat(PREFIX);
-    for (label, w) in COLUMNS {
-        let text = if label == "COST" {
-            pad_left(label, w - 2) + "  "
-        } else {
-            pad(label, w)
-        };
-        header.push_str(&text);
-    }
-    let mut lines = vec![Line::styled(header, bold())];
-    let room = (inner.height as usize).saturating_sub(1);
+    let cols = app.columns();
+    let spent: f64 = killed.iter().filter_map(|k| k.cost).sum();
+    let mut lines = vec![
+        Line::from(vec![
+            Span::raw(" "),
+            Span::styled(cost::format(spent), bold()),
+            Span::raw(format!(
+                " spent by {} killed {}",
+                killed.len(),
+                if killed.len() == 1 {
+                    "session"
+                } else {
+                    "sessions"
+                }
+            )),
+        ]),
+        Line::styled("─".repeat(inner.width as usize), dim()),
+        super::dashboard::header(app, &cols, false),
+    ];
+    let room = (inner.height as usize).saturating_sub(lines.len());
     let selected = app.selected_index();
     let offset = selected.map_or(0, |i| (i + 1).saturating_sub(room));
-    let t = now();
+    let on_rows = !app.tabs_focused && !app.subtabs_focused && app.header.is_none();
     for (i, k) in killed.iter().enumerate().skip(offset).take(room) {
-        let cells = [
-            k.name.clone(),
-            rows::group_label(&k.group, labels),
-            k.branch.clone().unwrap_or_default(),
-            k.cost.map(cost::format).unwrap_or_default(),
-            ago(k.killed_at - k.created_at),
-            ago(t - k.killed_at),
-        ];
-        let mut spans = vec![Span::raw(" ".repeat(PREFIX))];
-        for (j, ((_, w), text)) in COLUMNS.iter().zip(cells).enumerate() {
-            let fitted = if j == 3 {
-                pad_left(&text, w - 2)
+        let mut spans = vec![Span::raw(" ")];
+        for col in &cols {
+            let text = dash::killed_text(labels, k, *col);
+            let w = col.width().saturating_sub(2);
+            let fitted = if col.right_aligned() {
+                pad_left(&text, w)
             } else {
-                pad(&text, w - 2)
+                pad(&text, w)
             } + "  ";
-            let style = match j {
-                2 => branch(),
-                3 => dim(),
+            let style = match col {
+                Col::Name => name(),
+                Col::Repo => repo(),
+                Col::Branch => branch(),
+                Col::Cost => dim(),
                 _ => Style::new(),
             };
             spans.push(Span::styled(fitted, style));
         }
         let line = Line::from(spans);
-        if Some(i) == selected && !app.tabs_focused {
+        if Some(i) == selected && on_rows {
             lines.push(cursor_line(line));
         } else {
             lines.push(line);

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::app::App;
 use crate::cost;
 use crate::format::{ago, now};
+use crate::history::Killed;
 use crate::lifecycle::worktree_missing;
 use crate::rows;
 use crate::state::Session;
@@ -24,6 +25,8 @@ pub enum Col {
     Cost,
     Age,
     Active,
+    Lived,
+    Killed,
 }
 
 pub const COLUMNS: [Col; 11] = [
@@ -40,6 +43,15 @@ pub const COLUMNS: [Col; 11] = [
     Col::Active,
 ];
 
+pub const KILLED_COLUMNS: [Col; 6] = [
+    Col::Name,
+    Col::Repo,
+    Col::Branch,
+    Col::Cost,
+    Col::Lived,
+    Col::Killed,
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sort {
     pub col: Col,
@@ -50,6 +62,15 @@ impl Default for Sort {
     fn default() -> Self {
         Sort {
             col: Col::Status,
+            desc: false,
+        }
+    }
+}
+
+impl Sort {
+    pub fn killed() -> Sort {
+        Sort {
+            col: Col::Killed,
             desc: false,
         }
     }
@@ -69,6 +90,8 @@ impl Col {
             Col::Cost => "COST",
             Col::Age => "AGE",
             Col::Active => "ACTIVE",
+            Col::Lived => "LIVED",
+            Col::Killed => "KILLED",
         }
     }
 
@@ -85,6 +108,8 @@ impl Col {
             Col::Cost => "cost",
             Col::Age => "age",
             Col::Active => "active",
+            Col::Lived => "lived",
+            Col::Killed => "killed",
         }
     }
 
@@ -101,6 +126,8 @@ impl Col {
             Col::Cost => 8,
             Col::Age => 6,
             Col::Active => 9,
+            Col::Lived => 7,
+            Col::Killed => 8,
         }
     }
 
@@ -116,7 +143,10 @@ impl Col {
     }
 
     fn desc_first(self) -> bool {
-        matches!(self, Col::Diff | Col::Pr | Col::Ctx | Col::Cost)
+        matches!(
+            self,
+            Col::Diff | Col::Pr | Col::Ctx | Col::Cost | Col::Lived
+        )
     }
 }
 
@@ -168,6 +198,7 @@ pub fn text(app: &App, labels: &HashMap<PathBuf, String>, s: &Session, col: Col)
         Col::Age => ago(now() - s.created_at),
         Col::Active if worktree_missing(s) => "gone".into(),
         Col::Active => ago(now() - rows::active_at(s, &app.statuses)),
+        Col::Lived | Col::Killed => String::new(),
     }
 }
 
@@ -211,6 +242,7 @@ fn key(app: &App, labels: &HashMap<PathBuf, String>, s: &Session, col: Col) -> O
         Col::Cost => app.costs.get(&s.id).map(|c| Key::Num(*c)),
         Col::Age => Some(Key::Num(-(s.created_at as f64))),
         Col::Active => Some(Key::Num(-(rows::active_at(s, &app.statuses) as f64))),
+        Col::Lived | Col::Killed => None,
     }
 }
 
@@ -222,16 +254,11 @@ fn compare(a: &Key, b: &Key) -> Ordering {
     }
 }
 
-pub fn sort(app: &App, labels: &HashMap<PathBuf, String>, ids: &mut [Uuid]) {
-    let Sort { col, desc } = app.sort;
-    let mut keys: HashMap<Uuid, (String, Option<Key>)> = HashMap::new();
-    for s in ids.iter().filter_map(|id| app.state.session(*id)) {
-        keys.insert(s.id, (s.name.to_lowercase(), key(app, labels, s, col)));
-    }
-    ids.sort_by(|a, b| {
-        let (Some((an, ak)), Some((bn, bk))) = (keys.get(a), keys.get(b)) else {
-            return Ordering::Equal;
-        };
+fn ordered<T: Copy>(items: &mut [T], desc: bool, sort_key: impl Fn(&T) -> (String, Option<Key>)) {
+    let keys: Vec<(String, Option<Key>)> = items.iter().map(sort_key).collect();
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by(|&a, &b| {
+        let ((an, ak), (bn, bk)) = (&keys[a], &keys[b]);
         let primary = match (ak, bk) {
             (Some(x), Some(y)) if desc => compare(y, x),
             (Some(x), Some(y)) => compare(x, y),
@@ -241,6 +268,54 @@ pub fn sort(app: &App, labels: &HashMap<PathBuf, String>, ids: &mut [Uuid]) {
         };
         primary.then_with(|| an.cmp(bn))
     });
+    let sorted: Vec<T> = order.iter().map(|&i| items[i]).collect();
+    items.copy_from_slice(&sorted);
+}
+
+pub fn sort(app: &App, labels: &HashMap<PathBuf, String>, ids: &mut [Uuid]) {
+    let Sort { col, desc } = app.sort;
+    ordered(ids, desc, |id| match app.state.session(*id) {
+        Some(s) => (s.name.to_lowercase(), key(app, labels, s, col)),
+        None => (String::new(), None),
+    });
+}
+
+pub fn killed_text(labels: &HashMap<PathBuf, String>, k: &Killed, col: Col) -> String {
+    match col {
+        Col::Name => k.name.clone(),
+        Col::Repo => rows::group_label(&k.group, labels),
+        Col::Branch => k.branch.clone().unwrap_or_default(),
+        Col::Cost => k.cost.map(cost::format).unwrap_or_default(),
+        Col::Lived => ago(k.killed_at - k.created_at),
+        Col::Killed => ago(now() - k.killed_at),
+        _ => String::new(),
+    }
+}
+
+fn killed_key(labels: &HashMap<PathBuf, String>, k: &Killed, col: Col) -> Option<Key> {
+    let text = |t: String| Some(Key::Text(t.to_lowercase()));
+    match col {
+        Col::Name => text(k.name.clone()),
+        Col::Repo => text(rows::group_label(&k.group, labels)),
+        Col::Branch => k.branch.clone().and_then(text),
+        Col::Cost => k.cost.map(Key::Num),
+        Col::Lived => Some(Key::Num((k.killed_at - k.created_at) as f64)),
+        Col::Killed => Some(Key::Num(-(k.killed_at as f64))),
+        _ => None,
+    }
+}
+
+pub fn sort_killed(labels: &HashMap<PathBuf, String>, sort: Sort, list: &mut [&Killed]) {
+    ordered(list, sort.desc, |k| {
+        (k.name.to_lowercase(), killed_key(labels, k, sort.col))
+    });
+}
+
+pub fn visible_killed(labels: &HashMap<PathBuf, String>, list: &[&Killed]) -> Vec<Col> {
+    KILLED_COLUMNS
+        .into_iter()
+        .filter(|c| !c.optional() || list.iter().any(|k| !killed_text(labels, k, *c).is_empty()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -366,6 +441,63 @@ mod tests {
         assert_eq!(s.toggle(Col::Name), by(Col::Name, false));
         assert_eq!(by(Col::Name, false).chevron(), "▴");
         assert_eq!(by(Col::Cost, true).chevron(), "▾");
+    }
+
+    fn gone(name: &str, created_at: i64, killed_at: i64, cost: Option<f64>) -> Killed {
+        Killed {
+            id: Uuid::new_v4(),
+            name: name.into(),
+            group: Group::Project("/r/org".into()),
+            branch: None,
+            branch_kept: false,
+            created_at,
+            killed_at,
+            cost,
+            conversations: vec![],
+        }
+    }
+
+    fn killed_names(list: &[Killed], sort: Sort) -> Vec<String> {
+        let mut refs: Vec<&Killed> = list.iter().collect();
+        sort_killed(&HashMap::new(), sort, &mut refs);
+        refs.iter().map(|k| k.name.clone()).collect()
+    }
+
+    #[test]
+    fn killed_sessions_sort_newest_first_by_default() {
+        let list = [
+            gone("middle", 0, 20, Some(1.0)),
+            gone("oldest", 0, 10, None),
+            gone("newest", 25, 30, Some(4.0)),
+        ];
+        assert_eq!(
+            killed_names(&list, Sort::killed()),
+            ["newest", "middle", "oldest"]
+        );
+        assert_eq!(
+            killed_names(&list, by(Col::Lived, true)),
+            ["middle", "oldest", "newest"]
+        );
+        assert_eq!(
+            killed_names(&list, by(Col::Cost, true)),
+            ["newest", "middle", "oldest"]
+        );
+        assert_eq!(
+            killed_names(&list, by(Col::Name, false)),
+            ["middle", "newest", "oldest"]
+        );
+        assert_eq!(Sort::default().toggle(Col::Lived), by(Col::Lived, true));
+    }
+
+    #[test]
+    fn killed_columns_hide_blank_branches_and_costs() {
+        let list = [gone("a", 0, 1, None)];
+        let refs: Vec<&Killed> = list.iter().collect();
+        assert_eq!(
+            visible_killed(&HashMap::new(), &refs),
+            [Col::Name, Col::Repo, Col::Lived, Col::Killed]
+        );
+        assert_eq!(killed_text(&HashMap::new(), &list[0], Col::Repo), "org");
     }
 
     #[test]

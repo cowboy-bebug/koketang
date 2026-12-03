@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::app::INTRO_FRAMES;
-use crate::app::{Dialog, Screen};
+use crate::app::{Dialog, Screen, View};
 use crate::input::LineInput;
 use crate::lifecycle::KillPlan;
 use crate::state::{Group, Project, Session, State};
@@ -251,11 +251,11 @@ fn expanded_group_shows_down_chevron_in_the_same_column() {
 #[test]
 fn dashboard_waiting_first() {
     let mut app = fixture();
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     let lines = render(&app, 160, 30);
     assert!(
-        lines[8].contains("sessions [7] · sort status"),
+        lines[8].contains("live   killed  ─ [7] · sort status"),
         "{}",
         lines[8]
     );
@@ -325,7 +325,7 @@ fn creating_session_shows_ellipsis() {
 #[test]
 fn global_row_on_dashboard() {
     let mut app = fixture();
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     let lines = render(&app, 160, 30);
     let header = lines
@@ -551,7 +551,7 @@ fn clean_worktrees_show_no_diff() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(!details.contains("diff "), "{details}");
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     let lines = render(&app, 160, 30);
     let row = lines.iter().find(|l| l.contains("vet partner")).unwrap();
@@ -563,7 +563,7 @@ fn dashboard_header_shows_the_sort_with_a_chevron() {
     use crate::dash::{Col, Sort};
     use ratatui::style::Color;
     let mut app = fixture();
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     let s = screen(&render(&app, 160, 30));
     assert!(s.contains("sort status ▴"), "{s}");
@@ -591,7 +591,7 @@ fn dashboard_header_cursor_highlights_its_column() {
     use crate::dash::Col;
     use ratatui::style::{Color, Modifier};
     let mut app = fixture();
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     assert!(!marked(&app, 160, 30, "NAME"));
     app.header = Some(Col::Name);
@@ -636,7 +636,7 @@ fn dashboard_costs_are_right_aligned() {
     app.costs.insert(ids[1], 136.0);
     app.costs.insert(ids[2], 21.74);
     app.costs.insert(ids[3], 0.5);
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     let lines = render(&app, 160, 30);
     let end = |needle: &str| {
@@ -666,7 +666,8 @@ fn with_history() -> (App, Uuid) {
     let permissions = k("permissions", now - 7200, Some(0.52));
     let id = permissions.id;
     app.history = vec![k("admin stuff", now - 86_400, Some(12.75)), permissions];
-    app.screen = Screen::History;
+    app.screen = Screen::Sessions;
+    app.view = View::Killed;
     app.sync_selection();
     (app, id)
 }
@@ -676,9 +677,11 @@ fn history_tab_lists_killed_sessions() {
     let (app, _) = with_history();
     let lines = render(&app, 150, 30);
     let s = screen(&lines);
-    assert!(lines[6].contains("3 history"), "{}", lines[6]);
-    assert!(s.contains("conversation  ─ [2]"), "{s}");
+    assert!(lines[6].contains("2 sessions"), "{}", lines[6]);
+    assert!(s.contains("live   killed  ─ [2] · sort killed ▴"), "{s}");
+    assert!(s.contains("$13.27 spent by 2 killed sessions"), "{s}");
     let header = lines.iter().find(|l| l.contains("NAME")).unwrap();
+    assert!(header.contains("KILLED ▴"), "{header}");
     for col in ["REPO", "BRANCH", "COST", "LIVED", "KILLED"] {
         assert!(header.contains(col), "{col}\n{header}");
     }
@@ -703,7 +706,8 @@ fn history_tab_lists_killed_sessions() {
 #[test]
 fn history_tab_explains_itself_when_empty() {
     let mut app = fixture();
-    app.screen = Screen::History;
+    app.screen = Screen::Sessions;
+    app.view = View::Killed;
     app.sync_selection();
     let s = screen(&render(&app, 150, 30));
     assert!(s.contains("No killed sessions yet"), "{s}");
@@ -720,19 +724,16 @@ fn tab_swaps_the_table_for_the_conversation() {
             .contains(Modifier::REVERSED)
     };
     let lines = render(&app, 150, 30);
-    let title = lines
-        .iter()
-        .find(|l| l.contains("killed   conversation"))
-        .unwrap();
-    assert!(title.contains("conversation  ─ [2]"), "{title}");
+    let title = lines.iter().find(|l| l.contains("live   killed")).unwrap();
+    assert!(title.contains("killed  ─ [2]"), "{title}");
+    assert!(!title.contains("conversation"), "{title}");
     assert!(reversed(&app, " killed "));
-    assert!(!reversed(&app, " conversation "));
     app.convo = Some(id);
     let lines = render(&app, 150, 30);
     let s = screen(&lines);
     let title = lines
         .iter()
-        .find(|l| l.contains("killed   conversation"))
+        .find(|l| l.contains("live   killed   conversation"))
         .unwrap();
     assert!(title.contains("conversation  ─ permissions"), "{title}");
     assert!(!reversed(&app, " killed "));
@@ -766,6 +767,18 @@ fn tab_swaps_the_table_for_the_conversation() {
     let tool = lines.iter().position(|l| l.contains("· Bash(ls)")).unwrap();
     assert!(lines[tool + 1].contains("· Read(User.php)"), "{s}");
     assert!(s.contains("tab back"), "{s}");
+}
+
+#[test]
+fn sub_tabs_light_up_when_focused() {
+    use ratatui::style::Color;
+    let (mut app, _) = with_history();
+    assert_ne!(style_of(&app, 150, 30, " killed ").bg, Some(Color::Cyan));
+    app.subtabs_focused = true;
+    let s = screen(&render(&app, 150, 30));
+    assert_eq!(style_of(&app, 150, 30, " killed ").bg, Some(Color::Cyan));
+    assert!(s.contains("h l live or killed"), "{s}");
+    assert!(!marked(&app, 150, 30, "permissions"));
 }
 
 #[test]
@@ -806,18 +819,18 @@ fn every_tab_row_shares_one_style() {
     use ratatui::style::{Color, Modifier};
     let home = fixture();
     let lines = render(&home, 150, 30);
-    let top = gap_after(&lines, "1 home", "2 dashboard");
+    let top = gap_after(&lines, "1 home", "2 sessions");
     assert_eq!(gap_after(&lines, "preview", "git"), top);
     assert_eq!(style_of(&home, 150, 30, "git ").fg, Some(Color::Reset));
     assert!(lines.iter().any(|l| l.contains("git  ─ vet partner")));
 
     let (mut hist, id) = with_history();
     let lines = render(&hist, 150, 30);
-    assert_eq!(gap_after(&lines, "killed", "conversation"), top);
-    let title = lines.iter().find(|l| l.contains("conversation")).unwrap();
-    assert!(title.contains("conversation  ─ [2] "), "{title}");
+    assert_eq!(gap_after(&lines, "live", "killed"), top);
+    let title = lines.iter().find(|l| l.contains("live   killed")).unwrap();
+    assert!(title.contains("killed  ─ [2] "), "{title}");
     assert_eq!(style_of(&hist, 150, 30, "[2] ").fg, Some(Color::Yellow));
-    let inactive = style_of(&hist, 150, 30, "conversation ");
+    let inactive = style_of(&hist, 150, 30, "live ");
     assert_eq!(inactive.fg, Some(Color::Reset));
     assert!(!inactive.add_modifier.contains(Modifier::REVERSED));
     hist.convo = Some(id);
@@ -844,19 +857,24 @@ fn columns(lines: &[String], row_has: &str, words: &[&str]) -> Vec<usize> {
 #[test]
 fn tab_labels_stay_put_when_the_active_tab_changes() {
     let mut app = fixture();
-    let words = ["home", "dashboard", "history"];
-    let home = columns(&render(&app, 150, 30), "dashboard", &words);
-    for screen in [Screen::Dashboard, Screen::History] {
-        app.screen = screen;
-        app.sync_selection();
-        assert_eq!(columns(&render(&app, 150, 30), "dashboard", &words), home);
-    }
+    let words = ["home", "sessions"];
+    let home = columns(&render(&app, 150, 30), "2 sessions", &words);
+    app.screen = Screen::Sessions;
+    app.sync_selection();
+    assert_eq!(columns(&render(&app, 150, 30), "2 sessions", &words), home);
     let (mut hist, id) = with_history();
-    let words = ["killed", "conversation"];
-    let table = columns(&render(&hist, 150, 30), "conversation", &words);
+    let words = ["live", "killed"];
+    let table = columns(&render(&hist, 150, 30), "live   killed", &words);
     hist.convo = Some(id);
     assert_eq!(
-        columns(&render(&hist, 150, 30), "conversation", &words),
+        columns(&render(&hist, 150, 30), "live   killed", &words),
+        table
+    );
+    hist.convo = None;
+    hist.view = View::Live;
+    hist.sync_selection();
+    assert_eq!(
+        columns(&render(&hist, 150, 30), "live   killed", &words),
         table
     );
     let open = with_git_view();
@@ -906,7 +924,7 @@ fn tiny_terminal_does_not_panic() {
             },
         }),
     ];
-    for screen_kind in [Screen::Home, Screen::Dashboard] {
+    for screen_kind in [Screen::Home, Screen::Sessions] {
         for d in &dialogs {
             for (w, h) in [(40, 10), (1, 1), (2, 3), (100, 5), (120, 30)] {
                 let mut app = fixture();
@@ -973,7 +991,7 @@ fn palette_follows_the_mockups() {
 fn dashboard_palette_follows_the_mockups() {
     use ratatui::style::Color;
     let mut app = fixture();
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     assert_eq!(style_of(&app, 160, 30, "NAME").fg, Some(Color::Reset));
     assert_eq!(
@@ -1039,7 +1057,7 @@ fn global_only() -> App {
         ],
     };
     let mut app = App::new(state, "/h".into(), "/h".into());
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     app
 }
@@ -1067,7 +1085,7 @@ fn dashboard_hides_empty_columns() {
 #[test]
 fn dashboard_shows_cost_column() {
     let mut app = fixture();
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     let id = app.selected_session().unwrap().id;
     app.costs.insert(id, 1.8);
@@ -1093,7 +1111,7 @@ fn last_falls_back_to_state() {
 #[test]
 fn totals_include_cost() {
     let mut app = fixture();
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
     app.costs.insert(ids[1], 1.8);
@@ -1122,7 +1140,9 @@ fn help_has_sections() {
     );
     let small = render(&app, 80, 24);
     let small_s = screen(&small);
-    for line in ["Navigate", "Projects", "General", "ctrl-q", "Git view"] {
+    for line in [
+        "Navigate", "Projects", "General", "ctrl-q", "Git view", "Killed", "ctrl-c",
+    ] {
         assert!(small_s.contains(line), "{small_s}");
     }
     let narrow = screen(&render(&app, 60, 60));
@@ -1325,7 +1345,7 @@ fn usage(model: Option<&str>, ctx: Option<u8>, at: i64) -> crate::usage::Usage {
 fn dashboard_shows_model_and_context() {
     use ratatui::style::Color;
     let mut app = fixture();
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
     app.usage
@@ -1388,7 +1408,7 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
     let mut app = fixture();
     let lines = render(&app, 120, 30);
     assert!(lines[6].contains("1 home"), "{}", lines[6]);
-    assert!(lines[6].contains("2 dashboard"), "{}", lines[6]);
+    assert!(lines[6].contains("2 sessions"), "{}", lines[6]);
     assert!(!lines[6].contains("switch"), "{}", lines[6]);
     let home = style_of(&app, 120, 30, "1 home");
     assert_eq!((home.fg, home.bg), (Some(Color::Reset), Some(Color::Reset)));
@@ -1401,19 +1421,22 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
             .add_modifier
             .contains(ratatui::style::Modifier::UNDERLINED)
     );
-    assert_eq!(style_of(&app, 120, 30, "dashboard").fg, Some(Color::Reset));
+    assert_eq!(
+        cell_after(&app, 120, 30, "2 sessions", 2).fg,
+        Some(Color::Reset)
+    );
     assert!(marked(&app, 120, 30, "◎ vet partner"));
 
     app.tabs_focused = true;
     let lines = render(&app, 120, 30);
     assert!(lines[6].contains("h l switch"), "{}", lines[6]);
     assert_eq!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
-    assert_ne!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
+    assert_ne!(style_of(&app, 120, 30, "2 sessions").bg, Some(Color::Cyan));
     assert!(!marked(&app, 120, 30, "◎ vet partner"));
 
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
-    assert_eq!(style_of(&app, 120, 30, "2 dashboard").bg, Some(Color::Cyan));
+    assert_eq!(style_of(&app, 120, 30, "2 sessions").bg, Some(Color::Cyan));
     assert!(!marked(&app, 120, 30, "◎ vet partner"));
 }
 
@@ -1789,7 +1812,7 @@ fn costs_are_dimmed_like_metadata() {
     app.costs.insert(ids[3], 1.0);
     assert_eq!(style_of(&app, 120, 30, "$4.20").fg, Some(Color::DarkGray));
     assert_ne!(style_of(&app, 120, 30, "$5.20").fg, Some(Color::DarkGray));
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     assert_eq!(style_of(&app, 160, 30, "$4.20  ").fg, Some(Color::DarkGray));
 }
@@ -1866,7 +1889,7 @@ fn git_view_keeps_head_and_base_in_view() {
 #[test]
 fn dashboard_strip_leaves_counts_and_cost_to_the_header() {
     let mut app = fixture();
-    app.screen = Screen::Dashboard;
+    app.screen = Screen::Sessions;
     app.sync_selection();
     let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
     app.costs.insert(ids[1], 2.0);
