@@ -26,7 +26,7 @@ const LEFT: [Section; 2] = [
             ("tab", "fold project, or git view"),
             ("gg G", "jump to top or bottom"),
             ("/", "filter sessions"),
-            ("h l 1 2", "switch or jump to a tab"),
+            ("shift-tab", "switch tabs, or 1 2"),
             ("h l enter", "sort, on a table header"),
             ("esc", "close dialog, clear filter"),
         ],

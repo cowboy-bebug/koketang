@@ -751,6 +751,16 @@ impl App {
         if ctrl && key.code == KeyCode::Char('q') {
             return self.go_back();
         }
+        if key.code == KeyCode::BackTab {
+            self.git = None;
+            self.git_detail = None;
+            self.convo = None;
+            self.pending_g = false;
+            return self.after(|a| {
+                a.unfocus();
+                a.shift_tab(1);
+            });
+        }
         if self.git.is_some() {
             return self.git_key(key, ctrl);
         }
@@ -911,7 +921,6 @@ impl App {
                 KeyCode::Char('l') | KeyCode::Right | KeyCode::Tab => {
                     return self.after(|a| a.shift_tab(1));
                 }
-                KeyCode::BackTab => return self.after(|a| a.shift_tab(TABS.len() - 1)),
                 KeyCode::Char('k') | KeyCode::Up => return vec![],
                 KeyCode::Char('j') | KeyCode::Down | KeyCode::Enter => {
                     return self.after(|a| {
@@ -929,7 +938,7 @@ impl App {
         }
         if self.subtabs_focused && !ctrl {
             match key.code {
-                KeyCode::Char('h') | KeyCode::Left | KeyCode::BackTab => {
+                KeyCode::Char('h') | KeyCode::Left => {
                     return self.after(|a| a.shift_view(VIEWS.len() - 1));
                 }
                 KeyCode::Char('l') | KeyCode::Right | KeyCode::Tab => {
@@ -2253,7 +2262,7 @@ mod tests {
         assert!(a.subtabs_focused);
         a.on_key(key(KeyCode::Tab));
         assert_eq!(a.view, View::Killed);
-        a.on_key(key(KeyCode::BackTab));
+        a.on_key(key(KeyCode::Left));
         assert_eq!(a.view, View::Live);
         a.on_key(key(KeyCode::Enter));
         assert!(!a.subtabs_focused && a.header.is_none());
@@ -2325,6 +2334,35 @@ mod tests {
         assert!(a.killed(new).is_none());
         assert!(a.convo.is_none() && !a.transcripts.contains_key(&new));
         assert_eq!(a.selection, Some(Selection::Killed(old)));
+    }
+
+    #[test]
+    fn shift_tab_switches_the_top_tab_from_anywhere() {
+        let (mut a, _, _) = history_app();
+        a.on_key(key(KeyCode::Tab));
+        assert!(a.convo.is_some());
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.screen, Screen::Home);
+        assert!(a.convo.is_none());
+        select(&mut a, "squad clone");
+        a.on_key(key(KeyCode::Tab));
+        assert!(a.git.is_some());
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.screen, Screen::Sessions);
+        assert!(a.git.is_none());
+        a.on_key(ch('k'));
+        a.on_key(ch('k'));
+        assert!(a.subtabs_focused);
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.screen, Screen::Home);
+        assert!(!a.subtabs_focused && !a.tabs_focused && a.header.is_none());
+        a.on_key(ch('/'));
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.screen, Screen::Home);
+        a.on_key(key(KeyCode::Esc));
+        a.on_key(ch('?'));
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.screen, Screen::Home);
     }
 
     #[test]
