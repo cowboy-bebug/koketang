@@ -705,10 +705,9 @@ impl Runtime {
                     Ok(plan) => {
                         let s = self.session(id);
                         if let Some(sess) = &s {
-                            let killed = crate::history::record(
+                            let killed = crate::history::record_from_disk(
+                                &self.ctx.paths.status_dir,
                                 sess,
-                                self.app.statuses.get(&id),
-                                cost::total(&self.ctx.paths.status_dir, &id.to_string()),
                                 plan.keep_branch,
                                 crate::format::now(),
                             );

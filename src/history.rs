@@ -52,6 +52,13 @@ pub fn record(
     }
 }
 
+pub fn record_from_disk(status_dir: &Path, s: &Session, branch_kept: bool, now: i64) -> Killed {
+    let id = s.id.to_string();
+    let status = crate::status::read(status_dir, &id);
+    let cost = crate::cost::total(status_dir, &id);
+    record(s, status.as_ref(), cost, branch_kept, now)
+}
+
 pub fn append(path: &Path, k: &Killed) -> Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -135,6 +142,23 @@ mod tests {
         let k = record(&s, None, None, false, 200);
         assert_eq!(k.conversations, [s.id.to_string()]);
         assert_eq!(k.last, "");
+    }
+
+    #[test]
+    fn record_from_disk_reads_the_status_and_cost_files() {
+        let d = tempfile::tempdir().unwrap();
+        let s = session();
+        let id = s.id.to_string();
+        crate::status::write(d.path(), &id, &status(&["c1", "c2"], Some("c2"))).unwrap();
+        let payload = |usd: f64| format!(r#"{{"cost":{{"total_cost_usd":{usd}}}}}"#);
+        crate::cost::record(d.path(), &id, "r1", &payload(0.0)).unwrap();
+        crate::cost::record(d.path(), &id, "r1", &payload(2.5)).unwrap();
+        let k = record_from_disk(d.path(), &s, true, 200);
+        assert_eq!(k.last, "A permission group is a role.");
+        assert_eq!(k.conversations, [id.clone(), "c1".into(), "c2".into()]);
+        assert_eq!(k.cost, Some(2.5));
+        let none = record_from_disk(tempfile::tempdir().unwrap().path(), &s, false, 200);
+        assert_eq!((none.last.as_str(), none.cost), ("", None));
     }
 
     #[test]
