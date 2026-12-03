@@ -1,0 +1,156 @@
+use std::io::Write;
+use std::path::Path;
+
+use anyhow::Result;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::state::{Group, Session};
+use crate::status::{Status, last_line};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Killed {
+    pub id: Uuid,
+    pub name: String,
+    pub group: Group,
+    pub branch: Option<String>,
+    pub branch_kept: bool,
+    pub created_at: i64,
+    pub killed_at: i64,
+    pub cost: Option<f64>,
+    pub last: String,
+    pub conversations: Vec<String>,
+}
+
+pub fn record(
+    s: &Session,
+    status: Option<&Status>,
+    cost: Option<f64>,
+    branch_kept: bool,
+    now: i64,
+) -> Killed {
+    let mut conversations = vec![s.id.to_string()];
+    let later = status
+        .into_iter()
+        .flat_map(|st| st.conversations.iter().chain(st.resume_id.as_ref()));
+    for c in later {
+        if !conversations.contains(c) {
+            conversations.push(c.clone());
+        }
+    }
+    Killed {
+        id: s.id,
+        name: s.name.clone(),
+        group: s.group.clone(),
+        branch: s.branch.clone(),
+        branch_kept,
+        created_at: s.created_at,
+        killed_at: now,
+        cost,
+        last: last_line(false, status),
+        conversations,
+    }
+}
+
+pub fn append(path: &Path, k: &Killed) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    writeln!(f, "{}", serde_json::to_string(k)?)?;
+    Ok(())
+}
+
+pub fn load(path: &Path) -> Vec<Killed> {
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::status::Activity;
+
+    fn session() -> Session {
+        Session {
+            id: Uuid::new_v4(),
+            name: "permissions".into(),
+            group: Group::Project("/r/ezyvet".into()),
+            branch: Some("whisper/el/permissions".into()),
+            base: Some("origin/master".into()),
+            worktree: Some("/w/permissions".into()),
+            created_at: 100,
+            paused: false,
+        }
+    }
+
+    fn status(conversations: &[&str], resume: Option<&str>) -> Status {
+        Status {
+            activity: Activity::Idle,
+            at: 150,
+            detail: None,
+            pending_tool: None,
+            last_message: Some("A permission group is a role.".into()),
+            prompted: true,
+            resume_id: resume.map(String::from),
+            conversations: conversations.iter().map(|c| c.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn record_keeps_what_the_history_shows() {
+        let s = session();
+        let k = record(
+            &s,
+            Some(&status(&["c1", "c2"], Some("c2"))),
+            Some(0.52),
+            true,
+            200,
+        );
+        assert_eq!(k.id, s.id);
+        assert_eq!(k.name, "permissions");
+        assert_eq!(k.group, s.group);
+        assert_eq!(k.branch.as_deref(), Some("whisper/el/permissions"));
+        assert!(k.branch_kept);
+        assert_eq!((k.created_at, k.killed_at), (100, 200));
+        assert_eq!(k.cost, Some(0.52));
+        assert_eq!(k.last, "A permission group is a role.");
+        assert_eq!(
+            k.conversations,
+            [s.id.to_string(), "c1".into(), "c2".into()]
+        );
+    }
+
+    #[test]
+    fn record_falls_back_to_the_latest_conversation() {
+        let s = session();
+        let k = record(&s, Some(&status(&[], Some("late"))), None, false, 200);
+        assert_eq!(k.conversations, [s.id.to_string(), "late".into()]);
+        let k = record(&s, None, None, false, 200);
+        assert_eq!(k.conversations, [s.id.to_string()]);
+        assert_eq!(k.last, "");
+    }
+
+    #[test]
+    fn append_and_load_round_trip_and_skip_bad_lines() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("nested").join("history.jsonl");
+        assert!(load(&path).is_empty());
+        let a = record(&session(), None, Some(1.0), false, 10);
+        let b = record(&session(), None, None, true, 20);
+        append(&path, &a).unwrap();
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        writeln!(f, "not json").unwrap();
+        append(&path, &b).unwrap();
+        assert_eq!(load(&path), [a, b]);
+    }
+}

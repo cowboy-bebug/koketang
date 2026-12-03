@@ -13,6 +13,7 @@ pub struct Paths {
     pub lock_file: PathBuf,
     pub global_dir: PathBuf,
     pub worktrees_dir: PathBuf,
+    pub history_file: PathBuf,
 }
 
 impl Paths {
@@ -42,6 +43,7 @@ impl Paths {
             lock_file: state.join("kaninabe.lock"),
             global_dir: data.join("global"),
             worktrees_dir: data.join("worktrees"),
+            history_file: state.join("history.jsonl"),
         }
     }
 

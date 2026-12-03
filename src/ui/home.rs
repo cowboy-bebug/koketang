@@ -86,7 +86,7 @@ fn fact(label: &str, value: Vec<Span<'static>>) -> Line<'static> {
     Line::from(spans)
 }
 
-fn wrap(text: &str, width: usize) -> Vec<String> {
+pub(super) fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
     for word in text.split_whitespace() {
@@ -120,7 +120,7 @@ fn draw_details(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, are
             }
             (rows::group_label(g, labels), lines)
         }
-        None => (String::new(), vec![]),
+        Some(Selection::Killed(_)) | None => (String::new(), vec![]),
     };
     let block = panel(titled(&title, None));
     let inner = block.inner(area);
@@ -223,6 +223,7 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
 
 fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
     match row {
+        Row::Killed(_) => Line::default(),
         Row::Placeholder => Line::styled(" n start a session  ·  A add a project", dim()),
         Row::Heading {
             label, collapsed, ..

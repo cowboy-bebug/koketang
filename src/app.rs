@@ -13,6 +13,7 @@ use crate::picker;
 
 pub const PICKER_ROWS: usize = 8;
 pub const INTRO_FRAMES: u64 = 10;
+const CONVO_JUMP: usize = 10;
 use crate::dash::{self, Col, Sort};
 use crate::rows::{self, Row};
 use crate::state::{Group, Session, State};
@@ -22,14 +23,20 @@ use crate::status::Status;
 pub enum Screen {
     Home,
     Dashboard,
+    History,
 }
 
-pub const TABS: [(Screen, &str); 2] = [(Screen::Home, "home"), (Screen::Dashboard, "dashboard")];
+pub const TABS: [(Screen, &str); 3] = [
+    (Screen::Home, "home"),
+    (Screen::Dashboard, "dashboard"),
+    (Screen::History, "history"),
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Selection {
     Session(Uuid),
     Heading(Group),
+    Killed(Uuid),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +59,7 @@ pub enum Effect {
     LoadGit(Uuid),
     GitDetail(Uuid, crate::git::Item),
     GitPager(Uuid, crate::git::Item),
+    LoadTranscript(Uuid, Vec<String>),
     PrepareKill(Uuid),
     Kill(Uuid),
     Pause(Uuid),
@@ -88,6 +96,12 @@ pub struct App {
     pub last_attached: Option<Effect>,
     pending_g: bool,
     pub popup_bg: Option<ratatui::style::Color>,
+    pub history: Vec<crate::history::Killed>,
+    pub convo: Option<Uuid>,
+    away: Option<Selection>,
+    pub convo_scroll: usize,
+    pub convo_max: std::cell::Cell<usize>,
+    pub transcripts: HashMap<Uuid, Result<Vec<crate::transcript::Entry>, String>>,
     pub message: Option<(String, i64)>,
     pub creating: HashSet<Uuid>,
     pub cwd: PathBuf,
@@ -99,6 +113,7 @@ fn row_selection(r: &Row) -> Option<Selection> {
     match r {
         Row::Heading { group, .. } => Some(Selection::Heading(group.clone())),
         Row::Session(id) => Some(Selection::Session(*id)),
+        Row::Killed(id) => Some(Selection::Killed(*id)),
         Row::Placeholder => None,
     }
 }
@@ -137,6 +152,12 @@ impl App {
             last_attached: None,
             pending_g: false,
             popup_bg: None,
+            history: Vec::new(),
+            convo: None,
+            away: None,
+            convo_scroll: 0,
+            convo_max: std::cell::Cell::new(0),
+            transcripts: HashMap::new(),
             message: None,
             creating: HashSet::new(),
             cwd,
@@ -171,6 +192,22 @@ impl App {
                 dash::sort(self, &labels, &mut ids);
                 ids.into_iter().map(Row::Session).collect()
             }
+            Screen::History => {
+                let needle = self.filter_text().trim().to_lowercase();
+                let mut list: Vec<&crate::history::Killed> = self
+                    .history
+                    .iter()
+                    .filter(|k| {
+                        needle.is_empty()
+                            || k.name.to_lowercase().contains(&needle)
+                            || rows::group_label(&k.group, &labels)
+                                .to_lowercase()
+                                .contains(&needle)
+                    })
+                    .collect();
+                list.sort_by_key(|k| std::cmp::Reverse(k.killed_at));
+                list.into_iter().map(|k| Row::Killed(k.id)).collect()
+            }
         }
     }
 
@@ -180,6 +217,21 @@ impl App {
     }
 
     pub fn sync_selection(&mut self) {
+        let on_history = self.screen == Screen::History;
+        let wrong = match &self.selection {
+            Some(Selection::Killed(_)) => !on_history,
+            Some(_) => on_history,
+            None => {
+                !on_history
+                    && matches!(self.away, Some(ref a) if !matches!(a, Selection::Killed(_)))
+            }
+        };
+        if wrong {
+            let back = self.away.take();
+            self.away = self.selection.take();
+            self.selection = back;
+            self.cursor = 0;
+        }
         let rows = self.visible_rows();
         if let Some(sel) = &self.selection
             && let Some(i) = rows.iter().position(|r| same(r, sel))
@@ -442,6 +494,75 @@ impl App {
         if moved { vec![Effect::Save] } else { vec![] }
     }
 
+    pub fn killed(&self, id: Uuid) -> Option<&crate::history::Killed> {
+        self.history.iter().find(|k| k.id == id)
+    }
+
+    fn selected_killed(&self) -> Option<Uuid> {
+        match self.selection {
+            Some(Selection::Killed(id)) => Some(id),
+            _ => None,
+        }
+    }
+
+    fn show_convo(&mut self, id: Uuid) -> Vec<Effect> {
+        if self.convo != Some(id) {
+            self.convo_scroll = 0;
+        }
+        self.convo = Some(id);
+        match self.killed(id) {
+            Some(k) if !self.transcripts.contains_key(&id) => {
+                vec![Effect::LoadTranscript(id, k.conversations.clone())]
+            }
+            _ => vec![],
+        }
+    }
+
+    fn convo_key(&mut self, key: KeyEvent, ctrl: bool) -> Option<Vec<Effect>> {
+        if ctrl {
+            return None;
+        }
+        let max = self.convo_max.get();
+        if std::mem::take(&mut self.pending_g) {
+            if key.code == KeyCode::Char('g') {
+                self.convo_scroll = 0;
+            }
+            return Some(vec![]);
+        }
+        let out = match key.code {
+            KeyCode::Tab | KeyCode::Char('q') | KeyCode::Esc => {
+                self.convo = None;
+                vec![]
+            }
+            KeyCode::Char('j') | KeyCode::Down => {
+                self.convo_scroll = (self.convo_scroll + 1).min(max);
+                vec![]
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                self.convo_scroll = self.convo_scroll.saturating_sub(1);
+                vec![]
+            }
+            KeyCode::Char('J') => {
+                self.convo_scroll = (self.convo_scroll + CONVO_JUMP).min(max);
+                vec![]
+            }
+            KeyCode::Char('K') => {
+                self.convo_scroll = self.convo_scroll.saturating_sub(CONVO_JUMP);
+                vec![]
+            }
+            KeyCode::Char('G') => {
+                self.convo_scroll = max;
+                vec![]
+            }
+            KeyCode::Char('g') => {
+                self.pending_g = true;
+                vec![]
+            }
+            _ => return None,
+        };
+        Some(out)
+    }
+
     fn jump(&mut self, last: bool) {
         let rows = self.visible_rows();
         if rows.is_empty() {
@@ -559,6 +680,13 @@ impl App {
         }
         if self.git.is_some() {
             return self.git_key(key, ctrl);
+        }
+        if self.convo.is_some()
+            && self.screen == Screen::History
+            && !self.tabs_focused
+            && let Some(out) = self.convo_key(key, ctrl)
+        {
+            return out;
         }
         self.list_key(key, ctrl)
     }
@@ -790,6 +918,11 @@ impl App {
                     }
                     out.push(Effect::Attach(s.id));
                     self.last_attached = Some(Effect::Attach(s.id));
+                }
+            }
+            KeyCode::Tab if self.screen == Screen::History => {
+                if let Some(id) = self.selected_killed().filter(|_| on_rows) {
+                    out.extend(self.show_convo(id));
                 }
             }
             KeyCode::Tab => match (&heading, &session) {
@@ -1481,10 +1614,14 @@ mod tests {
         assert_eq!(a.screen, Screen::Dashboard);
         assert!(a.tabs_focused);
         a.on_key(ch('l'));
+        assert_eq!(a.screen, Screen::History);
+        a.on_key(ch('l'));
         assert_eq!(a.screen, Screen::Home);
         a.on_key(ch('h'));
-        assert_eq!(a.screen, Screen::Dashboard);
+        assert_eq!(a.screen, Screen::History);
         a.on_key(ch('h'));
+        a.on_key(ch('h'));
+        assert_eq!(a.screen, Screen::Home);
         a.on_key(ch('j'));
         assert!(!a.tabs_focused);
         assert_eq!(a.selected_index(), Some(0));
@@ -1509,9 +1646,11 @@ mod tests {
         assert_eq!(a.screen, Screen::Dashboard);
         assert!(a.tabs_focused);
         a.on_key(key(KeyCode::Tab));
+        assert_eq!(a.screen, Screen::History);
+        a.on_key(key(KeyCode::Tab));
         assert_eq!(a.screen, Screen::Home);
         a.on_key(key(KeyCode::BackTab));
-        assert_eq!(a.screen, Screen::Dashboard);
+        assert_eq!(a.screen, Screen::History);
         a.on_key(ch('1'));
         assert_eq!(a.visible_rows().len(), before);
     }
@@ -1622,6 +1761,7 @@ mod tests {
                 last_message: None,
                 prompted: true,
                 resume_id: None,
+                conversations: vec![],
             },
         );
         to_header(&mut a);
@@ -1793,6 +1933,7 @@ mod tests {
                 last_message: None,
                 prompted: true,
                 resume_id: None,
+                conversations: vec![],
             },
         );
         assert!(a.animating());
@@ -1906,6 +2047,118 @@ mod tests {
         assert!(a.on_key(key(KeyCode::Tab)).is_empty());
         assert!(a.git.is_none());
         assert!(a.git_detail.is_none());
+    }
+
+    fn killed(name: &str, at: i64) -> crate::history::Killed {
+        crate::history::Killed {
+            id: Uuid::new_v4(),
+            name: name.into(),
+            group: proj("/r/consultation"),
+            branch: Some(format!("whisper/el/{name}")),
+            branch_kept: false,
+            created_at: at - 100,
+            killed_at: at,
+            cost: Some(1.0),
+            last: "done".into(),
+            conversations: vec![format!("c-{name}")],
+        }
+    }
+
+    fn history_app() -> (App, Uuid, Uuid) {
+        let mut a = app();
+        let old = killed("old work", 10);
+        let new = killed("new work", 20);
+        let ids = (new.id, old.id);
+        a.history = vec![old, new];
+        a.on_key(ch('3'));
+        (a, ids.0, ids.1)
+    }
+
+    #[test]
+    fn history_lists_killed_sessions_newest_first() {
+        let (mut a, new, old) = history_app();
+        assert_eq!(a.screen, Screen::History);
+        assert_eq!(a.visible_rows(), [Row::Killed(new), Row::Killed(old)]);
+        assert_eq!(a.selection, Some(Selection::Killed(new)));
+        assert!(a.selected_session().is_none());
+        a.on_key(ch('1'));
+        assert!(matches!(a.selection, Some(Selection::Session(_))));
+    }
+
+    #[test]
+    fn tab_opens_the_conversation_and_tab_goes_back() {
+        let (mut a, new, _) = history_app();
+        assert_eq!(
+            a.on_key(key(KeyCode::Tab)),
+            [Effect::LoadTranscript(new, vec!["c-new work".into()])]
+        );
+        assert_eq!(a.convo, Some(new));
+        a.on_key(key(KeyCode::Tab));
+        assert_eq!(a.convo, None);
+        a.on_key(key(KeyCode::Tab));
+        a.on_key(ch('q'));
+        assert_eq!(a.convo, None);
+        a.on_key(key(KeyCode::Tab));
+        a.on_key(key(KeyCode::Esc));
+        assert_eq!(a.convo, None);
+    }
+
+    #[test]
+    fn the_conversation_scrolls_and_ignores_enter() {
+        let (mut a, new, _) = history_app();
+        a.on_key(key(KeyCode::Tab));
+        a.convo_max.set(25);
+        a.on_key(ch('j'));
+        a.on_key(key(KeyCode::Down));
+        assert_eq!(a.convo_scroll, 2);
+        a.on_key(ch('k'));
+        assert_eq!(a.convo_scroll, 1);
+        assert_eq!(a.convo, Some(new));
+        assert_eq!(a.selection, Some(Selection::Killed(new)));
+        a.on_key(ch('J'));
+        assert_eq!(a.convo_scroll, 11);
+        a.on_key(ch('K'));
+        a.on_key(key(KeyCode::Up));
+        assert_eq!(a.convo_scroll, 0);
+        a.on_key(ch('G'));
+        assert_eq!(a.convo_scroll, 25);
+        a.on_key(ch('j'));
+        a.on_key(ch('J'));
+        assert_eq!(a.convo_scroll, 25);
+        a.on_key(ch('g'));
+        a.on_key(ch('g'));
+        assert_eq!(a.convo_scroll, 0);
+        a.on_key(ch('K'));
+        assert_eq!(a.convo_scroll, 0);
+        assert!(a.on_key(key(KeyCode::Enter)).is_empty());
+        assert_eq!(a.convo, Some(new));
+    }
+
+    #[test]
+    fn an_empty_history_keeps_the_home_selection_for_later() {
+        let mut a = app();
+        select(&mut a, "squad clone");
+        a.on_key(ch('3'));
+        a.sync_selection();
+        a.sync_selection();
+        assert_eq!(a.selection, None);
+        a.on_key(ch('1'));
+        assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+    }
+
+    #[test]
+    fn enter_on_a_history_row_does_nothing() {
+        let (mut a, _, _) = history_app();
+        assert!(a.on_key(key(KeyCode::Enter)).is_empty());
+        assert_eq!(a.convo, None);
+    }
+
+    #[test]
+    fn history_filters_by_name() {
+        let (mut a, _, old) = history_app();
+        a.on_key(ch('/'));
+        type_text(&mut a, "old");
+        assert_eq!(a.visible_rows(), [Row::Killed(old)]);
     }
 
     #[test]

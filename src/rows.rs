@@ -14,6 +14,7 @@ pub enum Row {
         collapsed: bool,
     },
     Session(Uuid),
+    Killed(Uuid),
     Placeholder,
 }
 
@@ -202,6 +203,7 @@ mod tests {
             last_message: None,
             prompted: true,
             resume_id: None,
+            conversations: vec![],
         }
     }
 
@@ -235,6 +237,7 @@ mod tests {
                 } => format!("{}{label}", if *collapsed { "▸" } else { "#" }),
                 Row::Session(id) => state.session(*id).unwrap().name.clone(),
                 Row::Placeholder => "placeholder".into(),
+                Row::Killed(_) => "killed".into(),
             })
             .collect()
     }

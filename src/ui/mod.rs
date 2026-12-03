@@ -1,5 +1,6 @@
 mod dashboard;
 mod header;
+mod history;
 mod home;
 mod overlay;
 
@@ -357,6 +358,15 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
                 ("?", "help"),
             ]),
             Screen::Dashboard => key_hints(&[("enter", "attach"), ("/", "filter"), ("?", "help")]),
+            Screen::History if app.convo.is_some() => key_hints(&[
+                ("j k", "scroll"),
+                ("J K", "jump 10"),
+                ("gg G", "ends"),
+                ("tab", "back"),
+            ]),
+            Screen::History => {
+                key_hints(&[("tab", "conversation"), ("/", "filter"), ("?", "help")])
+            }
         }
     };
     f.render_widget(Paragraph::new(line), area);
@@ -387,6 +397,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>) {
     match app.screen {
         Screen::Home => home::draw(f, app, labels, a.body, preview_area(size)),
         Screen::Dashboard => dashboard::draw(f, app, labels, a.body),
+        Screen::History => history::draw(f, app, labels, a.body),
     }
     footer(f, app, a.footer);
     overlay::draw(f, app, labels, size);

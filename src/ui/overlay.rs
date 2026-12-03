@@ -27,7 +27,7 @@ const LEFT: [Section; 2] = [
             ("gg G", "jump to top or bottom"),
             ("/", "filter sessions"),
             ("h l tab", "switch tabs, on the tabs"),
-            ("1 2", "jump to a tab"),
+            ("1 2 3", "jump to a tab"),
             ("h l enter", "sort, on the dash header"),
             ("esc", "close dialog, clear filter"),
         ],
@@ -48,7 +48,7 @@ const LEFT: [Section; 2] = [
     ),
 ];
 
-const RIGHT: [Section; 3] = [
+const RIGHT: [Section; 4] = [
     (
         "Projects",
         &[
@@ -63,6 +63,14 @@ const RIGHT: [Section; 3] = [
             ("tab", "fold a section, or close"),
             ("J K", "scroll the detail"),
             ("enter", "open in your pager"),
+        ],
+    ),
+    (
+        "History",
+        &[
+            ("tab", "show the conversation"),
+            ("j k J K", "scroll it, by 1 or 10"),
+            ("gg G", "jump to start or end"),
         ],
     ),
     (

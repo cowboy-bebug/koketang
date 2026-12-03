@@ -36,6 +36,7 @@ fn status(activity: Activity, ago: i64, detail: Option<&str>, last: Option<&str>
         last_message: last.map(String::from),
         prompted: true,
         resume_id: None,
+        conversations: vec![],
     }
 }
 
@@ -646,6 +647,145 @@ fn dashboard_costs_are_right_aligned() {
     assert_eq!(end("$136"), end("$21.74"));
     assert_eq!(end("$0.50"), end("$21.74"));
     assert_eq!(end("COST"), end("$21.74"));
+}
+
+fn with_history() -> (App, Uuid) {
+    let mut app = fixture();
+    let now = format::now();
+    let k = |name: &str, killed: i64, cost: Option<f64>| crate::history::Killed {
+        id: Uuid::new_v4(),
+        name: name.into(),
+        group: proj("/r/consultation"),
+        branch: Some(format!("el/{name}")),
+        branch_kept: false,
+        created_at: killed - 86_400,
+        killed_at: killed,
+        cost,
+        last: format!("{name} is done"),
+        conversations: vec![],
+    };
+    let permissions = k("permissions", now - 7200, Some(0.52));
+    let id = permissions.id;
+    app.history = vec![k("admin stuff", now - 86_400, Some(12.75)), permissions];
+    app.screen = Screen::History;
+    app.sync_selection();
+    (app, id)
+}
+
+#[test]
+fn history_tab_lists_killed_sessions() {
+    let (app, _) = with_history();
+    let lines = render(&app, 150, 30);
+    let s = screen(&lines);
+    assert!(lines[6].contains("3 history"), "{}", lines[6]);
+    assert!(s.contains("killed [2]"), "{s}");
+    let header = lines.iter().find(|l| l.contains("NAME")).unwrap();
+    for col in ["REPO", "BRANCH", "COST", "LIVED", "KILLED", "LAST"] {
+        assert!(header.contains(col), "{col}\n{header}");
+    }
+    let first = lines
+        .iter()
+        .position(|l| l.contains("permissions"))
+        .unwrap();
+    let second = lines
+        .iter()
+        .position(|l| l.contains("admin stuff"))
+        .unwrap();
+    assert!(first < second, "{s}");
+    assert!(
+        lines[first].contains("permissions is done"),
+        "{}",
+        lines[first]
+    );
+    let end = |needle: &str| {
+        let l = lines.iter().find(|l| l.contains(needle)).unwrap();
+        l[..l.find(needle).unwrap() + needle.len()].chars().count()
+    };
+    assert_eq!(end("$0.52"), end("$12.75"));
+    assert!(marked(&app, 150, 30, "permissions"));
+}
+
+#[test]
+fn history_tab_explains_itself_when_empty() {
+    let mut app = fixture();
+    app.screen = Screen::History;
+    app.sync_selection();
+    let s = screen(&render(&app, 150, 30));
+    assert!(s.contains("No killed sessions yet"), "{s}");
+}
+
+#[test]
+fn tab_swaps_the_table_for_the_conversation() {
+    use crate::transcript::Entry;
+    use ratatui::style::Modifier;
+    let (mut app, id) = with_history();
+    let reversed = |app: &App, needle: &str| {
+        style_of(app, 150, 30, needle)
+            .add_modifier
+            .contains(Modifier::REVERSED)
+    };
+    let lines = render(&app, 150, 30);
+    let title = lines.iter().find(|l| l.contains("killed [2]")).unwrap();
+    assert!(title.contains(" conversation "), "{title}");
+    assert!(reversed(&app, " killed [2] "));
+    assert!(!reversed(&app, " conversation "));
+    app.convo = Some(id);
+    let lines = render(&app, 150, 30);
+    let s = screen(&lines);
+    let title = lines.iter().find(|l| l.contains("killed [2]")).unwrap();
+    assert!(title.contains("conversation ─ permissions"), "{title}");
+    assert!(!reversed(&app, " killed [2] "));
+    assert!(reversed(&app, " conversation "));
+    assert!(!s.contains("admin stuff is done"), "{s}");
+    assert!(!s.contains("LIVED"), "{s}");
+    assert!(s.contains("loading…"), "{s}");
+    app.transcripts.insert(
+        id,
+        Ok(vec![
+            Entry::Prompt("what is this permission group?".into()),
+            Entry::Tool("Bash(ls)".into()),
+            Entry::Tool("Read(User.php)".into()),
+            Entry::Reply("A permission group is a role.".into()),
+            Entry::Divider,
+            Entry::Prompt("why am i not included?".into()),
+        ]),
+    );
+    let lines = render(&app, 150, 30);
+    let s = screen(&lines);
+    for want in [
+        "❯ what is this permission group?",
+        "· Bash(ls)",
+        "· Read(User.php)",
+        "● A permission group is a role.",
+        "── /clear ──",
+        "❯ why am i not included?",
+    ] {
+        assert!(s.contains(want), "{want}\n{s}");
+    }
+    let tool = lines.iter().position(|l| l.contains("· Bash(ls)")).unwrap();
+    assert!(lines[tool + 1].contains("· Read(User.php)"), "{s}");
+    assert!(s.contains("tab back"), "{s}");
+}
+
+#[test]
+fn the_conversation_scrolls_within_its_box() {
+    use crate::transcript::Entry;
+    let (mut app, id) = with_history();
+    app.convo = Some(id);
+    let entries = (0..40)
+        .map(|i| Entry::Reply(format!("reply {i}")))
+        .collect();
+    app.transcripts.insert(id, Ok(entries));
+    let s = screen(&render(&app, 150, 30));
+    assert!(s.contains("reply 0"), "{s}");
+    assert!(app.convo_max.get() > 0);
+    app.convo_scroll = 4;
+    let s = screen(&render(&app, 150, 30));
+    assert!(!s.contains("reply 0 "), "{s}");
+    assert!(s.contains("reply 2"), "{s}");
+    app.convo_scroll = usize::MAX;
+    let s = screen(&render(&app, 150, 30));
+    assert!(s.contains("reply 39"), "{s}");
 }
 
 #[test]

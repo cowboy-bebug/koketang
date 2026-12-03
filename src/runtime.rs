@@ -88,6 +88,7 @@ pub enum Msg {
     Statuses(HashMap<Uuid, Status>),
     Costs(HashMap<Uuid, f64>),
     Spent(f64),
+    Transcript(Uuid, Result<Vec<crate::transcript::Entry>, String>),
     Usage(HashMap<Uuid, usage::Usage>),
     Repos(Vec<PathBuf>),
     Git(Uuid, Result<git::GitStatus, String>),
@@ -562,6 +563,12 @@ impl Runtime {
                     suspend(terminal, cmd)?;
                 }
             }
+            Effect::LoadTranscript(id, conversations) => {
+                let dir = crate::transcript::claude_dir(&ctx.home);
+                spawn(&self.tx, move || {
+                    Msg::Transcript(id, crate::transcript::load(&dir, &conversations))
+                });
+            }
             Effect::AddProject(path) => spawn(&self.tx, move || {
                 Msg::ProjectAdded(
                     git::toplevel(&path).map_err(|_| "not a git repository".to_string()),
@@ -606,6 +613,9 @@ impl Runtime {
             Msg::Statuses(map) => self.app.statuses = map,
             Msg::Costs(map) => self.app.costs = map,
             Msg::Spent(usd) => self.app.spent = usd,
+            Msg::Transcript(id, entries) => {
+                self.app.transcripts.insert(id, entries);
+            }
             Msg::Usage(map) => self.app.usage = map,
             Msg::Git(id, Ok(status)) => {
                 self.app.git_status.insert(id, status);
@@ -686,6 +696,21 @@ impl Runtime {
                 match result {
                     Ok(plan) => {
                         let s = self.session(id);
+                        if let Some(sess) = &s {
+                            let killed = crate::history::record(
+                                sess,
+                                self.app.statuses.get(&id),
+                                cost::total(&self.ctx.paths.status_dir, &id.to_string()),
+                                plan.keep_branch,
+                                crate::format::now(),
+                            );
+                            if let Err(e) =
+                                crate::history::append(&self.ctx.paths.history_file, &killed)
+                            {
+                                log::warn!("recording {id} in history: {e:#}");
+                            }
+                            self.app.history.push(killed);
+                        }
                         self.app.forget(id);
                         let _ = std::fs::remove_file(
                             self.ctx.paths.status_dir.join(format!("{id}.json")),
@@ -765,7 +790,7 @@ impl Runtime {
     fn publish_targets(&self, size: Rect) {
         let preview = match self.app.screen {
             Screen::Home => ui::preview_area(size).map(|r| (r.width, r.height)),
-            Screen::Dashboard => None,
+            Screen::Dashboard | Screen::History => None,
         };
         let mut t = self.targets.lock().unwrap();
         t.sessions = poll_sessions(&self.app.state, &self.app.creating);
@@ -791,6 +816,7 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
     }
     scan_repos(&tx, ctx.home.clone());
     app.popup_bg = popup_tint();
+    app.history = crate::history::load(&ctx.paths.history_file);
     let mut terminal = ratatui::init();
     set_wheel_arrows(false);
     let mut rt = Runtime {

@@ -271,6 +271,7 @@ mod tests {
             last_message: None,
             prompted: true,
             resume_id: None,
+            conversations: vec![],
         }
     }
 

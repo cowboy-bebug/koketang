@@ -263,6 +263,28 @@ box.
 - BRANCH, DIFF, PR and COST are hidden when they are blank for every session
   on screen, and LAST takes their width.
 
+### History
+
+The third tab lists killed sessions, newest first, in a full-width table:
+NAME, REPO, BRANCH, COST (right-aligned), LIVED (created to killed), KILLED
+(how long ago) and LAST. `/` filters it by name or project.
+
+The box title holds two tabs, `killed [N]` and `conversation`, the active one a
+reverse-video pill like the home preview's `preview` and `git`. `tab` on a row
+switches the whole box to that session's conversation, read-only, and the title
+adds `─ <name>`. Prompts are bold after `❯`, replies follow `●`, each tool call
+is one grey `· Name(argument)` line with its result left out, and a `── /clear
+──` divider separates conversations. In the conversation, `j` `k` scroll a line,
+`J` `K` scroll ten, `gg` `G` jump to the start and end, and `tab`, `q` or `esc`
+switch back to the table, which is also where you pick another session.
+
+Transcripts come from Claude Code's own files,
+`<claude config>/projects/*/<conversation id>.jsonl` (`$CLAUDE_CONFIG_DIR`, else
+`~/.claude`), read on a background thread and cached for the run. Conversation
+ids missing a transcript are skipped, and a session with none says so. Claude
+Code removes transcripts older than its `cleanupPeriodDays`, so very old history
+can lose its conversation while keeping its row.
+
 ### Dialogs
 
 Every pop-up (help and the dialogs below) is a bordered box whose title sits in
@@ -357,7 +379,10 @@ scanning. `animations = false` in `config.toml` turns all of it off.
 | `k` | top of a list | move the cursor up onto the tab strip |
 | `h` `l` `tab` `shift-tab` | tab strip | previous or next tab (wraps) |
 | `j` or `enter` | tab strip | back down to the top of the list |
-| `1` `2` | anywhere | jump to the home or dashboard tab |
+| `1` `2` `3` | anywhere | jump to the home, dashboard or history tab |
+| `tab` | history row | open or close the conversation |
+| `j` `k` `J` `K` | open conversation | scroll it by one line or ten |
+| `gg` `G` | open conversation | jump to its start or end |
 | `k` | top dashboard row | move the cursor up onto the column header |
 | `h` `l` `enter` | dashboard header | pick a column, sort by it or flip it |
 | `?` | anywhere | help |
@@ -459,6 +484,14 @@ Kill always asks first. After confirming, kaninabe
 
 Killing a global session only does steps 1 and 4. Claude's transcript is left
 alone in every case.
+
+Before step 4, kaninabe appends a record to `history.jsonl`: id, name, project,
+branch and whether it was kept, created and killed times, final cost, last
+message, and every conversation id the session used. The status file keeps that
+list, adding the hook's `session_id` on each prompt that brings a new one, so
+`/clear` doesn't lose earlier conversations. The list starts with the kaninabe
+id, which a fresh session's first conversation uses, and falls back to the
+latest resume id for sessions from before the list existed.
 
 ### Quitting and starting kaninabe
 
@@ -588,6 +621,7 @@ weekly reset adds the weekday.
 | `$XDG_CONFIG_HOME/kaninabe/config.toml` | user settings, hand edited |
 | `$XDG_STATE_HOME/kaninabe/state.json` | projects, sessions, order |
 | `$XDG_STATE_HOME/kaninabe/status/` | per-session status from hooks |
+| `$XDG_STATE_HOME/kaninabe/history.jsonl` | one record per killed session |
 | `$XDG_STATE_HOME/kaninabe/log/` | logs |
 | `$XDG_STATE_HOME/kaninabe/tmux.conf` | generated tmux config |
 | `$XDG_STATE_HOME/kaninabe/claude-settings.json` | generated hooks |

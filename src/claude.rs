@@ -161,6 +161,7 @@ mod tests {
             last_message: None,
             prompted: true,
             resume_id: Some("after-clear".into()),
+            conversations: vec![],
         };
         assert_eq!(
             launch_kind(Some(&s), &id()),
@@ -191,6 +192,7 @@ mod tests {
             last_message: None,
             prompted: false,
             resume_id: None,
+            conversations: vec![],
         };
         assert_eq!(launch_kind(None, &id()), Launch::Fresh);
         assert_eq!(launch_kind(Some(&s), &id()), Launch::Fresh);

@@ -228,6 +228,7 @@ fn pause_then_resume_fresh() {
         last_message: None,
         prompted: true,
         resume_id: None,
+        conversations: vec![],
     };
     status::write(&e.ctx.paths.status_dir, &id.to_string(), &st).unwrap();
     lifecycle::start(&e.ctx, &s).unwrap();

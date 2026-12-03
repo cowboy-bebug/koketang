@@ -34,6 +34,8 @@ pub struct Status {
     pub prompted: bool,
     #[serde(default)]
     pub resume_id: Option<String>,
+    #[serde(default)]
+    pub conversations: Vec<String>,
 }
 
 pub fn apply(prev: Option<&Status>, input: &HookInput, now: i64) -> Option<Status> {
@@ -45,6 +47,7 @@ pub fn apply(prev: Option<&Status>, input: &HookInput, now: i64) -> Option<Statu
         last_message: None,
         prompted: false,
         resume_id: None,
+        conversations: vec![],
     });
     s.at = now;
     let tool = input.tool_name.as_deref().unwrap_or("");
@@ -58,6 +61,9 @@ pub fn apply(prev: Option<&Status>, input: &HookInput, now: i64) -> Option<Statu
             s.activity = Activity::Running;
             s.prompted = true;
             s.resume_id = Some(input.session_id.clone());
+            if s.conversations.last() != Some(&input.session_id) {
+                s.conversations.push(input.session_id.clone());
+            }
             s.detail = None;
             s.pending_tool = None;
         }
@@ -224,6 +230,7 @@ mod tests {
             last_message: Some("earlier".into()),
             prompted: true,
             resume_id: None,
+            conversations: vec![],
         }
     }
 
@@ -528,6 +535,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.resume_id.as_deref(), Some("fresh"));
+        assert_eq!(s.conversations, ["orig", "fresh"]);
+        let s = apply(
+            Some(&s),
+            &input(
+                r#"{"session_id":"fresh","hook_event_name":"UserPromptSubmit","prompt":"more"}"#,
+            ),
+            4,
+        )
+        .unwrap();
+        assert_eq!(s.conversations, ["orig", "fresh"]);
+        let old: Status = serde_json::from_str(
+            r#"{"activity":"Idle","at":1,"detail":null,"pending_tool":null,"last_message":null,"prompted":true,"resume_id":"x"}"#,
+        )
+        .unwrap();
+        assert!(old.conversations.is_empty());
     }
 
     #[test]
