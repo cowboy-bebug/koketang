@@ -20,6 +20,22 @@ pub struct Usage {
     pub at: i64,
 }
 
+pub fn current<'a>(
+    usages: impl IntoIterator<Item = &'a Usage>,
+    now: i64,
+) -> (Option<Limit>, Option<Limit>) {
+    let usages: Vec<&Usage> = usages.into_iter().collect();
+    let pick = |get: fn(&Usage) -> &Option<Limit>| {
+        usages
+            .iter()
+            .filter_map(|u| get(u).as_ref())
+            .filter(|l| l.resets_at > now)
+            .max_by_key(|l| (l.resets_at, l.used_pct))
+            .cloned()
+    };
+    (pick(|u| &u.five_hour), pick(|u| &u.seven_day))
+}
+
 fn path(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.usage.json"))
 }
@@ -104,6 +120,32 @@ mod tests {
                 at: 50,
             })
         );
+    }
+
+    #[test]
+    fn current_limits_ignore_missing_stale_and_expired_reports() {
+        let lim = |used_pct, resets_at| {
+            Some(Limit {
+                used_pct,
+                resets_at,
+            })
+        };
+        let u = |five, week, at| Usage {
+            model: None,
+            context_pct: None,
+            five_hour: five,
+            seven_day: week,
+            at,
+        };
+        let all = [
+            u(lim(4, 500), lim(22, 900), 10),
+            u(None, lim(1, 900), 30),
+            u(lim(5, 500), lim(21, 900), 20),
+            u(lim(90, 50), None, 40),
+        ];
+        assert_eq!(current(&all, 100), (lim(5, 500), lim(22, 900)));
+        assert_eq!(current(&all[1..2], 100), (None, lim(1, 900)));
+        assert_eq!(current(&[], 100), (None, None));
     }
 
     #[test]

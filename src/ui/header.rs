@@ -170,34 +170,28 @@ fn info(app: &App) -> Vec<Line<'static>> {
     }
 
     let mut limits = Vec::new();
-    let latest = app
-        .usage
-        .values()
-        .filter(|u| u.five_hour.is_some() || u.seven_day.is_some())
-        .max_by_key(|u| u.at);
-    if let Some(u) = latest {
-        let shown: Vec<_> = [
-            ("5-hour", &u.five_hour, clock as fn(i64) -> String),
-            ("weekly", &u.seven_day, day_clock),
-        ]
-        .into_iter()
-        .filter_map(|(name, limit, when)| limit.as_ref().map(|l| (name, l, when)))
-        .collect();
-        let pct_w = shown
-            .iter()
-            .map(|(_, l, _)| format!("{}%", l.used_pct).len())
-            .max()
-            .unwrap_or(0);
-        for (name, l, when) in shown {
-            let style = limit_style(l.used_pct);
-            let pct = format!("{}%", l.used_pct);
-            limits.push(vec![
-                Span::raw(format!("{name}  ")),
-                Span::styled(bar(l.used_pct), style),
-                Span::styled(format!(" {pct:<pct_w$}"), style),
-                Span::styled(format!(" (resets {})", when(l.resets_at)), dim()),
-            ]);
-        }
+    let (five, week) = crate::usage::current(app.usage.values(), crate::format::now());
+    let shown: Vec<_> = [
+        ("5-hour", five, clock as fn(i64) -> String),
+        ("weekly", week, day_clock),
+    ]
+    .into_iter()
+    .filter_map(|(name, limit, when)| limit.map(|l| (name, l, when)))
+    .collect();
+    let pct_w = shown
+        .iter()
+        .map(|(_, l, _)| format!("{}%", l.used_pct).len())
+        .max()
+        .unwrap_or(0);
+    for (name, l, when) in shown {
+        let style = limit_style(l.used_pct);
+        let pct = format!("{}%", l.used_pct);
+        limits.push(vec![
+            Span::raw(format!("{name}  ")),
+            Span::styled(bar(l.used_pct), style),
+            Span::styled(format!(" {pct:<pct_w$}"), style),
+            Span::styled(format!(" (resets {})", when(l.resets_at)), dim()),
+        ]);
     }
     let mut limits = limits.into_iter();
     vec![
