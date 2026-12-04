@@ -23,10 +23,15 @@ use crate::status::Status;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Home,
+    Dashboard,
     Sessions,
 }
 
-pub const TABS: [(Screen, &str); 2] = [(Screen::Home, "home"), (Screen::Sessions, "sessions")];
+pub const TABS: [(Screen, &str); 3] = [
+    (Screen::Home, "home"),
+    (Screen::Dashboard, "dashboard"),
+    (Screen::Sessions, "sessions"),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
@@ -107,6 +112,9 @@ pub struct App {
     pending_g: bool,
     pub popup_bg: Option<ratatui::style::Color>,
     pub history: Vec<crate::history::Killed>,
+    pub overview: Option<crate::overview::Snapshot>,
+    pub metrics_on: bool,
+    pub budget: Option<f64>,
     pub convo: Option<Uuid>,
     restart_armed: Option<(Uuid, i64)>,
     away: Option<Selection>,
@@ -167,6 +175,9 @@ impl App {
             pending_g: false,
             popup_bg: None,
             history: Vec::new(),
+            overview: None,
+            metrics_on: true,
+            budget: None,
             convo: None,
             restart_armed: None,
             away: None,
@@ -202,6 +213,7 @@ impl App {
             Screen::Home => {
                 rows::home_rows(&self.state, &labels, self.filter_text(), &self.collapsed)
             }
+            Screen::Dashboard => vec![],
             Screen::Sessions if self.view == View::Live => {
                 let mut ids = rows::dashboard_rows(&self.state, &labels, self.filter_text());
                 dash::sort(self, &labels, &mut ids);
@@ -249,7 +261,19 @@ impl App {
         self.visible_rows().iter().position(|r| same(r, sel))
     }
 
+    pub fn longest_waiting(&self) -> Option<(Uuid, i64)> {
+        self.state
+            .sessions
+            .iter()
+            .filter(|s| rows::glyph(s, self.statuses.get(&s.id)) == rows::Glyph::Waiting)
+            .filter_map(|s| self.statuses.get(&s.id).map(|st| (s.id, st.at)))
+            .min_by_key(|(_, at)| *at)
+    }
+
     pub fn sync_selection(&mut self) {
+        if self.screen == Screen::Dashboard {
+            return;
+        }
         let on_history = self.on_killed();
         let wrong = match &self.selection {
             Some(Selection::Killed(_)) => !on_history,
@@ -998,6 +1022,25 @@ impl App {
             }
         }
         let on_rows = self.header.is_none() && !self.tabs_focused && !self.subtabs_focused;
+        if self.screen == Screen::Dashboard && on_rows && !ctrl {
+            match key.code {
+                KeyCode::Char('k') | KeyCode::Up => self.tabs_focused = true,
+                KeyCode::Enter | KeyCode::Char('l') => {
+                    if let Some((id, _)) = self.longest_waiting() {
+                        self.last_attached = Some(Effect::Attach(id));
+                        return vec![Effect::Attach(id)];
+                    }
+                    self.flash("no session is waiting");
+                }
+                KeyCode::Char('j' | 'g' | 'G' | '/') | KeyCode::Down | KeyCode::Tab => {}
+                _ => return self.list_key_rest(key, ctrl, false),
+            }
+            return vec![];
+        }
+        self.list_key_rest(key, ctrl, on_rows)
+    }
+
+    fn list_key_rest(&mut self, key: KeyEvent, ctrl: bool, on_rows: bool) -> Vec<Effect> {
         let session = self.selected_session().filter(|_| on_rows).cloned();
         let heading = match &self.selection {
             Some(Selection::Heading(g)) if on_rows => Some(g.clone()),
@@ -1311,7 +1354,7 @@ mod tests {
         ));
         let mut a = app();
         select(&mut a, "vet partner");
-        a.on_key(ch('2'));
+        a.on_key(ch('3'));
         a.on_key(ch('n'));
         assert!(matches!(
             &a.dialog,
@@ -1771,12 +1814,15 @@ mod tests {
         }
         assert!(a.tabs_focused);
         a.on_key(ch('l'));
-        assert_eq!(a.screen, Screen::Sessions);
+        assert_eq!(a.screen, Screen::Dashboard);
         assert!(a.tabs_focused);
+        a.on_key(ch('l'));
+        assert_eq!(a.screen, Screen::Sessions);
         a.on_key(ch('l'));
         assert_eq!(a.screen, Screen::Home);
         a.on_key(ch('h'));
         assert_eq!(a.screen, Screen::Sessions);
+        a.on_key(ch('h'));
         a.on_key(ch('h'));
         assert_eq!(a.screen, Screen::Home);
         a.on_key(ch('j'));
@@ -1800,18 +1846,18 @@ mod tests {
         assert!(a.tabs_focused);
         let before = a.visible_rows().len();
         a.on_key(key(KeyCode::Tab));
-        assert_eq!(a.screen, Screen::Sessions);
+        assert_eq!(a.screen, Screen::Dashboard);
         assert!(a.tabs_focused);
         a.on_key(key(KeyCode::Tab));
-        assert_eq!(a.screen, Screen::Home);
-        a.on_key(key(KeyCode::BackTab));
         assert_eq!(a.screen, Screen::Sessions);
+        a.on_key(key(KeyCode::Tab));
+        assert_eq!(a.screen, Screen::Home);
         a.on_key(ch('1'));
         assert_eq!(a.visible_rows().len(), before);
     }
 
     fn to_header(a: &mut App) {
-        a.on_key(ch('2'));
+        a.on_key(ch('3'));
         for _ in 0..20 {
             if a.header.is_some() {
                 return;
@@ -1880,11 +1926,11 @@ mod tests {
     fn digits_jump_to_a_tab_from_anywhere() {
         let mut a = app();
         select(&mut a, "squad clone");
-        a.on_key(ch('2'));
+        a.on_key(ch('3'));
         assert_eq!(a.screen, Screen::Sessions);
         assert_eq!(a.view, View::Live);
         assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
-        a.on_key(ch('3'));
+        a.on_key(ch('4'));
         assert_eq!(a.screen, Screen::Sessions);
         a.on_key(ch('1'));
         assert_eq!(a.screen, Screen::Home);
@@ -1905,7 +1951,7 @@ mod tests {
     #[test]
     fn dashboard_from_heading_selects_a_session() {
         let mut a = app();
-        a.on_key(ch('2'));
+        a.on_key(ch('3'));
         assert!(a.selected_session().is_some());
     }
 
@@ -2018,7 +2064,7 @@ mod tests {
         let v = id(&a, "vet partner");
         a.on_key(key(KeyCode::Enter));
         select(&mut a, "squad clone");
-        a.on_key(ch('2'));
+        a.on_key(ch('3'));
         assert_eq!(a.on_key(ctrl('q')), [Effect::Attach(v)]);
         assert_eq!(selected_name(&a).as_deref(), Some("vet partner"));
     }
@@ -2143,7 +2189,7 @@ mod tests {
         assert_eq!(a.git.as_ref().map(|g| g.id), Some(v));
         a.on_key(key(KeyCode::Tab));
         assert!(a.git.is_none());
-        a.on_key(ch('2'));
+        a.on_key(ch('3'));
         select(&mut a, "vet partner");
         a.on_key(key(KeyCode::Tab));
         assert_eq!(a.screen, Screen::Home);
@@ -2236,7 +2282,7 @@ mod tests {
     }
 
     fn to_killed(a: &mut App) {
-        a.on_key(ch('2'));
+        a.on_key(ch('3'));
         for _ in 0..20 {
             if a.subtabs_focused {
                 break;
@@ -2268,7 +2314,7 @@ mod tests {
         assert!(!a.subtabs_focused && a.header.is_none());
         assert!(a.selected_session().is_some());
         a.on_key(ch('1'));
-        a.on_key(ch('2'));
+        a.on_key(ch('3'));
         assert_eq!(a.view, View::Live);
     }
 
@@ -2348,8 +2394,10 @@ mod tests {
         a.on_key(key(KeyCode::Tab));
         assert!(a.git.is_some());
         a.on_key(key(KeyCode::BackTab));
-        assert_eq!(a.screen, Screen::Sessions);
+        assert_eq!(a.screen, Screen::Dashboard);
         assert!(a.git.is_none());
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.screen, Screen::Sessions);
         a.on_key(ch('k'));
         a.on_key(ch('k'));
         assert!(a.subtabs_focused);
@@ -2366,10 +2414,41 @@ mod tests {
     }
 
     #[test]
-    fn x_on_a_live_row_confirms_the_kill() {
+    fn the_dashboard_is_tab_two_and_keeps_the_home_selection() {
         let mut a = app();
         select(&mut a, "squad clone");
         a.on_key(ch('2'));
+        assert_eq!(a.screen, Screen::Dashboard);
+        assert!(a.visible_rows().is_empty());
+        assert!(a.on_key(ch('x')).is_empty());
+        assert!(a.dialog.is_none());
+        a.on_key(ch('k'));
+        assert!(a.tabs_focused);
+        a.on_key(ch('l'));
+        assert_eq!(a.screen, Screen::Sessions);
+        a.on_key(ch('1'));
+        assert_eq!(selected_name(&a).as_deref(), Some("squad clone"));
+    }
+
+    #[test]
+    fn enter_on_the_dashboard_attaches_the_longest_waiting_session() {
+        let mut a = app();
+        a.on_key(ch('2'));
+        assert!(a.on_key(key(KeyCode::Enter)).is_empty());
+        set_activity(&mut a, "vet partner", Activity::Waiting);
+        set_activity(&mut a, "squad clone", Activity::Waiting);
+        let sq = id(&a, "squad clone");
+        a.statuses.get_mut(&sq).unwrap().at = 0;
+        assert_eq!(a.longest_waiting(), Some((sq, 0)));
+        assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::Attach(sq)]);
+        assert_eq!(a.last_attached, Some(Effect::Attach(sq)));
+    }
+
+    #[test]
+    fn x_on_a_live_row_confirms_the_kill() {
+        let mut a = app();
+        select(&mut a, "squad clone");
+        a.on_key(ch('3'));
         let s = id(&a, "squad clone");
         assert_eq!(a.on_key(ch('x')), [Effect::PrepareKill(s)]);
     }
@@ -2438,7 +2517,7 @@ mod tests {
     fn an_empty_history_keeps_the_home_selection_for_later() {
         let mut a = app();
         select(&mut a, "squad clone");
-        a.on_key(ch('2'));
+        a.on_key(ch('3'));
         a.view = View::Killed;
         a.sync_selection();
         a.sync_selection();

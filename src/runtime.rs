@@ -103,6 +103,7 @@ pub enum Msg {
     Paused(Uuid, Result<(), String>),
     Resumed(Uuid, Result<(), String>),
     ProjectAdded(Result<PathBuf, String>),
+    Overview(crate::overview::Snapshot),
 }
 
 #[derive(Clone)]
@@ -404,6 +405,34 @@ struct Runtime {
 }
 
 impl Runtime {
+    fn load_overview(&self) {
+        if !self.ctx.config.metrics {
+            return;
+        }
+        let dir = self.ctx.paths.status_dir.clone();
+        let live: HashSet<String> = self
+            .app
+            .state
+            .sessions
+            .iter()
+            .filter(|s| !s.paused)
+            .map(|s| s.id.to_string())
+            .collect();
+        spawn(&self.tx, move || {
+            let now = format::now();
+            let since = now - crate::overview::LOAD_DAYS * 86_400;
+            let events = crate::metrics::load(&dir, since);
+            let tz = jiff::tz::TimeZone::system();
+            Msg::Overview(crate::overview::summarize(&events, &live, now, &tz))
+        });
+    }
+
+    fn log_metric(&self, event: crate::metrics::Event) {
+        if self.ctx.config.metrics {
+            let _ = crate::metrics::append(&self.ctx.paths.status_dir, &event);
+        }
+    }
+
     fn save(&mut self) {
         let mut state = self.app.state.clone();
         state
@@ -633,6 +662,7 @@ impl Runtime {
             Msg::Statuses(map) => self.app.statuses = map,
             Msg::Costs(map) => self.app.costs = map,
             Msg::Spent(usd) => self.app.spent = usd,
+            Msg::Overview(snap) => self.app.overview = Some(snap),
             Msg::Transcript(id, entries) => {
                 self.app.transcripts.insert(id, entries);
             }
@@ -716,6 +746,10 @@ impl Runtime {
                 match result {
                     Ok(plan) => {
                         let s = self.session(id);
+                        self.log_metric(crate::metrics::Event::Killed {
+                            t: crate::format::now(),
+                            id: id.to_string(),
+                        });
                         if let Some(sess) = &s {
                             let killed = crate::history::record_from_disk(
                                 &self.ctx.paths.status_dir,
@@ -762,6 +796,10 @@ impl Runtime {
                     if let Some(s) = self.app.state.session_mut(id) {
                         s.paused = true;
                     }
+                    self.log_metric(crate::metrics::Event::Paused {
+                        t: crate::format::now(),
+                        id: id.to_string(),
+                    });
                     self.save();
                 }
                 Err(e) => self.app.flash(e),
@@ -770,6 +808,14 @@ impl Runtime {
                 self.app.creating.remove(&id);
                 match result {
                     Ok(()) => {
+                        let sid = id.to_string();
+                        if let Some(st) = status::read(&self.ctx.paths.status_dir, &sid) {
+                            self.log_metric(crate::metrics::Event::Status {
+                                t: crate::format::now(),
+                                id: sid,
+                                activity: st.activity,
+                            });
+                        }
                         if let Some(s) = self.app.state.session_mut(id) {
                             s.paused = false;
                         }
@@ -809,7 +855,7 @@ impl Runtime {
     fn publish_targets(&self, size: Rect) {
         let preview = match self.app.screen {
             Screen::Home => ui::preview_area(size).map(|r| (r.width, r.height)),
-            Screen::Sessions => None,
+            Screen::Dashboard | Screen::Sessions => None,
         };
         let mut t = self.targets.lock().unwrap();
         t.sessions = poll_sessions(&self.app.state, &self.app.creating);
@@ -818,12 +864,16 @@ impl Runtime {
     }
 }
 
+const OVERVIEW_REFRESH: Duration = Duration::from_secs(30);
+
 pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
     let ctx = Arc::new(ctx);
     let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
     let targets = Arc::new(Mutex::new(PollTargets::default()));
     let mut app = App::new(state, cwd, ctx.home.clone());
     app.animations = ctx.config.animations;
+    app.metrics_on = ctx.config.metrics;
+    app.budget = ctx.config.monthly_budget.filter(|b| *b > 0.0);
     app.scanning = true;
     {
         let mut t = targets.lock().unwrap();
@@ -858,7 +908,14 @@ fn event_loop(terminal: &mut DefaultTerminal, rt: &mut Runtime, rx: &Receiver<Ms
     let mut dirty = true;
     let mut last_frame = Instant::now();
     let mut last_git = Instant::now();
+    let mut last_overview: Option<Instant> = None;
     while !rt.quit {
+        if rt.app.screen != Screen::Dashboard {
+            last_overview = None;
+        } else if last_overview.is_none_or(|t| t.elapsed() >= OVERVIEW_REFRESH) {
+            last_overview = Some(Instant::now());
+            rt.load_overview();
+        }
         if let Some(id) = rt.app.git.as_ref().map(|g| g.id)
             && last_git.elapsed() >= GIT_REFRESH
         {

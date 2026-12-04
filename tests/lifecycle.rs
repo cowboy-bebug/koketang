@@ -57,6 +57,7 @@ fn env(copy: &[&str], setup: Option<&str>) -> Env {
         branch_prefix: String::new(),
         animations: false,
         metrics: false,
+        monthly_budget: None,
         projects: vec![ProjectConfig {
             path: repo.work.to_string_lossy().into_owned(),
             copy: copy.iter().map(|s| s.to_string()).collect(),

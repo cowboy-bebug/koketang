@@ -11,6 +11,8 @@ pub struct Config {
     pub animations: bool,
     #[serde(default = "yes")]
     pub metrics: bool,
+    #[serde(default)]
+    pub monthly_budget: Option<f64>,
     #[serde(default, rename = "project")]
     pub projects: Vec<ProjectConfig>,
 }
@@ -25,6 +27,7 @@ impl Default for Config {
             branch_prefix: String::new(),
             animations: true,
             metrics: true,
+            monthly_budget: None,
             projects: Vec::new(),
         }
     }
@@ -145,6 +148,9 @@ branch_prefix = "me/"
         assert!(c.metrics);
         let c: Config = toml::from_str("metrics = false").unwrap();
         assert!(!c.metrics);
+        assert_eq!(Config::default().monthly_budget, None);
+        let c: Config = toml::from_str("monthly_budget = 1000").unwrap();
+        assert_eq!(c.monthly_budget, Some(1000.0));
     }
 
     #[test]

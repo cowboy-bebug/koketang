@@ -391,7 +391,7 @@ fn dialogs_render() {
     app.dialog = Some(Dialog::Help);
     let s = screen(&render(&app, 120, 40));
     assert!(s.contains("ctrl-q"), "{s}");
-    assert!(s.contains("switch tabs, or 1 2"), "{s}");
+    assert!(s.contains("switch tabs, or 1 2 3"), "{s}");
     app.dialog = Some(Dialog::NewSession {
         group: proj("/r/consultation"),
         input: LineInput::new("new idea"),
@@ -727,7 +727,7 @@ fn history_tab_lists_killed_sessions() {
     let (app, _) = with_history();
     let lines = render(&app, 150, 30);
     let s = screen(&lines);
-    assert!(lines[6].contains("2 sessions"), "{}", lines[6]);
+    assert!(lines[6].contains("3 sessions"), "{}", lines[6]);
     assert!(s.contains("live   killed  ─ [2] · sort killed ▴"), "{s}");
     assert!(s.contains("$13.27 spent by 2 killed sessions"), "{s}");
     assert!(
@@ -873,7 +873,7 @@ fn every_tab_row_shares_one_style() {
     use ratatui::style::{Color, Modifier};
     let home = fixture();
     let lines = render(&home, 150, 30);
-    let top = gap_after(&lines, "1 home", "2 sessions");
+    let top = gap_after(&lines, "1 home", "2 dashboard");
     assert_eq!(gap_after(&lines, "preview", "git"), top);
     assert_eq!(style_of(&home, 150, 30, "git ").fg, Some(Color::Reset));
     assert!(lines.iter().any(|l| l.contains("git  ─ vet partner")));
@@ -911,11 +911,13 @@ fn columns(lines: &[String], row_has: &str, words: &[&str]) -> Vec<usize> {
 #[test]
 fn tab_labels_stay_put_when_the_active_tab_changes() {
     let mut app = fixture();
-    let words = ["home", "sessions"];
-    let home = columns(&render(&app, 150, 30), "2 sessions", &words);
-    app.screen = Screen::Sessions;
-    app.sync_selection();
-    assert_eq!(columns(&render(&app, 150, 30), "2 sessions", &words), home);
+    let words = ["home", "dashboard", "sessions"];
+    let home = columns(&render(&app, 150, 30), "3 sessions", &words);
+    for screen in [Screen::Dashboard, Screen::Sessions] {
+        app.screen = screen;
+        app.sync_selection();
+        assert_eq!(columns(&render(&app, 150, 30), "3 sessions", &words), home);
+    }
     let (mut hist, id) = with_history();
     let words = ["live", "killed"];
     let table = columns(&render(&hist, 150, 30), "live   killed", &words);
@@ -1185,7 +1187,7 @@ fn help_has_sections() {
     }
     assert!(!s.contains("Status"), "{s}");
     assert!(s.contains("M-jk M-↑↓ move"), "{s}");
-    assert!(s.contains("switch tabs, or 1 2"), "{s}");
+    assert!(s.contains("switch tabs, or 1 2 3"), "{s}");
     assert!(
         lines
             .iter()
@@ -1202,7 +1204,7 @@ fn help_has_sections() {
         "Git view",
         "Killed",
         "x         delete forever",
-        "shift-tab switch tabs, or 1 2",
+        "shift-tab switch tabs, or 1 2 3",
         "ctrl-c",
     ] {
         assert!(small_s.contains(line), "{small_s}");
@@ -1470,7 +1472,7 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
     let mut app = fixture();
     let lines = render(&app, 120, 30);
     assert!(lines[6].contains("1 home"), "{}", lines[6]);
-    assert!(lines[6].contains("2 sessions"), "{}", lines[6]);
+    assert!(lines[6].contains("3 sessions"), "{}", lines[6]);
     assert!(!lines[6].contains("switch"), "{}", lines[6]);
     let home = style_of(&app, 120, 30, "1 home");
     assert_eq!((home.fg, home.bg), (Some(Color::Reset), Some(Color::Reset)));
@@ -1484,7 +1486,7 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
             .contains(ratatui::style::Modifier::UNDERLINED)
     );
     assert_eq!(
-        cell_after(&app, 120, 30, "2 sessions", 2).fg,
+        cell_after(&app, 120, 30, "3 sessions", 2).fg,
         Some(Color::Reset)
     );
     assert!(marked(&app, 120, 30, "◎ vet partner"));
@@ -1493,12 +1495,12 @@ fn tab_strip_labels_and_highlights_the_current_tab() {
     let lines = render(&app, 120, 30);
     assert!(lines[6].contains("h l switch"), "{}", lines[6]);
     assert_eq!(style_of(&app, 120, 30, "1 home").bg, Some(Color::Cyan));
-    assert_ne!(style_of(&app, 120, 30, "2 sessions").bg, Some(Color::Cyan));
+    assert_ne!(style_of(&app, 120, 30, "3 sessions").bg, Some(Color::Cyan));
     assert!(!marked(&app, 120, 30, "◎ vet partner"));
 
     app.screen = Screen::Sessions;
     app.sync_selection();
-    assert_eq!(style_of(&app, 120, 30, "2 sessions").bg, Some(Color::Cyan));
+    assert_eq!(style_of(&app, 120, 30, "3 sessions").bg, Some(Color::Cyan));
     assert!(!marked(&app, 120, 30, "◎ vet partner"));
 }
 
@@ -2068,4 +2070,260 @@ fn preview_bottom_border_is_plain_again() {
     let lines = render(&fixture(), 120, 40);
     let last = lines.iter().rposition(|l| l.contains('┘')).unwrap();
     assert!(!lines[last].contains("elim/vet-partner"), "{}", lines[last]);
+}
+
+fn dashboard() -> App {
+    let mut app = fixture();
+    app.screen = Screen::Dashboard;
+    app
+}
+
+fn with_snapshot(app: &mut App) {
+    use crate::overview::{Segment, Snapshot};
+    let now = format::now();
+    let today = jiff::Timestamp::from_second(now)
+        .unwrap()
+        .to_zoned(jiff::tz::TimeZone::system())
+        .date();
+    let spend = (0..14)
+        .rev()
+        .map(|n| {
+            let d = today.checked_sub(jiff::Span::new().days(n)).unwrap();
+            (d, if n == 0 { 6.0 } else { 1.0 })
+        })
+        .collect();
+    let vet = app.state.sessions[2].id.to_string();
+    let mut lanes = std::collections::HashMap::new();
+    lanes.insert(
+        vet,
+        vec![Segment {
+            from: now - 3 * 3600,
+            to: now,
+            activity: Activity::Running,
+        }],
+    );
+    app.overview = Some(Snapshot {
+        since: Some(now - 20 * 86_400),
+        spend,
+        weekly: vec![(now - 7200, 40.0), (now, 52.0)],
+        week: Some(crate::usage::Limit {
+            used_pct: 52,
+            resets_at: now + 3 * 86_400,
+        }),
+        five: Some(crate::usage::Limit {
+            used_pct: 34,
+            resets_at: now + 3600,
+        }),
+        runs_out: Some(now + 86_400),
+        lanes,
+        month: Default::default(),
+    });
+}
+
+#[test]
+fn dashboard_is_tab_two_with_a_status_strip() {
+    let app = dashboard();
+    let lines = render(&app, 150, 40);
+    let s = screen(&lines);
+    assert!(
+        lines[6].contains("1 home   2 dashboard   3 sessions"),
+        "{}",
+        lines[6]
+    );
+    assert!(
+        s.contains("◎ 2 waiting  longest wording followup 20m"),
+        "{s}"
+    );
+    assert!(s.contains("◐ 2 running"), "{s}");
+    assert!(s.contains("enter attach the longest waiting"), "{s}");
+}
+
+#[test]
+fn dashboard_panels_wait_for_the_log() {
+    let mut app = dashboard();
+    let s = screen(&render(&app, 150, 40));
+    for title in [
+        "weekly limit",
+        "spend in kaninabe, last 14 days",
+        "cost by project",
+        "activity, last 3h",
+        "context",
+    ] {
+        assert!(s.contains(title), "{title}\n{s}");
+    }
+    assert!(s.contains("loading…"), "{s}");
+    app.overview = Some(Default::default());
+    let s = screen(&render(&app, 150, 40));
+    assert!(s.contains("no data yet"), "{s}");
+    app.metrics_on = false;
+    let s = screen(&render(&app, 150, 40));
+    assert!(s.contains("metrics are off in config.toml"), "{s}");
+}
+
+#[test]
+fn dashboard_draws_every_panel_from_a_snapshot() {
+    use ratatui::style::Color;
+    let mut app = dashboard();
+    let ids: Vec<Uuid> = app.state.sessions.iter().map(|s| s.id).collect();
+    app.costs.insert(ids[1], 4.0);
+    app.costs.insert(ids[5], 1.0);
+    app.usage.insert(ids[2], usage(Some("Opus"), Some(91), 0));
+    app.usage.insert(ids[3], usage(Some("Opus"), Some(30), 0));
+    with_snapshot(&mut app);
+    let lines = render(&app, 150, 40);
+    let s = screen(&lines);
+    assert!(s.contains("weekly 52%"), "{s}");
+    assert!(s.contains("runs out"), "{s}");
+    assert!(s.contains("5-hour 34%"), "{s}");
+    assert!(s.contains("$19.00 total · $1.36/day"), "{s}");
+    let consult = lines
+        .iter()
+        .position(|l| l.contains("consultation  "))
+        .unwrap();
+    let ds = lines
+        .iter()
+        .position(|l| l.contains("consult-ds  "))
+        .unwrap();
+    assert!(consult < ds, "{s}");
+    assert!(lines[consult].contains("$4.00"), "{}", lines[consult]);
+    let vet = lines
+        .iter()
+        .position(|l| l.contains("vet part") && l.contains('['))
+        .unwrap();
+    let proc = lines
+        .iter()
+        .position(|l| l.contains("procedure") && l.contains('['))
+        .unwrap();
+    assert!(vet < proc, "{s}");
+    assert!(lines[vet].contains("91%"), "{}", lines[vet]);
+    assert_eq!(style_of(&app, 150, 40, "91%").fg, Some(Color::Red));
+    let lane = lines
+        .iter()
+        .find(|l| l.contains("vet partner") && l.contains('▓'))
+        .unwrap();
+    assert!(lane.matches('▓').count() > 20, "{lane}");
+    assert_eq!(style_of(&app, 150, 40, "▓▓▓").fg, Some(Color::Green));
+}
+
+#[test]
+fn dashboard_stacks_and_survives_small_terminals() {
+    let mut app = dashboard();
+    with_snapshot(&mut app);
+    let s = screen(&render(&app, 70, 60));
+    assert!(s.contains("weekly limit"), "{s}");
+    assert!(s.contains("context"), "{s}");
+    for (w, h) in [(1, 1), (20, 8), (60, 14), (100, 20), (200, 60)] {
+        render(&app, w, h);
+    }
+}
+
+#[test]
+fn the_weekly_chart_shows_a_lone_reading_and_no_flat_projection() {
+    let mut app = dashboard();
+    with_snapshot(&mut app);
+    let braille = |app: &App| {
+        let lines = render(app, 150, 40);
+        let top = lines
+            .iter()
+            .position(|l| l.contains("weekly limit"))
+            .unwrap();
+        let end = lines
+            .iter()
+            .position(|l| l.contains("activity, last 3h"))
+            .unwrap();
+        lines[top..end]
+            .iter()
+            .flat_map(|l| l.chars().take(75))
+            .filter(|c| ('\u{2801}'..='\u{28ff}').contains(c))
+            .count()
+    };
+    let snap = app.overview.as_mut().unwrap();
+    snap.weekly = vec![(format::now(), 20.0)];
+    snap.runs_out = None;
+    let lone = braille(&app);
+    assert!((1..=2).contains(&lone), "{lone}");
+    let lines = render(&app, 150, 40);
+    let axis = lines
+        .iter()
+        .rposition(|l| l.matches(':').count() >= 3)
+        .unwrap();
+    assert!(lines[axis + 1].starts_with('└'), "{}", screen(&lines));
+    let tall = render(&app, 150, 90);
+    let top = tall
+        .iter()
+        .position(|l| l.contains("weekly limit"))
+        .unwrap();
+    let below = tall
+        .iter()
+        .position(|l| l.contains("activity, last 3h"))
+        .unwrap();
+    assert_eq!(below - top, 18, "{}", screen(&tall));
+}
+
+#[test]
+fn a_pie_shows_how_the_last_three_hours_were_spent() {
+    use ratatui::style::Color;
+    let mut app = dashboard();
+    with_snapshot(&mut app);
+    let lines = render(&app, 150, 40);
+    let s = screen(&lines);
+    assert!(s.contains("time, last 3h"), "{s}");
+    let legend = |word: &str| {
+        lines
+            .iter()
+            .find(|l| l.contains(&format!("{word} ")) && l.contains('%') && l.contains('■'))
+            .unwrap_or_else(|| panic!("{word}\n{s}"))
+            .clone()
+    };
+    for word in ["running", "waiting", "idle"] {
+        legend(word);
+    }
+    assert_eq!(style_of(&app, 150, 40, "■ running").fg, Some(Color::Green));
+    let top = lines
+        .iter()
+        .position(|l| l.contains("time, last 3h"))
+        .unwrap();
+    let dots: usize = lines[top..]
+        .iter()
+        .map(|l| {
+            l.chars()
+                .filter(|c| ('\u{2801}'..='\u{28ff}').contains(c))
+                .count()
+        })
+        .sum();
+    assert!(dots > 20, "{s}");
+}
+
+#[test]
+fn the_month_panel_tracks_spend_against_the_budget() {
+    let mut app = dashboard();
+    with_snapshot(&mut app);
+    app.overview.as_mut().unwrap().month = crate::overview::Month {
+        today: 4,
+        days_in_month: 31,
+        spent: 412.0,
+        cumulative: vec![(1, 100.0), (2, 200.0), (3, 300.0), (4, 412.0)],
+        projected: 3193.0,
+        last_month_by_today: Some(350.0),
+        last_month: Some(2400.0),
+    };
+    app.budget = Some(1000.0);
+    let s = screen(&render(&app, 180, 44));
+    for want in [
+        "this month in kaninabe",
+        "$412 spent · $588 left of $1,000",
+        "41%",
+        "on pace for $3,193 by the 31st, over budget",
+        "last month by the 4th $350, up 18%",
+    ] {
+        assert!(s.contains(want), "{want}\n{s}");
+    }
+    app.budget = None;
+    app.overview.as_mut().unwrap().month.last_month_by_today = None;
+    let s = screen(&render(&app, 180, 44));
+    assert!(s.contains("$412 spent this month"), "{s}");
+    assert!(s.contains("set monthly_budget in config.toml"), "{s}");
+    assert!(s.contains("on pace for $3,193 by the 31st"), "{s}");
+    assert!(!s.contains("over budget"), "{s}");
+    assert!(!s.contains("last month"), "{s}");
 }

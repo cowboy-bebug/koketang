@@ -3,6 +3,7 @@ mod header;
 mod history;
 mod home;
 mod overlay;
+mod overview;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -437,6 +438,9 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
                 ("/", "filter"),
                 ("?", "help"),
             ]),
+            Screen::Dashboard => {
+                key_hints(&[("enter", "attach the longest waiting"), ("?", "help")])
+            }
             Screen::Sessions if app.view == View::Live => {
                 key_hints(&[("enter", "attach"), ("/", "filter"), ("?", "help")])
             }
@@ -481,6 +485,7 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>) {
     f.render_widget(Paragraph::new(tab_strip(app, size.width)), a.tabs);
     match app.screen {
         Screen::Home => home::draw(f, app, labels, a.body, preview_area(size)),
+        Screen::Dashboard => overview::draw(f, app, labels, a.body),
         Screen::Sessions if app.view == View::Live => dashboard::draw(f, app, labels, a.body),
         Screen::Sessions => history::draw(f, app, labels, a.body),
     }
