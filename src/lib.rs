@@ -9,6 +9,7 @@ pub mod git_view;
 pub mod history;
 pub mod input;
 pub mod lifecycle;
+pub mod metrics;
 pub mod paths;
 pub mod picker;
 pub mod pr;

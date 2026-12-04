@@ -10,7 +10,7 @@ use kaninabe::lifecycle::{self, Ctx};
 use kaninabe::paths::Paths;
 use kaninabe::state::State;
 use kaninabe::tmux::{self, Tmux};
-use kaninabe::{cost, format, runtime, status, usage};
+use kaninabe::{cost, format, metrics, runtime};
 
 fn hook() -> ! {
     std::panic::set_hook(Box::new(|_| {}));
@@ -27,7 +27,13 @@ fn hook() -> ! {
             },
         };
         let id = std::env::var("KANINABE_ID").ok();
-        status::run_hook(&dir, &stdin, format::now(), id.as_deref());
+        metrics::record_hook(
+            &dir,
+            &stdin,
+            format::now(),
+            id.as_deref(),
+            metrics::enabled(),
+        );
     });
     std::process::exit(0);
 }
@@ -44,8 +50,7 @@ fn statusline() -> ! {
         ) {
             let run = std::env::var("KANINABE_RUN").unwrap_or_default();
             let dir = std::path::Path::new(&dir);
-            let _ = cost::record(dir, &id, &run, &text);
-            let _ = usage::record(dir, &id, &text, format::now());
+            metrics::record_statusline(dir, &id, &run, &text, format::now(), metrics::enabled());
         }
     });
     let project = serde_json::from_str::<serde_json::Value>(&text)
@@ -115,6 +120,9 @@ fn start() -> Result<ExitCode> {
     let _ = simplelog::WriteLogger::init(log::LevelFilter::Info, simplelog::Config::default(), log);
 
     let config = Config::load(&paths.config_file)?;
+    if let Err(e) = metrics::prune(&paths.status_dir, format::now()) {
+        log::warn!("pruning metrics: {e:#}");
+    }
     let mut state = State::load(&paths.state_file)?;
     let home = std::env::var_os("HOME")
         .map(Into::into)

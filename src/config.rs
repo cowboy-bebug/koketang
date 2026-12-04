@@ -9,6 +9,8 @@ pub struct Config {
     pub branch_prefix: String,
     #[serde(default = "yes")]
     pub animations: bool,
+    #[serde(default = "yes")]
+    pub metrics: bool,
     #[serde(default, rename = "project")]
     pub projects: Vec<ProjectConfig>,
 }
@@ -22,6 +24,7 @@ impl Default for Config {
         Config {
             branch_prefix: String::new(),
             animations: true,
+            metrics: true,
             projects: Vec::new(),
         }
     }
@@ -138,6 +141,10 @@ branch_prefix = "me/"
         assert!(c.animations);
         let c: Config = toml::from_str("animations = false").unwrap();
         assert!(!c.animations);
+        assert!(Config::default().metrics);
+        assert!(c.metrics);
+        let c: Config = toml::from_str("metrics = false").unwrap();
+        assert!(!c.metrics);
     }
 
     #[test]

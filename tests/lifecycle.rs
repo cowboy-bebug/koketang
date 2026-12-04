@@ -56,6 +56,7 @@ fn env(copy: &[&str], setup: Option<&str>) -> Env {
     let config = Config {
         branch_prefix: String::new(),
         animations: false,
+        metrics: false,
         projects: vec![ProjectConfig {
             path: repo.work.to_string_lossy().into_owned(),
             copy: copy.iter().map(|s| s.to_string()).collect(),

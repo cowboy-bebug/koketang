@@ -46,10 +46,17 @@ pub fn claude_command(
     )
 }
 
-pub fn pane_command(id: &Uuid, status_dir: &Path, setup: Option<&str>, claude: &str) -> String {
+pub fn pane_command(
+    id: &Uuid,
+    status_dir: &Path,
+    setup: Option<&str>,
+    claude: &str,
+    metrics: bool,
+) -> String {
     let env = format!(
-        "export KANINABE_ID={id} KANINABE_STATUS_DIR={} KANINABE_RUN=$$; ",
-        quote(&status_dir.to_string_lossy())
+        "export KANINABE_ID={id} KANINABE_STATUS_DIR={} KANINABE_RUN=$${}; ",
+        quote(&status_dir.to_string_lossy()),
+        if metrics { "" } else { " KANINABE_METRICS=0" }
     );
     match setup {
         None => format!("{env}exec {claude}"),
@@ -177,8 +184,16 @@ mod tests {
     #[test]
     fn pane_exports_kaninabe_env() {
         assert_eq!(
-            pane_command(&id(), Path::new("/s/status dir"), None, "claude --x"),
+            pane_command(&id(), Path::new("/s/status dir"), None, "claude --x", true),
             "export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR='/s/status dir' KANINABE_RUN=$$; exec claude --x"
+        );
+    }
+
+    #[test]
+    fn pane_turns_metrics_off_when_asked() {
+        assert_eq!(
+            pane_command(&id(), Path::new("/s"), None, "claude --x", false),
+            "export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s KANINABE_RUN=$$ KANINABE_METRICS=0; exec claude --x"
         );
     }
 
@@ -206,7 +221,7 @@ mod tests {
     #[test]
     fn pane_without_setup() {
         assert_eq!(
-            pane_command(&id(), Path::new("/s"), None, "claude --x"),
+            pane_command(&id(), Path::new("/s"), None, "claude --x", true),
             "export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s KANINABE_RUN=$$; exec claude --x"
         );
     }
@@ -214,7 +229,13 @@ mod tests {
     #[test]
     fn pane_with_setup() {
         assert_eq!(
-            pane_command(&id(), Path::new("/s"), Some("pnpm install"), "claude --x"),
+            pane_command(
+                &id(),
+                Path::new("/s"),
+                Some("pnpm install"),
+                "claude --x",
+                true
+            ),
             "export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s KANINABE_RUN=$$; pnpm install && exec claude --x || { echo; echo 'kaninabe: setup failed'; exec \"${SHELL:-sh}\"; }"
         );
     }

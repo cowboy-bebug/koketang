@@ -123,7 +123,13 @@ fn launch(ctx: &Ctx, s: &Session, setup: Option<&str>) -> Result<()> {
     ctx.tmux.new_session(
         &s.tmux_name(),
         &cwd,
-        &pane_command(&s.id, &ctx.paths.status_dir, setup, &claude),
+        &pane_command(
+            &s.id,
+            &ctx.paths.status_dir,
+            setup,
+            &claude,
+            ctx.config.metrics,
+        ),
     )
 }
 

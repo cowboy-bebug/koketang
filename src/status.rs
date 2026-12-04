@@ -199,18 +199,21 @@ pub fn write(dir: &Path, id: &str, s: &Status) -> Result<()> {
     Ok(())
 }
 
-pub fn run_hook(dir: &Path, stdin: &str, now: i64, id_override: Option<&str>) {
-    let Ok(input) = serde_json::from_str::<HookInput>(stdin) else {
-        return;
-    };
+pub fn run_hook(
+    dir: &Path,
+    stdin: &str,
+    now: i64,
+    id_override: Option<&str>,
+) -> Option<(String, Option<Activity>, Activity)> {
+    let input = serde_json::from_str::<HookInput>(stdin).ok()?;
     let id = id_override.unwrap_or(&input.session_id);
     if !valid_id(id) {
-        return;
+        return None;
     }
     let prev = read(dir, id);
-    if let Some(next) = apply(prev.as_ref(), &input, now) {
-        let _ = write(dir, id, &next);
-    }
+    let next = apply(prev.as_ref(), &input, now)?;
+    write(dir, id, &next).ok()?;
+    Some((id.to_string(), prev.map(|p| p.activity), next.activity))
 }
 
 #[cfg(test)]
