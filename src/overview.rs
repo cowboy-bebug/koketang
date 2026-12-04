@@ -133,12 +133,17 @@ pub fn weekly(events: &[Event]) -> (Option<Limit>, Option<Limit>, Vec<(i64, f64)
         else {
             continue;
         };
-        if five_hour.is_some() {
-            five = five_hour.clone();
+        if let Some(f) = five_hour
+            && newer(five.as_ref(), f)
+        {
+            five = Some(f.clone());
         }
         let Some(w) = seven_day else {
             continue;
         };
+        if !newer(week.as_ref(), w) {
+            continue;
+        }
         if week
             .as_ref()
             .is_some_and(|prev| prev.resets_at != w.resets_at)
@@ -149,6 +154,10 @@ pub fn weekly(events: &[Event]) -> (Option<Limit>, Option<Limit>, Vec<(i64, f64)
         week = Some(w.clone());
     }
     (five, week, points)
+}
+
+fn newer(prev: Option<&Limit>, next: &Limit) -> bool {
+    prev.is_none_or(|p| (next.resets_at, next.used_pct) > (p.resets_at, p.used_pct))
 }
 
 pub fn runs_out(points: &[(i64, f64)], now: i64, resets_at: i64) -> Option<i64> {
@@ -361,6 +370,20 @@ mod tests {
         assert_eq!(m.last_month, Some(9.0));
         let fresh = month(&events, at(3, 4), &tz, Some(at(2, 10)));
         assert_eq!((fresh.last_month_by_today, fresh.last_month), (None, None));
+    }
+
+    #[test]
+    fn weekly_ignores_stale_reports_from_idle_sessions() {
+        let events = [
+            limits(10, 5, 22, 700),
+            limits(20, 1, 1, 700),
+            limits(30, 6, 23, 700),
+            limits(40, 9, 50, 600),
+        ];
+        let (five, week, points) = weekly(&events);
+        assert_eq!(five.unwrap().used_pct, 9);
+        assert_eq!(week.unwrap().used_pct, 23);
+        assert_eq!(points, [(10, 22.0), (30, 23.0)]);
     }
 
     #[test]
