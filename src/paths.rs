@@ -3,6 +3,27 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use etcetera::base_strategy::{BaseStrategy, Xdg};
 
+pub const NAME: &str = "kanidon";
+pub const OLD_NAME: &str = "kaninabe";
+
+pub fn var(key: &str) -> Option<String> {
+    var_from(key, |k| std::env::var(k).ok())
+}
+
+fn var_from(key: &str, get: impl Fn(&str) -> Option<String>) -> Option<String> {
+    get(&format!("KANIDON_{key}")).or_else(|| get(&format!("KANINABE_{key}")))
+}
+
+fn home(root: &Path) -> PathBuf {
+    let new = root.join(NAME);
+    let old = root.join(OLD_NAME);
+    if !new.exists() && old.exists() {
+        old
+    } else {
+        new
+    }
+}
+
 pub struct Paths {
     pub config_file: PathBuf,
     pub state_file: PathBuf,
@@ -30,9 +51,11 @@ impl Paths {
     }
 
     pub fn with_roots(config: &Path, state: &Path, data: &Path) -> Paths {
-        let config = config.join("kaninabe");
-        let state = state.join("kaninabe");
-        let data = data.join("kaninabe");
+        let config = home(config);
+        let state = home(state);
+        let data = home(data);
+        let name = state.file_name().unwrap_or_default().to_string_lossy();
+        let lock = state.join(format!("{name}.lock"));
         Paths {
             config_file: config.join("config.toml"),
             state_file: state.join("state.json"),
@@ -40,7 +63,7 @@ impl Paths {
             log_dir: state.join("log"),
             tmux_conf: state.join("tmux.conf"),
             claude_settings: state.join("claude-settings.json"),
-            lock_file: state.join("kaninabe.lock"),
+            lock_file: lock,
             global_dir: data.join("global"),
             worktrees_dir: data.join("worktrees"),
             history_file: state.join("history.jsonl"),
@@ -70,10 +93,38 @@ mod tests {
     #[test]
     fn with_roots_layout() {
         let p = Paths::with_roots(Path::new("/c"), Path::new("/s"), Path::new("/d"));
-        assert_eq!(p.config_file, Path::new("/c/kaninabe/config.toml"));
-        assert_eq!(p.state_file, Path::new("/s/kaninabe/state.json"));
-        assert_eq!(p.status_dir, Path::new("/s/kaninabe/status"));
-        assert_eq!(p.global_dir, Path::new("/d/kaninabe/global"));
-        assert_eq!(p.worktrees_dir, Path::new("/d/kaninabe/worktrees"));
+        assert_eq!(p.config_file, Path::new("/c/kanidon/config.toml"));
+        assert_eq!(p.state_file, Path::new("/s/kanidon/state.json"));
+        assert_eq!(p.status_dir, Path::new("/s/kanidon/status"));
+        assert_eq!(p.global_dir, Path::new("/d/kanidon/global"));
+        assert_eq!(p.worktrees_dir, Path::new("/d/kanidon/worktrees"));
+        assert_eq!(p.lock_file, Path::new("/s/kanidon/kanidon.lock"));
+    }
+
+    #[test]
+    fn folders_left_by_the_old_name_keep_being_used() {
+        let d = tempfile::tempdir().unwrap();
+        let (c, s, data) = (d.path().join("c"), d.path().join("s"), d.path().join("d"));
+        std::fs::create_dir_all(s.join("kaninabe")).unwrap();
+        std::fs::create_dir_all(data.join("kaninabe")).unwrap();
+        std::fs::create_dir_all(data.join("kanidon")).unwrap();
+        let p = Paths::with_roots(&c, &s, &data);
+        assert_eq!(p.config_file, c.join("kanidon/config.toml"));
+        assert_eq!(p.state_file, s.join("kaninabe/state.json"));
+        assert_eq!(p.lock_file, s.join("kaninabe/kaninabe.lock"));
+        assert_eq!(p.worktrees_dir, data.join("kanidon/worktrees"));
+    }
+
+    #[test]
+    fn env_vars_fall_back_to_the_old_prefix() {
+        let get = |k: &str| match k {
+            "KANIDON_ID" => Some("new".into()),
+            "KANIDON_RUN" | "KANINABE_RUN" => None,
+            k if k.starts_with("KANINABE_") => Some("old".into()),
+            _ => None,
+        };
+        assert_eq!(var_from("ID", get), Some("new".into()));
+        assert_eq!(var_from("STATUS_DIR", get), Some("old".into()));
+        assert_eq!(var_from("RUN", get), None);
     }
 }

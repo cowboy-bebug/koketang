@@ -623,7 +623,7 @@ impl Runtime {
                     let name = self.app.killed(id).map(|k| k.name.clone());
                     self.app.drop_record(id);
                     if let Some(name) = name {
-                        self.app.flash(format!("deleted {name} from kaninabe"));
+                        self.app.flash(format!("deleted {name} from kanidon"));
                     }
                 }
                 Err(e) => self

@@ -46,15 +46,15 @@ Panels stack in one column on narrow terminals. Panels that need the log say
   total changes.
 - `limits` (time, 5-hour and weekly percentage and reset time). The
   statusline writes it when either percentage changes.
-- `paused` and `killed` (time, session). kaninabe writes them.
+- `paused` and `killed` (time, session). kanidon writes them.
 
-The hook and statusline already run inside every session kaninabe starts, so
+The hook and statusline already run inside every session kanidon starts, so
 the log grows while the UI is closed. A failed write is ignored and never
 affects Claude. Reading skips lines that don't parse or carry an unknown
-version. kaninabe drops events older than 90 days on startup.
+version. kanidon drops events older than 90 days on startup.
 
-`metrics = false` in `config.toml` turns logging off. kaninabe passes
-`KANINABE_METRICS=0` to new sessions, and the dashboard says logging is off.
+`metrics = false` in `config.toml` turns logging off. kanidon passes
+`KANIDON_METRICS=0` to new sessions, and the dashboard says logging is off.
 
 ## Calculations
 

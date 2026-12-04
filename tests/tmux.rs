@@ -3,7 +3,7 @@ mod common;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use kaninabe::tmux::{self, Tmux};
+use kanidon::tmux::{self, Tmux};
 
 struct Guard {
     tmux: Tmux,
@@ -73,7 +73,7 @@ fn conf_has_exact_lines() {
     assert!(text.contains("ctrl-q detach"));
     assert!(text.contains("set -g mouse on\n"));
     assert!(text.contains("set -g status-style \"bg=yellow,fg=black\"\n"));
-    assert!(text.contains("set -g status-left \" kaninabe │ #[bold]#{@kn_label}"));
+    assert!(text.contains("set -g status-left \" kanidon │ #[bold]#{@kn_label}"));
     assert!(text.contains("shift-↑ scroll"));
 }
 
@@ -245,7 +245,7 @@ fn status_bar_names_the_session() {
         "=kn-ffff:0",
         "#{E:status-left}",
     ]);
-    assert!(left.contains("kaninabe"), "{left}");
+    assert!(left.contains("kanidon"), "{left}");
     assert!(left.contains("vet partner · consultation"), "{left}");
     assert!(!left.contains("shell"), "{left}");
     g.tmux.ensure_shell_window("kn-ffff", &g.cwd).unwrap();

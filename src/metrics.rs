@@ -60,7 +60,7 @@ pub fn path(dir: &Path) -> PathBuf {
 }
 
 pub fn enabled() -> bool {
-    std::env::var("KANINABE_METRICS").map_or(true, |v| v != "0")
+    crate::paths::var("METRICS").is_none_or(|v| v != "0")
 }
 
 pub fn append(dir: &Path, event: &Event) -> std::io::Result<()> {

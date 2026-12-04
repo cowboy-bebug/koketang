@@ -556,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    fn hook_prefers_kaninabe_id_over_claude_id() {
+    fn hook_prefers_kanidon_id_over_claude_id() {
         let dir = tempfile::tempdir().unwrap();
         run_hook(
             dir.path(),

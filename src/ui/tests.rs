@@ -188,7 +188,7 @@ fn home_shows_groups_and_footer() {
     assert!(s.contains("consultation"), "{s}");
     assert!(s.contains("◎ vet partner"), "{s}");
     assert!(s.contains("◎ 2 waiting"), "{s}");
-    assert!(lines[0].starts_with("┌ kaninabe "), "{}", lines[0]);
+    assert!(lines[0].starts_with("┌ kanidon "), "{}", lines[0]);
     assert!(lines[29].contains(HOME_FOOTER), "{}", lines[29]);
     let global = lines.iter().position(|l| l.contains("global")).unwrap();
     let consult = lines
@@ -302,7 +302,7 @@ fn long_names_truncate() {
 #[test]
 fn missing_worktree_shows_gone() {
     let mut app = fixture();
-    app.state.sessions[4].worktree = Some("/nonexistent/kaninabe/wt".into());
+    app.state.sessions[4].worktree = Some("/nonexistent/kanidon/wt".into());
     let lines = render(&app, 120, 30);
     let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
     assert!(row.contains("gone"), "{row}");
@@ -454,7 +454,7 @@ fn delete_dialog_stands_apart_from_the_kill_dialog() {
     let lines = render(&app, 120, 30);
     let s = screen(&lines);
     for want in [
-        "Deletes the record of permissions from kaninabe.",
+        "Deletes the record of permissions from kanidon.",
         "This can't be undone.",
         "Gone   name, repo, branch, cost, conversation link",
         "Kept   Claude's transcript, the all-time cost",
@@ -1019,7 +1019,7 @@ fn heading_selected_shows_group_summary() {
 fn palette_follows_the_mockups() {
     use ratatui::style::Color;
     let app = fixture();
-    assert_eq!(style_of(&app, 120, 30, "kaninabe").fg, Some(Color::Yellow));
+    assert_eq!(style_of(&app, 120, 30, "kanidon").fg, Some(Color::Yellow));
     let heading = style_of(&app, 120, 30, "consultation");
     assert_eq!(heading.fg, Some(Color::Cyan));
     assert!(
@@ -1218,21 +1218,21 @@ fn help_has_sections() {
 #[test]
 fn picker_lists_matches() {
     let mut app = fixture();
-    app.repos = vec!["/h/x/kaninabe".into(), "/h/notes".into()];
+    app.repos = vec!["/h/x/kanidon".into(), "/h/notes".into()];
     app.dialog = Some(Dialog::AddProject {
         input: LineInput::new("kan"),
         selected: 0,
     });
     let s = screen(&render(&app, 120, 30));
-    assert!(s.contains("~/x/kaninabe"), "{s}");
+    assert!(s.contains("~/x/kanidon"), "{s}");
     assert!(!s.contains("~/notes"), "{s}");
-    assert!(marked(&app, 120, 30, "~/x/kaninabe"));
+    assert!(marked(&app, 120, 30, "~/x/kanidon"));
 }
 
 #[test]
 fn picker_keeps_the_end_of_long_paths() {
     let mut app = fixture();
-    let deep = format!("/h/{}kaninabe-tail", "very-long-folder/".repeat(6));
+    let deep = format!("/h/{}kanidon-tail", "very-long-folder/".repeat(6));
     app.repos = vec![deep.into()];
     app.dialog = Some(Dialog::AddProject {
         input: LineInput::default(),
@@ -1240,7 +1240,7 @@ fn picker_keeps_the_end_of_long_paths() {
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("…"), "{s}");
-    assert!(s.contains("kaninabe-tail"), "{s}");
+    assert!(s.contains("kanidon-tail"), "{s}");
 }
 
 #[test]
@@ -1261,7 +1261,7 @@ fn header_shows_logo_counts_and_cost() {
     app.costs.insert(ids[1], 1.25);
     let lines = render(&app, 160, 30);
     let header = screen(&lines[..6]);
-    assert!(lines[0].starts_with("┌ kaninabe "), "{header}");
+    assert!(lines[0].starts_with("┌ kanidon "), "{header}");
     assert!(lines[5].starts_with('└'), "{header}");
     assert!(header.contains(r"|_\_\ \__,_|"), "{header}");
     assert!(header.contains("▀████████████████▀  | / /"), "{header}");
@@ -1348,7 +1348,7 @@ fn limit_bars_fill_by_tenths_and_share_the_limit_colour() {
 #[test]
 fn short_terminal_keeps_a_one_line_top() {
     let lines = render(&fixture(), 120, 16);
-    assert!(lines[0].starts_with(" kaninabe"), "{}", lines[0]);
+    assert!(lines[0].starts_with(" kanidon"), "{}", lines[0]);
     assert!(lines[0].contains("◎ 2 waiting"), "{}", lines[0]);
     assert!(lines[2].starts_with("┌ sessions"), "{}", lines[2]);
 }
@@ -1669,6 +1669,13 @@ fn waiting_sessions_pulse() {
         on.add_modifier.contains(Modifier::BOLD),
         off.add_modifier.contains(Modifier::BOLD)
     );
+}
+
+#[test]
+fn header_shows_the_wordmark() {
+    let lines = render(&fixture(), 160, 30);
+    assert!(lines[3].contains("| / / / _` |"), "{}", lines[3]);
+    assert!(lines[4].contains(r"\__,_| \___/ |_||_|"), "{}", lines[4]);
 }
 
 #[test]
@@ -2144,7 +2151,7 @@ fn dashboard_panels_wait_for_the_log() {
     let s = screen(&render(&app, 150, 40));
     for title in [
         "weekly limit",
-        "spend in kaninabe, last 14 days",
+        "spend in kanidon, last 14 days",
         "cost by project",
         "activity, last 3h",
         "context",
@@ -2310,7 +2317,7 @@ fn the_month_panel_tracks_spend_against_the_budget() {
     app.budget = Some(1000.0);
     let s = screen(&render(&app, 180, 44));
     for want in [
-        "this month in kaninabe",
+        "this month in kanidon",
         "$412 spent · $588 left of $1,000",
         "41%",
         "on pace for $3,193 by the 31st, over budget",

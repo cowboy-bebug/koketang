@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::{git, repo_with_remote};
-use kaninabe::config::{Config, ProjectConfig};
-use kaninabe::lifecycle::{self, Ctx};
-use kaninabe::paths::Paths;
-use kaninabe::state::{Group, Session, State};
-use kaninabe::status::{self, Activity, Status};
-use kaninabe::tmux::Tmux;
+use kanidon::config::{Config, ProjectConfig};
+use kanidon::lifecycle::{self, Ctx};
+use kanidon::paths::Paths;
+use kanidon::state::{Group, Session, State};
+use kanidon::status::{self, Activity, Status};
+use kanidon::tmux::Tmux;
 use uuid::Uuid;
 
 struct Env {
@@ -172,7 +172,7 @@ fn failed_setup_leaves_shell() {
         .ctx
         .tmux
         .capture(&name)
-        .map(|c| c.contains("kaninabe: setup failed"))
+        .map(|c| c.contains("kanidon: setup failed"))
         .unwrap_or(false)));
     std::thread::sleep(Duration::from_secs(1));
     assert!(live(&e, &created.session));
@@ -306,7 +306,7 @@ fn kill_keeps_unpushed_branch() {
     assert!(done.keep_branch);
     assert!(!wt.exists());
     assert!(!live(&e, &s));
-    assert!(kaninabe::git::branch_exists(&e.repo.work, "unpushed"));
+    assert!(kanidon::git::branch_exists(&e.repo.work, "unpushed"));
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn kill_deletes_clean_branch() {
     let plan = lifecycle::kill(&e.ctx, &s).unwrap();
     assert!(!plan.keep_branch);
     assert!(plan.uncommitted.is_empty());
-    assert!(!kaninabe::git::branch_exists(&e.repo.work, "clean"));
+    assert!(!kanidon::git::branch_exists(&e.repo.work, "clean"));
 }
 
 #[test]

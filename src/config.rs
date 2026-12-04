@@ -132,7 +132,7 @@ branch_prefix = "me/"
 
     #[test]
     fn missing_file_is_default() {
-        let c = Config::load(Path::new("/nonexistent/kaninabe/config.toml")).unwrap();
+        let c = Config::load(Path::new("/nonexistent/kanidon/config.toml")).unwrap();
         assert_eq!(c.branch_prefix, "");
         assert!(c.projects.is_empty());
     }

@@ -13,10 +13,10 @@ use crate::rows::{self, Glyph};
 pub const HEIGHT: u16 = 6;
 
 const LOGO: [&str; 4] = [
-    r" _                   _                 _          ",
-    r"| |__  __ _   _ _   (_)  _ _    __ _  | |__   ___ ",
-    r"| / / / _` | | ' \  | | | ' \  / _` | | '_ \ / -_)",
-    r"|_\_\ \__,_| |_||_| |_| |_||_| \__,_| |_.__/ \___|",
+    r" _                   _      _              ",
+    r"| |__  __ _   _ _   (_)  __| |  ___   _ _  ",
+    r"| / / / _` | | ' \  | | / _` | / _ \ | ' \ ",
+    r"|_\_\ \__,_| |_||_| |_| \__,_| \___/ |_||_|",
 ];
 
 const CRAB: [&str; 4] = [
@@ -204,7 +204,7 @@ fn info(app: &App) -> Vec<Line<'static>> {
 
 pub fn draw(f: &mut Frame, app: &App, area: Rect) {
     let title = Line::from(Span::styled(
-        format!(" kaninabe {} ", env!("CARGO_PKG_VERSION")),
+        format!(" kanidon {} ", env!("CARGO_PKG_VERSION")),
         logo(),
     ));
     let block = panel(title);
@@ -212,12 +212,12 @@ pub fn draw(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(block, area);
     let info = info(app);
     let info_w = info.iter().map(Line::width).max().unwrap_or(0) as u16 + 2;
-    let logo_w = LOGO[0].len() as u16;
+    let lines: Vec<Line> = LOGO.iter().map(|l| Line::styled(*l, logo())).collect();
+    let logo_w = lines.iter().map(Line::width).max().unwrap_or(0) as u16;
     let mut right_w = 0;
     if inner.width >= logo_w + 1 + info_w {
         right_w = logo_w + 1;
         let right = Rect::new(inner.right() - right_w, inner.y, logo_w, inner.height);
-        let lines: Vec<Line> = LOGO.iter().map(|l| Line::styled(*l, logo())).collect();
         f.render_widget(Paragraph::new(lines), right);
         if inner.width >= right_w + ICON_W + 2 + info_w {
             right_w += ICON_W + 2;

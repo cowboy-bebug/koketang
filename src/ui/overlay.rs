@@ -281,7 +281,7 @@ fn draw_delete(f: &mut Frame, size: Rect, name: &str, input: &LineInput) -> Opti
         Line::from(vec![
             Span::raw("Deletes the record of "),
             Span::styled(name.to_string(), bold()),
-            Span::raw(" from kaninabe."),
+            Span::raw(" from kanidon."),
         ]),
         Line::raw("This can't be undone."),
         Line::default(),

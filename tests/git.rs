@@ -1,7 +1,7 @@
 mod common;
 
 use common::{git, repo_with_remote, repo_without_remote};
-use kaninabe::git as kg;
+use kanidon::git as kg;
 
 #[test]
 fn base_prefers_origin_head() {

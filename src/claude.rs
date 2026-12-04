@@ -54,14 +54,14 @@ pub fn pane_command(
     metrics: bool,
 ) -> String {
     let env = format!(
-        "export KANINABE_ID={id} KANINABE_STATUS_DIR={} KANINABE_RUN=$${}; ",
+        "export KANIDON_ID={id} KANIDON_STATUS_DIR={} KANIDON_RUN=$${}; ",
         quote(&status_dir.to_string_lossy()),
-        if metrics { "" } else { " KANINABE_METRICS=0" }
+        if metrics { "" } else { " KANIDON_METRICS=0" }
     );
     match setup {
         None => format!("{env}exec {claude}"),
         Some(setup) => format!(
-            "{env}{setup} && exec {claude} || {{ echo; echo 'kaninabe: setup failed'; exec \"${{SHELL:-sh}}\"; }}"
+            "{env}{setup} && exec {claude} || {{ echo; echo 'kanidon: setup failed'; exec \"${{SHELL:-sh}}\"; }}"
         ),
     }
 }
@@ -182,10 +182,10 @@ mod tests {
     }
 
     #[test]
-    fn pane_exports_kaninabe_env() {
+    fn pane_exports_kanidon_env() {
         assert_eq!(
             pane_command(&id(), Path::new("/s/status dir"), None, "claude --x", true),
-            "export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR='/s/status dir' KANINABE_RUN=$$; exec claude --x"
+            "export KANIDON_ID=1a2b3c4d-0000-4000-8000-000000000000 KANIDON_STATUS_DIR='/s/status dir' KANIDON_RUN=$$; exec claude --x"
         );
     }
 
@@ -193,7 +193,7 @@ mod tests {
     fn pane_turns_metrics_off_when_asked() {
         assert_eq!(
             pane_command(&id(), Path::new("/s"), None, "claude --x", false),
-            "export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s KANINABE_RUN=$$ KANINABE_METRICS=0; exec claude --x"
+            "export KANIDON_ID=1a2b3c4d-0000-4000-8000-000000000000 KANIDON_STATUS_DIR=/s KANIDON_RUN=$$ KANIDON_METRICS=0; exec claude --x"
         );
     }
 
@@ -222,7 +222,7 @@ mod tests {
     fn pane_without_setup() {
         assert_eq!(
             pane_command(&id(), Path::new("/s"), None, "claude --x", true),
-            "export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s KANINABE_RUN=$$; exec claude --x"
+            "export KANIDON_ID=1a2b3c4d-0000-4000-8000-000000000000 KANIDON_STATUS_DIR=/s KANIDON_RUN=$$; exec claude --x"
         );
     }
 
@@ -236,7 +236,7 @@ mod tests {
                 "claude --x",
                 true
             ),
-            "export KANINABE_ID=1a2b3c4d-0000-4000-8000-000000000000 KANINABE_STATUS_DIR=/s KANINABE_RUN=$$; pnpm install && exec claude --x || { echo; echo 'kaninabe: setup failed'; exec \"${SHELL:-sh}\"; }"
+            "export KANIDON_ID=1a2b3c4d-0000-4000-8000-000000000000 KANIDON_STATUS_DIR=/s KANIDON_RUN=$$; pnpm install && exec claude --x || { echo; echo 'kanidon: setup failed'; exec \"${SHELL:-sh}\"; }"
         );
     }
 
@@ -244,7 +244,7 @@ mod tests {
     fn settings_file_shape() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("claude-settings.json");
-        write_hook_settings(&path, Path::new("/opt/kani nabe")).unwrap();
+        write_hook_settings(&path, Path::new("/opt/kani don")).unwrap();
         let v: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let hooks = &v["hooks"];
@@ -258,7 +258,7 @@ mod tests {
         ] {
             assert_eq!(hooks[e][0]["hooks"][0]["type"], "command", "{e}");
             assert_eq!(
-                hooks[e][0]["hooks"][0]["command"], "'/opt/kani nabe' hook",
+                hooks[e][0]["hooks"][0]["command"], "'/opt/kani don' hook",
                 "{e}"
             );
         }

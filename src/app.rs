@@ -1397,7 +1397,7 @@ mod tests {
     fn picker_app() -> App {
         let mut a = app();
         a.repos = vec![
-            "/h/x/kaninabe".into(),
+            "/h/x/kanidon".into(),
             "/h/code/app".into(),
             "/r/consultation".into(),
         ];
@@ -1416,7 +1416,7 @@ mod tests {
         let mut a = picker_app();
         assert_eq!(a.on_key(ch('A')), [Effect::ScanRepos]);
         assert_eq!(add_input(&a), "");
-        assert_eq!(a.picker_matches(""), ["~/code/app", "~/x/kaninabe"]);
+        assert_eq!(a.picker_matches(""), ["~/code/app", "~/x/kanidon"]);
     }
 
     #[test]
@@ -1426,7 +1426,7 @@ mod tests {
         a.on_key(key(KeyCode::Down));
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/x/kaninabe".into())]
+            [Effect::AddProject("/h/x/kanidon".into())]
         );
         let mut a = picker_app();
         a.on_key(ch('A'));
@@ -1441,7 +1441,7 @@ mod tests {
         type_text(&mut a, "kani");
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/x/kaninabe".into())]
+            [Effect::AddProject("/h/x/kanidon".into())]
         );
     }
 
@@ -1452,7 +1452,7 @@ mod tests {
         a.on_key(ctrl('j'));
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/x/kaninabe".into())]
+            [Effect::AddProject("/h/x/kanidon".into())]
         );
         let mut a = picker_app();
         a.on_key(ch('A'));
@@ -1471,7 +1471,7 @@ mod tests {
         a.on_key(ch('A'));
         type_text(&mut a, "kani");
         a.on_key(key(KeyCode::Tab));
-        assert_eq!(add_input(&a), "~/x/kaninabe");
+        assert_eq!(add_input(&a), "~/x/kanidon");
     }
 
     #[test]
@@ -1505,12 +1505,12 @@ mod tests {
     #[test]
     fn add_project_tab_completes() {
         let d = tempfile::tempdir().unwrap();
-        std::fs::create_dir(d.path().join("kaninabe")).unwrap();
+        std::fs::create_dir(d.path().join("kanidon")).unwrap();
         let mut a = App::new(State::default(), d.path().into(), d.path().into());
         a.on_key(ch('A'));
         type_text(&mut a, "~/kan");
         a.on_key(key(KeyCode::Tab));
-        assert_eq!(add_input(&a), "~/kaninabe/");
+        assert_eq!(add_input(&a), "~/kanidon/");
     }
 
     #[test]

@@ -7,7 +7,7 @@ pub const TMUX_CONF: &str = "set -g status on
 set -g status-position bottom
 set -g status-style \"bg=yellow,fg=black\"
 set -g status-left-length 120
-set -g status-left \" kaninabe │ #[bold]#{@kn_label}#[nobold]#{?#{==:#{window_index},1}, · shell,} \"
+set -g status-left \" kanidon │ #[bold]#{@kn_label}#[nobold]#{?#{==:#{window_index},1}, · shell,} \"
 set -g status-right \"shift-↑ scroll · ctrl-q detach \"
 set -g window-status-format \"\"
 set -g window-status-current-format \"\"
@@ -204,9 +204,22 @@ impl Tmux {
     }
 }
 
-pub fn socket_name(env: Option<String>) -> String {
-    env.filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "kaninabe".into())
+pub fn socket_name(env: Option<String>, running: impl Fn(&str) -> bool) -> String {
+    use crate::paths::{NAME, OLD_NAME};
+    if let Some(s) = env.filter(|s| !s.is_empty()) {
+        return s;
+    }
+    if !running(NAME) && running(OLD_NAME) {
+        return OLD_NAME.into();
+    }
+    NAME.into()
+}
+
+pub fn server_running(socket: &str) -> bool {
+    Command::new("tmux")
+        .args(["-L", socket, "list-sessions"])
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 pub fn means_no_server(stderr: &str) -> bool {
@@ -220,18 +233,28 @@ mod tests {
 
     #[test]
     fn socket_name_defaults_and_overrides() {
-        assert_eq!(socket_name(None), "kaninabe");
-        assert_eq!(socket_name(Some("".into())), "kaninabe");
-        assert_eq!(socket_name(Some("kn-sample".into())), "kn-sample");
+        let none = |_: &str| false;
+        assert_eq!(socket_name(None, none), "kanidon");
+        assert_eq!(socket_name(Some("".into()), none), "kanidon");
+        assert_eq!(socket_name(Some("kn-sample".into()), none), "kn-sample");
+    }
+
+    #[test]
+    fn sessions_on_the_old_socket_keep_it_in_use() {
+        let old = |s: &str| s == "kaninabe";
+        let both = |_: &str| true;
+        assert_eq!(socket_name(None, old), "kaninabe");
+        assert_eq!(socket_name(None, both), "kanidon");
+        assert_eq!(socket_name(Some("kn-sample".into()), old), "kn-sample");
     }
 
     #[test]
     fn only_missing_server_means_no_sessions() {
         assert!(means_no_server(
-            "no server running on /private/tmp/tmux-502/kaninabe\n"
+            "no server running on /private/tmp/tmux-502/kanidon\n"
         ));
         assert!(means_no_server(
-            "error connecting to /private/tmp/tmux-502/kaninabe (No such file or directory)\n"
+            "error connecting to /private/tmp/tmux-502/kanidon (No such file or directory)\n"
         ));
         assert!(!means_no_server(
             "protocol version mismatch (client 8, server 7)\n"

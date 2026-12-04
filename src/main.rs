@@ -4,13 +4,13 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context, Result};
-use kaninabe::claude::write_hook_settings;
-use kaninabe::config::Config;
-use kaninabe::lifecycle::{self, Ctx};
-use kaninabe::paths::Paths;
-use kaninabe::state::State;
-use kaninabe::tmux::{self, Tmux};
-use kaninabe::{cost, format, metrics, runtime};
+use kanidon::claude::write_hook_settings;
+use kanidon::config::Config;
+use kanidon::lifecycle::{self, Ctx};
+use kanidon::paths::{self, Paths};
+use kanidon::state::State;
+use kanidon::tmux::{self, Tmux};
+use kanidon::{cost, format, metrics, runtime};
 
 fn hook() -> ! {
     std::panic::set_hook(Box::new(|_| {}));
@@ -19,14 +19,14 @@ fn hook() -> ! {
         if std::io::stdin().read_to_string(&mut stdin).is_err() {
             return;
         }
-        let dir = match std::env::var_os("KANINABE_STATUS_DIR") {
+        let dir = match paths::var("STATUS_DIR") {
             Some(d) => std::path::PathBuf::from(d),
             None => match Paths::from_env() {
                 Ok(p) => p.status_dir,
                 Err(_) => return,
             },
         };
-        let id = std::env::var("KANINABE_ID").ok();
+        let id = paths::var("ID");
         metrics::record_hook(
             &dir,
             &stdin,
@@ -44,11 +44,8 @@ fn statusline() -> ! {
     let _ = std::io::stdin().read_to_end(&mut stdin);
     let text = String::from_utf8_lossy(&stdin).into_owned();
     let _ = std::panic::catch_unwind(|| {
-        if let (Some(dir), Ok(id)) = (
-            std::env::var_os("KANINABE_STATUS_DIR"),
-            std::env::var("KANINABE_ID"),
-        ) {
-            let run = std::env::var("KANINABE_RUN").unwrap_or_default();
+        if let (Some(dir), Some(id)) = (paths::var("STATUS_DIR"), paths::var("ID")) {
+            let run = paths::var("RUN").unwrap_or_default();
             let dir = std::path::Path::new(&dir);
             metrics::record_statusline(dir, &id, &run, &text, format::now(), metrics::enabled());
         }
@@ -100,23 +97,23 @@ fn lock(paths: &Paths) -> Result<Option<File>> {
 
 fn start() -> Result<ExitCode> {
     if !tmux::available() {
-        eprintln!("kaninabe needs tmux");
+        eprintln!("kanidon needs tmux");
         return Ok(ExitCode::FAILURE);
     }
     if !git_available() {
-        eprintln!("kaninabe needs git");
+        eprintln!("kanidon needs git");
         return Ok(ExitCode::FAILURE);
     }
     let paths = Paths::from_env()?;
     paths.ensure_dirs()?;
     let Some(_lock) = lock(&paths)? else {
-        eprintln!("kaninabe is already running");
+        eprintln!("kanidon is already running");
         return Ok(ExitCode::FAILURE);
     };
     let log = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(paths.log_dir.join("kaninabe.log"))?;
+        .open(paths.log_dir.join("kanidon.log"))?;
     let _ = simplelog::WriteLogger::init(log::LevelFilter::Info, simplelog::Config::default(), log);
 
     let config = Config::load(&paths.config_file)?;
@@ -128,7 +125,7 @@ fn start() -> Result<ExitCode> {
         .map(Into::into)
         .context("HOME is not set")?;
     let tmux = Tmux {
-        socket: tmux::socket_name(std::env::var("KANINABE_SOCKET").ok()),
+        socket: tmux::socket_name(paths::var("SOCKET"), tmux::server_running),
         conf: paths.tmux_conf.clone(),
     };
     tmux.write_conf()?;
@@ -163,7 +160,7 @@ fn main() -> ExitCode {
     match start() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("kaninabe: {e:#}");
+            eprintln!("kanidon: {e:#}");
             ExitCode::FAILURE
         }
     }

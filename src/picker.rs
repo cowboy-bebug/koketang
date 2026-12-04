@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn rank_prefers_tight_matches() {
-        let paths: Vec<String> = ["~/k/a/n", "~/notes/kanban-board", "~/x/kaninabe", "~/zzz"]
+        let paths: Vec<String> = ["~/k/a/n", "~/notes/kanban-board", "~/x/kanidon", "~/zzz"]
             .iter()
             .map(|s| s.to_string())
             .collect();
@@ -167,8 +167,8 @@ mod tests {
 
     #[test]
     fn score_reports_positions() {
-        let (_, pos) = score("kn", "~/x/kaninabe").unwrap();
+        let (_, pos) = score("kn", "~/x/kanidon").unwrap();
         assert_eq!(pos, [4, 6]);
-        assert!(score("q", "~/x/kaninabe").is_none());
+        assert!(score("q", "~/x/kanidon").is_none());
     }
 }
