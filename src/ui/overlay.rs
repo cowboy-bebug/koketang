@@ -11,77 +11,90 @@ use unicode_width::UnicodeWidthStr;
 use super::{WAITING, bold, dim, key, key_hints, pad};
 use crate::app::{App, Dialog, PICKER_ROWS};
 use crate::input::LineInput;
+use crate::keys::{self, Action};
 use crate::picker;
 use crate::rows::group_label;
 use crate::state::Group;
 
-type Section = (&'static str, &'static [(&'static str, &'static str)]);
+type Rows = Vec<(String, &'static str)>;
+type Section = (&'static str, Rows);
 
-const LEFT: [Section; 2] = [
-    (
-        "Navigate",
-        &[
-            ("j k ↑ ↓", "move (k at top: tabs)"),
-            ("enter l", "attach"),
-            ("tab", "fold project, or git view"),
-            ("gg G", "jump to top or bottom"),
-            ("/", "filter sessions"),
-            ("shift-tab", "switch tabs, or 1 2 3"),
-            ("h l enter", "sort, on a table header"),
-            ("esc", "close dialog, clear filter"),
-        ],
-    ),
-    (
-        "Sessions",
-        &[
-            ("n", "new session"),
-            ("r", "rename"),
-            ("M-jk M-↑↓", "move up or down"),
-            ("s", "shell in its folder"),
-            ("v", "full diff against the base"),
-            ("p", "pause or resume"),
-            ("R", "restart Claude"),
-            ("x", "kill"),
-            ("ctrl-q", "detach, or back to last"),
-        ],
-    ),
-];
+fn rows(fixed: &[(&str, &'static str)]) -> Rows {
+    fixed.iter().map(|(k, d)| (k.to_string(), *d)).collect()
+}
 
-const RIGHT: [Section; 4] = [
-    (
-        "Projects",
-        &[
-            ("A", "add a project"),
-            ("M-jk M-↑↓", "move a project"),
-            ("D", "remove an empty project"),
-        ],
-    ),
-    (
-        "Git view",
-        &[
-            ("tab", "fold a section, or close"),
-            ("J K", "scroll the detail"),
-            ("enter", "open in your pager"),
-        ],
-    ),
-    (
-        "Killed",
-        &[
-            ("tab", "show the conversation"),
-            ("x", "delete forever"),
-            ("j k J K", "scroll it, by 1 or 10"),
-        ],
-    ),
-    (
-        "General",
-        &[
-            ("?", "this help"),
-            ("shift ↑ ↓", "scroll (inside a session)"),
-            ("Q", "quit (sessions keep going)"),
-            ("ctrl-c", "quit right away"),
-        ],
-    ),
-];
+fn table(section: keys::Section, extra: &[(&str, &'static str)]) -> Rows {
+    keys::help(section).chain(rows(extra)).collect()
+}
+
+fn left() -> [Section; 2] {
+    [
+        (
+            "Navigate",
+            rows(&[
+                ("j k ↑ ↓", "move (k at top: tabs)"),
+                ("enter l", "attach"),
+                ("tab", "fold project, or git view"),
+                ("gg G", "jump to top or bottom"),
+            ])
+            .into_iter()
+            .chain(table(
+                keys::Section::Navigate,
+                &[
+                    ("shift-tab", "switch tabs, or 1 2 3"),
+                    ("h l enter", "sort, on a table header"),
+                    ("esc", "close dialog, clear filter"),
+                ],
+            ))
+            .collect(),
+        ),
+        (
+            "Sessions",
+            table(
+                keys::Section::Sessions,
+                &[
+                    ("M-jk M-↑↓", "move up or down"),
+                    ("ctrl-q", "detach, or back to last"),
+                ],
+            ),
+        ),
+    ]
+}
+
+fn right() -> [Section; 4] {
+    [
+        (
+            "Projects",
+            table(keys::Section::Projects, &[("M-jk M-↑↓", "move a project")]),
+        ),
+        (
+            "Git view",
+            rows(&[
+                ("tab", "fold a section, or close"),
+                ("J K", "scroll the detail"),
+                ("enter", "open in your pager"),
+            ]),
+        ),
+        (
+            "Killed",
+            vec![
+                ("tab".to_string(), "show the conversation"),
+                (keys::label(Action::Kill), "delete forever"),
+                ("j k J K".to_string(), "scroll it, by 1 or 10"),
+            ],
+        ),
+        (
+            "General",
+            table(
+                keys::Section::General,
+                &[
+                    ("shift ↑ ↓", "scroll (inside a session)"),
+                    ("ctrl-c", "quit right away"),
+                ],
+            ),
+        ),
+    ]
+}
 
 const KEY_W: usize = 10;
 const DESC_W: usize = 26;
@@ -108,8 +121,8 @@ fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {
 
 fn draw_help(f: &mut Frame, size: Rect) -> Option<Rect> {
     let col_w = KEY_W + DESC_W;
-    let left = section_lines(&LEFT);
-    let right = section_lines(&RIGHT);
+    let left = section_lines(&left());
+    let right = section_lines(&right());
     let two = size.width as usize >= col_w * 2 + 3 + 4;
     let lines: Vec<Line<'static>> = if two {
         (0..left.len().max(right.len()))

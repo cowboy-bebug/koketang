@@ -1177,6 +1177,17 @@ fn totals_include_cost() {
 }
 
 #[test]
+fn help_lists_every_key_binding() {
+    let mut app = fixture();
+    app.dialog = Some(Dialog::Help);
+    let s = screen(&render(&app, 120, 40));
+    for b in crate::keys::BINDINGS {
+        let row = format!("{:<10}{}", b.key, b.help);
+        assert!(s.contains(&row), "{row}\n{s}");
+    }
+}
+
+#[test]
 fn help_has_sections() {
     let mut app = fixture();
     app.dialog = Some(Dialog::Help);

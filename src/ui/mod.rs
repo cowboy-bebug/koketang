@@ -388,9 +388,18 @@ pub fn key_hints(pairs: &[(&str, &str)]) -> Line<'static> {
 }
 
 fn footer(f: &mut Frame, app: &App, area: Rect) {
+    use crate::keys::{Action, label};
+    let [new, rename, filter, help, kill] = [
+        Action::New,
+        Action::Rename,
+        Action::Filter,
+        Action::Help,
+        Action::Kill,
+    ]
+    .map(label);
     let line = if app.filter_editing {
         Line::from(vec![
-            Span::styled("  /", key()),
+            Span::styled(format!("  {filter}"), key()),
             Span::raw(format!("{}   ", app.filter_text())),
             Span::styled("C-j C-k", key()),
             Span::raw(" move  "),
@@ -433,16 +442,16 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
         match app.screen {
             Screen::Home => key_hints(&[
                 ("enter", "attach"),
-                ("n", "new"),
-                ("r", "rename"),
-                ("/", "filter"),
-                ("?", "help"),
+                (&new, "new"),
+                (&rename, "rename"),
+                (&filter, "filter"),
+                (&help, "help"),
             ]),
             Screen::Dashboard => {
-                key_hints(&[("enter", "attach the longest waiting"), ("?", "help")])
+                key_hints(&[("enter", "attach the longest waiting"), (&help, "help")])
             }
             Screen::Sessions if app.view == View::Live => {
-                key_hints(&[("enter", "attach"), ("/", "filter"), ("?", "help")])
+                key_hints(&[("enter", "attach"), (&filter, "filter"), (&help, "help")])
             }
             Screen::Sessions if app.convo.is_some() => key_hints(&[
                 ("j k", "scroll"),
@@ -452,9 +461,9 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
             ]),
             Screen::Sessions => key_hints(&[
                 ("tab", "conversation"),
-                ("x", "delete"),
-                ("/", "filter"),
-                ("?", "help"),
+                (&kill, "delete"),
+                (&filter, "filter"),
+                (&help, "help"),
             ]),
         }
     };

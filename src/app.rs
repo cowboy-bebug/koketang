@@ -8,6 +8,7 @@ use crate::config::expand_tilde;
 use crate::format::now;
 use crate::git_view::{self, GitRow, GitView};
 use crate::input::{LineInput, complete_path};
+use crate::keys::{self, Action};
 use crate::lifecycle::KillPlan;
 use crate::picker;
 
@@ -526,7 +527,9 @@ impl App {
                     .into_iter()
                     .collect()
             }
-            KeyCode::Char('Q') | KeyCode::Char('?') => self.list_key(key, ctrl),
+            KeyCode::Char(c) if matches!(keys::action(c), Some(Action::Quit | Action::Help)) => {
+                self.list_key(key, ctrl)
+            }
             _ => vec![],
         }
     }
@@ -1051,44 +1054,137 @@ impl App {
         let busy = session
             .as_ref()
             .is_some_and(|s| self.creating.contains(&s.id));
-        let guarded = !ctrl
-            && matches!(
-                key.code,
-                KeyCode::Char('x') | KeyCode::Char('p') | KeyCode::Char('R')
-            );
+        let action = match key.code {
+            KeyCode::Char(c) if !ctrl => keys::action(c),
+            _ => None,
+        };
+        let guarded = matches!(action, Some(Action::Kill | Action::Pause | Action::Restart));
         if busy && guarded {
             self.flash("still busy, try again in a moment");
             return out;
         }
-        if !ctrl && key.code == KeyCode::Char('Q') && !self.creating.is_empty() {
+        if action == Some(Action::Quit) && !self.creating.is_empty() {
             self.flash("sessions are still starting or stopping");
+            return out;
+        }
+        if let Some(action) = action {
+            match action {
+                Action::Kill => {
+                    if let Some(s) = &session {
+                        out.push(Effect::PrepareKill(s.id));
+                    } else if let Some(id) = self.selected_killed().filter(|_| on_rows) {
+                        self.dialog = Some(Dialog::DeleteRecord {
+                            id,
+                            input: LineInput::default(),
+                        });
+                    }
+                }
+                Action::RemoveProject => {
+                    let group = heading
+                        .clone()
+                        .or_else(|| session.as_ref().map(|s| s.group.clone()));
+                    match group {
+                        Some(Group::Project(p)) => match self.state.remove_project(&p) {
+                            Ok(()) => out.push(Effect::Save),
+                            Err(_) => self.flash(format!(
+                                "project has sessions, kill them with {} first",
+                                keys::label(Action::Kill)
+                            )),
+                        },
+                        Some(Group::Global) => self.flash("global sessions aren't a project"),
+                        None => {}
+                    }
+                }
+                Action::New => {
+                    let group = match (&heading, &session) {
+                        _ if !home => Group::Global,
+                        (Some(g @ Group::Project(_)), _) => g.clone(),
+                        (_, Some(s)) => s.group.clone(),
+                        _ => Group::Global,
+                    };
+                    self.dialog = Some(Dialog::NewSession {
+                        group,
+                        input: LineInput::default(),
+                    });
+                }
+                Action::AddProject => {
+                    self.dialog = Some(Dialog::AddProject {
+                        input: LineInput::default(),
+                        selected: 0,
+                    });
+                    self.scanning = true;
+                    out.push(Effect::ScanRepos);
+                }
+                Action::Rename => {
+                    if let Some(s) = &session {
+                        self.dialog = Some(Dialog::Rename {
+                            id: s.id,
+                            input: LineInput::new(s.name.clone()),
+                        });
+                    }
+                }
+                Action::Restart => {
+                    if let Some(s) = &session {
+                        if s.paused {
+                            out.push(Effect::Resume(s.id));
+                        } else {
+                            let busy = matches!(
+                                rows::glyph(s, self.statuses.get(&s.id)),
+                                rows::Glyph::Running | rows::Glyph::Waiting
+                            );
+                            let t = crate::format::now();
+                            let armed = self.restart_armed.take().is_some_and(|(id, at)| {
+                                id == s.id && t - at < RESTART_CONFIRM_SECS
+                            });
+                            if busy && !armed {
+                                self.restart_armed = Some((s.id, t));
+                                self.flash(format!(
+                                    "Claude is busy, press {} again to restart anyway",
+                                    keys::label(Action::Restart)
+                                ));
+                            } else {
+                                out.push(Effect::Restart(s.id));
+                            }
+                        }
+                    }
+                }
+                Action::Pause => {
+                    if let Some(s) = &session {
+                        out.push(if s.paused {
+                            Effect::Resume(s.id)
+                        } else {
+                            Effect::Pause(s.id)
+                        });
+                    }
+                }
+                Action::Shell => {
+                    if let Some(s) = &session {
+                        if s.paused {
+                            out.push(Effect::Resume(s.id));
+                        }
+                        out.push(Effect::Shell(s.id));
+                        self.last_attached = Some(Effect::Shell(s.id));
+                    }
+                }
+                Action::Diff => match &session {
+                    Some(s) if s.group == Group::Global => {
+                        self.flash("global sessions have no diff")
+                    }
+                    Some(s) => out.push(Effect::Diff(s.id)),
+                    None => {}
+                },
+                Action::Filter => {
+                    self.filter = Some(self.filter.take().unwrap_or_default());
+                    self.filter_editing = true;
+                }
+                Action::Help => self.dialog = Some(Dialog::Help),
+                Action::Quit => out.push(Effect::Quit),
+            }
+            self.sync_selection();
             return out;
         }
         match key.code {
             _ if ctrl => {}
-            KeyCode::Char('x') => {
-                if let Some(s) = &session {
-                    out.push(Effect::PrepareKill(s.id));
-                } else if let Some(id) = self.selected_killed().filter(|_| on_rows) {
-                    self.dialog = Some(Dialog::DeleteRecord {
-                        id,
-                        input: LineInput::default(),
-                    });
-                }
-            }
-            KeyCode::Char('D') => {
-                let group = heading
-                    .clone()
-                    .or_else(|| session.as_ref().map(|s| s.group.clone()));
-                match group {
-                    Some(Group::Project(p)) => match self.state.remove_project(&p) {
-                        Ok(()) => out.push(Effect::Save),
-                        Err(_) => self.flash("project has sessions, kill them with x first"),
-                    },
-                    Some(Group::Global) => self.flash("global sessions aren't a project"),
-                    None => {}
-                }
-            }
             KeyCode::Char('j') | KeyCode::Down => self.move_cursor(1),
             KeyCode::Char('k') | KeyCode::Up => self.move_cursor(-1),
             KeyCode::Enter | KeyCode::Char('l') => {
@@ -1124,93 +1220,15 @@ impl App {
             },
             KeyCode::Char('g') => self.pending_g = true,
             KeyCode::Char('G') => self.jump(true),
-            KeyCode::Char('n') => {
-                let group = match (&heading, &session) {
-                    _ if !home => Group::Global,
-                    (Some(g @ Group::Project(_)), _) => g.clone(),
-                    (_, Some(s)) => s.group.clone(),
-                    _ => Group::Global,
-                };
-                self.dialog = Some(Dialog::NewSession {
-                    group,
-                    input: LineInput::default(),
-                });
-            }
-            KeyCode::Char('A') => {
-                self.dialog = Some(Dialog::AddProject {
-                    input: LineInput::default(),
-                    selected: 0,
-                });
-                self.scanning = true;
-                out.push(Effect::ScanRepos);
-            }
-            KeyCode::Char('r') => {
-                if let Some(s) = &session {
-                    self.dialog = Some(Dialog::Rename {
-                        id: s.id,
-                        input: LineInput::new(s.name.clone()),
-                    });
-                }
-            }
-            KeyCode::Char('R') => {
-                if let Some(s) = &session {
-                    if s.paused {
-                        out.push(Effect::Resume(s.id));
-                    } else {
-                        let busy = matches!(
-                            rows::glyph(s, self.statuses.get(&s.id)),
-                            rows::Glyph::Running | rows::Glyph::Waiting
-                        );
-                        let t = crate::format::now();
-                        let armed = self
-                            .restart_armed
-                            .take()
-                            .is_some_and(|(id, at)| id == s.id && t - at < RESTART_CONFIRM_SECS);
-                        if busy && !armed {
-                            self.restart_armed = Some((s.id, t));
-                            self.flash("Claude is busy, press R again to restart anyway");
-                        } else {
-                            out.push(Effect::Restart(s.id));
-                        }
-                    }
-                }
-            }
-            KeyCode::Char('p') => {
-                if let Some(s) = &session {
-                    out.push(if s.paused {
-                        Effect::Resume(s.id)
-                    } else {
-                        Effect::Pause(s.id)
-                    });
-                }
-            }
-            KeyCode::Char('s') => {
-                if let Some(s) = &session {
-                    if s.paused {
-                        out.push(Effect::Resume(s.id));
-                    }
-                    out.push(Effect::Shell(s.id));
-                    self.last_attached = Some(Effect::Shell(s.id));
-                }
-            }
-            KeyCode::Char('v') => match &session {
-                Some(s) if s.group == Group::Global => self.flash("global sessions have no diff"),
-                Some(s) => out.push(Effect::Diff(s.id)),
-                None => {}
-            },
             KeyCode::Char(c @ '1'..='9') => {
                 if let Some((screen, _)) = TABS.get(c as usize - '1' as usize) {
                     self.screen = *screen;
                     self.unfocus();
                 }
             }
-            KeyCode::Char('/') => {
-                self.filter = Some(self.filter.take().unwrap_or_default());
-                self.filter_editing = true;
+            KeyCode::Char('q') => {
+                self.flash(format!("press {} to quit", keys::label(Action::Quit)))
             }
-            KeyCode::Char('?') => self.dialog = Some(Dialog::Help),
-            KeyCode::Char('Q') => out.push(Effect::Quit),
-            KeyCode::Char('q') => self.flash("press Q to quit"),
             KeyCode::Esc => self.filter = None,
             _ => {}
         }
