@@ -54,14 +54,14 @@ pub fn pane_command(
     metrics: bool,
 ) -> String {
     let env = format!(
-        "export KANIDON_ID={id} KANIDON_STATUS_DIR={} KANIDON_RUN=$${}; ",
+        "export KOKETANG_ID={id} KOKETANG_STATUS_DIR={} KOKETANG_RUN=$${}; ",
         quote(&status_dir.to_string_lossy()),
-        if metrics { "" } else { " KANIDON_METRICS=0" }
+        if metrics { "" } else { " KOKETANG_METRICS=0" }
     );
     match setup {
         None => format!("{env}exec {claude}"),
         Some(setup) => format!(
-            "{env}{setup} && exec {claude} || {{ echo; echo 'kanidon: setup failed'; exec \"${{SHELL:-sh}}\"; }}"
+            "{env}{setup} && exec {claude} || {{ echo; echo 'koketang: setup failed'; exec \"${{SHELL:-sh}}\"; }}"
         ),
     }
 }
@@ -182,10 +182,10 @@ mod tests {
     }
 
     #[test]
-    fn pane_exports_kanidon_env() {
+    fn pane_exports_koketang_env() {
         assert_eq!(
             pane_command(&id(), Path::new("/s/status dir"), None, "claude --x", true),
-            "export KANIDON_ID=1a2b3c4d-0000-4000-8000-000000000000 KANIDON_STATUS_DIR='/s/status dir' KANIDON_RUN=$$; exec claude --x"
+            "export KOKETANG_ID=1a2b3c4d-0000-4000-8000-000000000000 KOKETANG_STATUS_DIR='/s/status dir' KOKETANG_RUN=$$; exec claude --x"
         );
     }
 
@@ -193,7 +193,7 @@ mod tests {
     fn pane_turns_metrics_off_when_asked() {
         assert_eq!(
             pane_command(&id(), Path::new("/s"), None, "claude --x", false),
-            "export KANIDON_ID=1a2b3c4d-0000-4000-8000-000000000000 KANIDON_STATUS_DIR=/s KANIDON_RUN=$$ KANIDON_METRICS=0; exec claude --x"
+            "export KOKETANG_ID=1a2b3c4d-0000-4000-8000-000000000000 KOKETANG_STATUS_DIR=/s KOKETANG_RUN=$$ KOKETANG_METRICS=0; exec claude --x"
         );
     }
 
@@ -222,7 +222,7 @@ mod tests {
     fn pane_without_setup() {
         assert_eq!(
             pane_command(&id(), Path::new("/s"), None, "claude --x", true),
-            "export KANIDON_ID=1a2b3c4d-0000-4000-8000-000000000000 KANIDON_STATUS_DIR=/s KANIDON_RUN=$$; exec claude --x"
+            "export KOKETANG_ID=1a2b3c4d-0000-4000-8000-000000000000 KOKETANG_STATUS_DIR=/s KOKETANG_RUN=$$; exec claude --x"
         );
     }
 
@@ -236,7 +236,7 @@ mod tests {
                 "claude --x",
                 true
             ),
-            "export KANIDON_ID=1a2b3c4d-0000-4000-8000-000000000000 KANIDON_STATUS_DIR=/s KANIDON_RUN=$$; pnpm install && exec claude --x || { echo; echo 'kanidon: setup failed'; exec \"${SHELL:-sh}\"; }"
+            "export KOKETANG_ID=1a2b3c4d-0000-4000-8000-000000000000 KOKETANG_STATUS_DIR=/s KOKETANG_RUN=$$; pnpm install && exec claude --x || { echo; echo 'koketang: setup failed'; exec \"${SHELL:-sh}\"; }"
         );
     }
 
@@ -270,10 +270,10 @@ mod tests {
     fn settings_include_statusline() {
         let d = tempfile::tempdir().unwrap();
         let path = d.path().join("s.json");
-        write_hook_settings(&path, Path::new("/bin/kn")).unwrap();
+        write_hook_settings(&path, Path::new("/bin/kkt")).unwrap();
         let v: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["statusLine"]["type"], "command");
-        assert_eq!(v["statusLine"]["command"], "/bin/kn statusline");
+        assert_eq!(v["statusLine"]["command"], "/bin/kkt statusline");
     }
 }

@@ -35,7 +35,7 @@ pub struct State {
 
 impl Session {
     pub fn tmux_name(&self) -> String {
-        format!("kn-{}", crate::slug::short_id(&self.id))
+        format!("kkt-{}", crate::slug::short_id(&self.id))
     }
 }
 
@@ -247,6 +247,6 @@ mod tests {
     fn tmux_name_from_uuid() {
         let mut s = session("a", Group::Global);
         s.id = Uuid::parse_str("1a2b3c4d-0000-4000-8000-000000000000").unwrap();
-        assert_eq!(s.tmux_name(), "kn-1a2b3c4d");
+        assert_eq!(s.tmux_name(), "kkt-1a2b3c4d");
     }
 }

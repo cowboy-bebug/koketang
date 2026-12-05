@@ -112,7 +112,7 @@ fn ordinal(d: i8) -> String {
 }
 
 fn draw_month(f: &mut Frame, app: &App, area: Rect) {
-    let block = panel(titled("this month in kanidon", None));
+    let block = panel(titled("this month in koketang", None));
     let inner = block.inner(area);
     f.render_widget(block, area);
     if let Some(n) = waiting_note(app) {
@@ -436,7 +436,7 @@ fn draw_limits(f: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_spend(f: &mut Frame, app: &App, area: Rect) {
-    let block = panel(titled("spend in kanidon, last 14 days", None));
+    let block = panel(titled("spend in koketang, last 14 days", None));
     let inner = block.inner(area);
     f.render_widget(block, area);
     if let Some(n) = waiting_note(app) {

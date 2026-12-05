@@ -3,7 +3,7 @@ mod common;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use kanidon::tmux::{self, Tmux};
+use koketang::tmux::{self, Tmux};
 
 struct Guard {
     tmux: Tmux,
@@ -21,7 +21,7 @@ fn setup() -> Guard {
     let dir = tempfile::tempdir().unwrap();
     let tmux = Tmux {
         socket: format!(
-            "kn-test-{}",
+            "kkt-test-{}",
             &uuid::Uuid::new_v4().simple().to_string()[..12]
         ),
         conf: dir.path().join("tmux.conf"),
@@ -73,7 +73,7 @@ fn conf_has_exact_lines() {
     assert!(text.contains("ctrl-q detach"));
     assert!(text.contains("set -g mouse on\n"));
     assert!(text.contains("set -g status-style \"bg=yellow,fg=black\"\n"));
-    assert!(text.contains("set -g status-left \" kanidon │ #[bold]#{@kn_label}"));
+    assert!(text.contains("set -g status-left \" koketang │ #[bold]#{@kkt_label}"));
     assert!(text.contains("shift-↑ scroll"));
 }
 
@@ -81,40 +81,40 @@ fn conf_has_exact_lines() {
 fn session_roundtrip() {
     let g = setup();
     g.tmux
-        .new_session("kn-aaaa", &g.cwd, "printf 'hi\\n'; sleep 30")
+        .new_session("kkt-aaaa", &g.cwd, "printf 'hi\\n'; sleep 30")
         .unwrap();
     assert!(
         g.tmux
             .live_sessions()
             .unwrap()
-            .contains(&"kn-aaaa".to_string())
+            .contains(&"kkt-aaaa".to_string())
     );
     assert!(wait_for(|| g
         .tmux
-        .capture("kn-aaaa")
+        .capture("kkt-aaaa")
         .unwrap()
         .contains("hi")));
-    g.tmux.kill_session("kn-aaaa").unwrap();
+    g.tmux.kill_session("kkt-aaaa").unwrap();
     assert!(
         !g.tmux
             .live_sessions()
             .unwrap()
-            .contains(&"kn-aaaa".to_string())
+            .contains(&"kkt-aaaa".to_string())
     );
-    g.tmux.kill_session("kn-aaaa").unwrap();
+    g.tmux.kill_session("kkt-aaaa").unwrap();
 }
 
 #[test]
 fn exact_name_matching() {
     let g = setup();
-    g.tmux.new_session("kn-aaaa1", &g.cwd, "sleep 30").unwrap();
-    assert!(g.tmux.capture("kn-aaaa").is_err());
-    g.tmux.kill_session("kn-aaaa").unwrap();
+    g.tmux.new_session("kkt-aaaa1", &g.cwd, "sleep 30").unwrap();
+    assert!(g.tmux.capture("kkt-aaaa").is_err());
+    g.tmux.kill_session("kkt-aaaa").unwrap();
     assert!(
         g.tmux
             .live_sessions()
             .unwrap()
-            .contains(&"kn-aaaa1".to_string())
+            .contains(&"kkt-aaaa1".to_string())
     );
 }
 
@@ -129,14 +129,14 @@ fn capture_keeps_colour() {
     let g = setup();
     g.tmux
         .new_session(
-            "kn-bbbb",
+            "kkt-bbbb",
             &g.cwd,
             "printf '\\033[31mred\\033[0m\\n'; sleep 30",
         )
         .unwrap();
     assert!(wait_for(|| g
         .tmux
-        .capture("kn-bbbb")
+        .capture("kkt-bbbb")
         .unwrap()
         .contains("\u{1b}[31m")));
 }
@@ -144,8 +144,8 @@ fn capture_keeps_colour() {
 #[test]
 fn resize_sets_window_size() {
     let g = setup();
-    g.tmux.new_session("kn-cccc", &g.cwd, "sleep 30").unwrap();
-    g.tmux.resize("kn-cccc", 80, 20).unwrap();
+    g.tmux.new_session("kkt-cccc", &g.cwd, "sleep 30").unwrap();
+    g.tmux.resize("kkt-cccc", 80, 20).unwrap();
     let out = std::process::Command::new("tmux")
         .args([
             "-L",
@@ -153,7 +153,7 @@ fn resize_sets_window_size() {
             "display-message",
             "-p",
             "-t",
-            "=kn-cccc:0",
+            "=kkt-cccc:0",
             "#{window_width}x#{window_height}",
         ])
         .output()
@@ -164,10 +164,10 @@ fn resize_sets_window_size() {
 #[test]
 fn shell_window_created_once() {
     let g = setup();
-    g.tmux.new_session("kn-dddd", &g.cwd, "sleep 30").unwrap();
-    g.tmux.ensure_shell_window("kn-dddd", &g.cwd).unwrap();
-    g.tmux.ensure_shell_window("kn-dddd", &g.cwd).unwrap();
-    assert_eq!(windows(&g, "kn-dddd"), 2);
+    g.tmux.new_session("kkt-dddd", &g.cwd, "sleep 30").unwrap();
+    g.tmux.ensure_shell_window("kkt-dddd", &g.cwd).unwrap();
+    g.tmux.ensure_shell_window("kkt-dddd", &g.cwd).unwrap();
+    assert_eq!(windows(&g, "kkt-dddd"), 2);
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn attach_command_shape() {
         socket: "s".into(),
         conf: PathBuf::from("/c/tmux.conf"),
     };
-    let cmd = t.attach_command("kn-aaaa", 1, "vet partner · consultation");
+    let cmd = t.attach_command("kkt-aaaa", 1, "vet partner · consultation");
     assert_eq!(cmd.get_program(), "tmux");
     let args: Vec<_> = cmd
         .get_args()
@@ -192,23 +192,23 @@ fn attach_command_shape() {
             "set-option",
             "-w",
             "-t",
-            "=kn-aaaa:0",
+            "=kkt-aaaa:0",
             "window-size",
             "latest",
             ";",
             "set-option",
             "-t",
-            "=kn-aaaa:",
-            "@kn_label",
+            "=kkt-aaaa:",
+            "@kkt_label",
             "vet partner · consultation",
             ";",
             "select-window",
             "-t",
-            "=kn-aaaa:1",
+            "=kkt-aaaa:1",
             ";",
             "attach-session",
             "-t",
-            "=kn-aaaa"
+            "=kkt-aaaa"
         ]
     );
     assert!(cmd.get_envs().any(|(k, v)| k == "TMUX" && v.is_none()));
@@ -222,7 +222,7 @@ fn available_finds_tmux() {
 #[test]
 fn status_bar_names_the_session() {
     let g = setup();
-    g.tmux.new_session("kn-ffff", &g.cwd, "sleep 30").unwrap();
+    g.tmux.new_session("kkt-ffff", &g.cwd, "sleep 30").unwrap();
     let tmux = |args: &[&str]| {
         let out = std::process::Command::new("tmux")
             .args(["-L", &g.tmux.socket])
@@ -234,26 +234,26 @@ fn status_bar_names_the_session() {
     tmux(&[
         "set-option",
         "-t",
-        "=kn-ffff:",
-        "@kn_label",
+        "=kkt-ffff:",
+        "@kkt_label",
         "vet partner · consultation",
     ]);
     let left = tmux(&[
         "display-message",
         "-p",
         "-t",
-        "=kn-ffff:0",
+        "=kkt-ffff:0",
         "#{E:status-left}",
     ]);
-    assert!(left.contains("kanidon"), "{left}");
+    assert!(left.contains("koketang"), "{left}");
     assert!(left.contains("vet partner · consultation"), "{left}");
     assert!(!left.contains("shell"), "{left}");
-    g.tmux.ensure_shell_window("kn-ffff", &g.cwd).unwrap();
+    g.tmux.ensure_shell_window("kkt-ffff", &g.cwd).unwrap();
     let shell = tmux(&[
         "display-message",
         "-p",
         "-t",
-        "=kn-ffff:1",
+        "=kkt-ffff:1",
         "#{E:status-left}",
     ]);
     assert!(shell.contains("shell"), "{shell}");
@@ -262,7 +262,7 @@ fn status_bar_names_the_session() {
 #[test]
 fn reload_conf_updates_a_running_server() {
     let g = setup();
-    g.tmux.new_session("kn-gggg", &g.cwd, "sleep 30").unwrap();
+    g.tmux.new_session("kkt-gggg", &g.cwd, "sleep 30").unwrap();
     let status = || {
         let out = std::process::Command::new("tmux")
             .args(["-L", &g.tmux.socket, "show-options", "-gv", "status"])
@@ -288,7 +288,7 @@ fn reload_conf_without_a_server_is_fine() {
 #[test]
 fn shift_arrows_scroll_back() {
     let g = setup();
-    g.tmux.new_session("kn-hhhh", &g.cwd, "sleep 30").unwrap();
+    g.tmux.new_session("kkt-hhhh", &g.cwd, "sleep 30").unwrap();
     let keys = |key: &str| {
         let out = std::process::Command::new("tmux")
             .args(["-L", &g.tmux.socket, "list-keys", "-T", "root", key])

@@ -2,12 +2,12 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 fn run(dir: &std::path::Path, config: &std::path::Path, input: &str) -> (bool, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kanidon"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_koketang"))
         .arg("statusline")
         .current_dir(dir)
-        .env("KANIDON_ID", "kn1")
-        .env("KANIDON_RUN", "run1")
-        .env("KANIDON_STATUS_DIR", dir.join("status"))
+        .env("KOKETANG_ID", "kkt1")
+        .env("KOKETANG_RUN", "run1")
+        .env("KOKETANG_STATUS_DIR", dir.join("status"))
         .env("CLAUDE_CONFIG_DIR", config)
         .env("XDG_STATE_HOME", dir.join("xdg"))
         .env("XDG_CONFIG_HOME", dir.join("xdg"))
@@ -60,10 +60,10 @@ fn records_cost_and_runs_the_users_status_line() {
     assert!(ok);
     assert_eq!(out.trim(), "user:conv-1");
     assert_eq!(
-        kanidon::cost::total(&d.path().join("status"), "kn1"),
+        koketang::cost::total(&d.path().join("status"), "kkt1"),
         Some(1.25)
     );
-    let usage = kanidon::usage::read(&d.path().join("status"), "kn1").unwrap();
+    let usage = koketang::usage::read(&d.path().join("status"), "kkt1").unwrap();
     assert_eq!(usage.model.as_deref(), Some("Opus 5.5"));
 }
 

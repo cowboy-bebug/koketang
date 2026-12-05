@@ -7,7 +7,7 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
-        .args(["-c", "user.name=kn", "-c", "user.email=kn@example.com"])
+        .args(["-c", "user.name=kkt", "-c", "user.email=kkt@example.com"])
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .output()

@@ -139,15 +139,15 @@ mod tests {
     #[test]
     fn retiring_a_session_keeps_its_spend_in_the_running_total() {
         let d = tempfile::tempdir().unwrap();
-        record(d.path(), "kn", "r1", &payload("a", 0.0)).unwrap();
-        record(d.path(), "kn", "r1", &payload("a", 1.5)).unwrap();
-        record(d.path(), "kn2", "r1", &payload("a", 0.0)).unwrap();
-        record(d.path(), "kn2", "r1", &payload("a", 0.5)).unwrap();
+        record(d.path(), "kkt", "r1", &payload("a", 0.0)).unwrap();
+        record(d.path(), "kkt", "r1", &payload("a", 1.5)).unwrap();
+        record(d.path(), "kkt2", "r1", &payload("a", 0.0)).unwrap();
+        record(d.path(), "kkt2", "r1", &payload("a", 0.5)).unwrap();
         assert_eq!(spent(d.path()), 0.0);
-        retire(d.path(), "kn").unwrap();
-        assert_eq!(total(d.path(), "kn"), None);
+        retire(d.path(), "kkt").unwrap();
+        assert_eq!(total(d.path(), "kkt"), None);
         assert_eq!(spent(d.path()), 1.5);
-        retire(d.path(), "kn2").unwrap();
+        retire(d.path(), "kkt2").unwrap();
         retire(d.path(), "never-ran").unwrap();
         assert_eq!(spent(d.path()), 2.0);
     }
@@ -155,30 +155,30 @@ mod tests {
     #[test]
     fn a_run_counts_its_highest_total_across_clear() {
         let d = tempfile::tempdir().unwrap();
-        record(d.path(), "kn", "r1", &payload("a", 0.0)).unwrap();
-        record(d.path(), "kn", "r1", &payload("a", 0.22)).unwrap();
-        record(d.path(), "kn", "r1", &payload("b", 0.23)).unwrap();
-        record(d.path(), "kn", "r1", &payload("b", 0.1)).unwrap();
-        assert_eq!(total(d.path(), "kn"), Some(0.23));
+        record(d.path(), "kkt", "r1", &payload("a", 0.0)).unwrap();
+        record(d.path(), "kkt", "r1", &payload("a", 0.22)).unwrap();
+        record(d.path(), "kkt", "r1", &payload("b", 0.23)).unwrap();
+        record(d.path(), "kkt", "r1", &payload("b", 0.1)).unwrap();
+        assert_eq!(total(d.path(), "kkt"), Some(0.23));
     }
 
     #[test]
     fn a_resumed_run_adds_only_new_spend() {
         let d = tempfile::tempdir().unwrap();
-        record(d.path(), "kn", "r1", &payload("a", 0.0)).unwrap();
-        record(d.path(), "kn", "r1", &payload("a", 0.25)).unwrap();
-        record(d.path(), "kn", "r2", &payload("a", 0.25)).unwrap();
-        record(d.path(), "kn", "r2", &payload("a", 0.5)).unwrap();
-        assert_eq!(total(d.path(), "kn"), Some(0.5));
+        record(d.path(), "kkt", "r1", &payload("a", 0.0)).unwrap();
+        record(d.path(), "kkt", "r1", &payload("a", 0.25)).unwrap();
+        record(d.path(), "kkt", "r2", &payload("a", 0.25)).unwrap();
+        record(d.path(), "kkt", "r2", &payload("a", 0.5)).unwrap();
+        assert_eq!(total(d.path(), "kkt"), Some(0.5));
     }
 
     #[test]
     fn record_ignores_bad_input() {
         let d = tempfile::tempdir().unwrap();
         assert!(record(d.path(), "../x", "r", &payload("a", 1.0)).is_err());
-        let _ = record(d.path(), "kn", "r", "not json");
-        let _ = record(d.path(), "kn", "r", r#"{"session_id":"a"}"#);
-        assert_eq!(total(d.path(), "kn"), None);
+        let _ = record(d.path(), "kkt", "r", "not json");
+        let _ = record(d.path(), "kkt", "r", r#"{"session_id":"a"}"#);
+        assert_eq!(total(d.path(), "kkt"), None);
         assert_eq!(total(d.path(), "missing"), None);
     }
 

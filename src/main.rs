@@ -4,13 +4,13 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context, Result};
-use kanidon::claude::write_hook_settings;
-use kanidon::config::Config;
-use kanidon::lifecycle::{self, Ctx};
-use kanidon::paths::{self, Paths};
-use kanidon::state::State;
-use kanidon::tmux::{self, Tmux};
-use kanidon::{cost, format, metrics, runtime};
+use koketang::claude::write_hook_settings;
+use koketang::config::Config;
+use koketang::lifecycle::{self, Ctx};
+use koketang::paths::{self, Paths};
+use koketang::state::State;
+use koketang::tmux::{self, Tmux};
+use koketang::{cost, format, metrics, runtime};
 
 fn hook() -> ! {
     std::panic::set_hook(Box::new(|_| {}));
@@ -97,23 +97,23 @@ fn lock(paths: &Paths) -> Result<Option<File>> {
 
 fn start() -> Result<ExitCode> {
     if !tmux::available() {
-        eprintln!("kanidon needs tmux");
+        eprintln!("koketang needs tmux");
         return Ok(ExitCode::FAILURE);
     }
     if !git_available() {
-        eprintln!("kanidon needs git");
+        eprintln!("koketang needs git");
         return Ok(ExitCode::FAILURE);
     }
     let paths = Paths::from_env()?;
     paths.ensure_dirs()?;
     let Some(_lock) = lock(&paths)? else {
-        eprintln!("kanidon is already running");
+        eprintln!("koketang is already running");
         return Ok(ExitCode::FAILURE);
     };
     let log = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(paths.log_dir.join("kanidon.log"))?;
+        .open(paths.log_dir.join("koketang.log"))?;
     let _ = simplelog::WriteLogger::init(log::LevelFilter::Info, simplelog::Config::default(), log);
 
     let config = Config::load(&paths.config_file)?;
@@ -160,7 +160,7 @@ fn main() -> ExitCode {
     match start() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("kanidon: {e:#}");
+            eprintln!("koketang: {e:#}");
             ExitCode::FAILURE
         }
     }

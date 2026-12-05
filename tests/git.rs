@@ -1,7 +1,7 @@
 mod common;
 
 use common::{git, repo_with_remote, repo_without_remote};
-use kanidon::git as kg;
+use koketang::git as kg;
 
 #[test]
 fn base_prefers_origin_head() {

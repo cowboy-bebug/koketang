@@ -3,15 +3,15 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use etcetera::base_strategy::{BaseStrategy, Xdg};
 
-pub const NAME: &str = "kanidon";
-pub const OLD_NAME: &str = "kaninabe";
+pub const NAME: &str = "koketang";
+pub const OLD_NAME: &str = "kanidon";
 
 pub fn var(key: &str) -> Option<String> {
     var_from(key, |k| std::env::var(k).ok())
 }
 
 fn var_from(key: &str, get: impl Fn(&str) -> Option<String>) -> Option<String> {
-    get(&format!("KANIDON_{key}")).or_else(|| get(&format!("KANINABE_{key}")))
+    get(&format!("KOKETANG_{key}")).or_else(|| get(&format!("KANIDON_{key}")))
 }
 
 fn home(root: &Path) -> PathBuf {
@@ -93,34 +93,34 @@ mod tests {
     #[test]
     fn with_roots_layout() {
         let p = Paths::with_roots(Path::new("/c"), Path::new("/s"), Path::new("/d"));
-        assert_eq!(p.config_file, Path::new("/c/kanidon/config.toml"));
-        assert_eq!(p.state_file, Path::new("/s/kanidon/state.json"));
-        assert_eq!(p.status_dir, Path::new("/s/kanidon/status"));
-        assert_eq!(p.global_dir, Path::new("/d/kanidon/global"));
-        assert_eq!(p.worktrees_dir, Path::new("/d/kanidon/worktrees"));
-        assert_eq!(p.lock_file, Path::new("/s/kanidon/kanidon.lock"));
+        assert_eq!(p.config_file, Path::new("/c/koketang/config.toml"));
+        assert_eq!(p.state_file, Path::new("/s/koketang/state.json"));
+        assert_eq!(p.status_dir, Path::new("/s/koketang/status"));
+        assert_eq!(p.global_dir, Path::new("/d/koketang/global"));
+        assert_eq!(p.worktrees_dir, Path::new("/d/koketang/worktrees"));
+        assert_eq!(p.lock_file, Path::new("/s/koketang/koketang.lock"));
     }
 
     #[test]
     fn folders_left_by_the_old_name_keep_being_used() {
         let d = tempfile::tempdir().unwrap();
         let (c, s, data) = (d.path().join("c"), d.path().join("s"), d.path().join("d"));
-        std::fs::create_dir_all(s.join("kaninabe")).unwrap();
-        std::fs::create_dir_all(data.join("kaninabe")).unwrap();
+        std::fs::create_dir_all(s.join("kanidon")).unwrap();
         std::fs::create_dir_all(data.join("kanidon")).unwrap();
+        std::fs::create_dir_all(data.join("koketang")).unwrap();
         let p = Paths::with_roots(&c, &s, &data);
-        assert_eq!(p.config_file, c.join("kanidon/config.toml"));
-        assert_eq!(p.state_file, s.join("kaninabe/state.json"));
-        assert_eq!(p.lock_file, s.join("kaninabe/kaninabe.lock"));
-        assert_eq!(p.worktrees_dir, data.join("kanidon/worktrees"));
+        assert_eq!(p.config_file, c.join("koketang/config.toml"));
+        assert_eq!(p.state_file, s.join("kanidon/state.json"));
+        assert_eq!(p.lock_file, s.join("kanidon/kanidon.lock"));
+        assert_eq!(p.worktrees_dir, data.join("koketang/worktrees"));
     }
 
     #[test]
     fn env_vars_fall_back_to_the_old_prefix() {
         let get = |k: &str| match k {
-            "KANIDON_ID" => Some("new".into()),
-            "KANIDON_RUN" | "KANINABE_RUN" => None,
-            k if k.starts_with("KANINABE_") => Some("old".into()),
+            "KOKETANG_ID" => Some("new".into()),
+            "KOKETANG_RUN" | "KANIDON_RUN" => None,
+            k if k.starts_with("KANIDON_") => Some("old".into()),
             _ => None,
         };
         assert_eq!(var_from("ID", get), Some("new".into()));

@@ -13,11 +13,13 @@ use crate::rows::{self, Glyph};
 pub const HEIGHT: u16 = 6;
 
 const LOGO: [&str; 4] = [
-    r" _                   _      _              ",
-    r"| |__  __ _   _ _   (_)  __| |  ___   _ _  ",
-    r"| / / / _` | | ' \  | | / _` | / _ \ | ' \ ",
-    r"|_\_\ \__,_| |_||_| |_| \__,_| \___/ |_||_|",
+    r" _           _           _                        ",
+    r"| |__  ___  | |__  ___  | |_   __ _   _ _    __ _ ",
+    r"| / / / _ \ | / / / -_) |  _| / _` | | ' \  / _` |",
+    r"|_\_\ \___/ |_\_\ \___|  \__| \__,_| |_||_| \__, |",
 ];
+
+const TAILS: &str = r"                                            |___/ ";
 
 const CRAB: [&str; 4] = [
     ".RR............RR.",
@@ -204,7 +206,7 @@ fn info(app: &App) -> Vec<Line<'static>> {
 
 pub fn draw(f: &mut Frame, app: &App, area: Rect) {
     let title = Line::from(Span::styled(
-        format!(" kanidon {} ", env!("CARGO_PKG_VERSION")),
+        format!(" koketang {} ", env!("CARGO_PKG_VERSION")),
         logo(),
     ));
     let block = panel(title);
@@ -219,6 +221,12 @@ pub fn draw(f: &mut Frame, app: &App, area: Rect) {
         right_w = logo_w + 1;
         let right = Rect::new(inner.right() - right_w, inner.y, logo_w, inner.height);
         f.render_widget(Paragraph::new(lines), right);
+        let y = area.bottom() - 1;
+        for (x, c) in (right.x..).zip(TAILS.chars()) {
+            if c != ' ' {
+                f.buffer_mut()[(x, y)].set_char(c).set_style(logo());
+            }
+        }
         if inner.width >= right_w + ICON_W + 2 + info_w {
             right_w += ICON_W + 2;
             let x = right.x - ICON_W - 2;

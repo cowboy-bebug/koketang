@@ -103,9 +103,9 @@ mod tests {
     #[test]
     fn records_model_context_and_limits() {
         let d = tempfile::tempdir().unwrap();
-        record(d.path(), "kn", &payload(), 50).unwrap();
+        record(d.path(), "kkt", &payload(), 50).unwrap();
         assert_eq!(
-            read(d.path(), "kn"),
+            read(d.path(), "kkt"),
             Some(Usage {
                 model: Some("Opus 5.5".into()),
                 context_pct: Some(6),
@@ -153,12 +153,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         record(
             d.path(),
-            "kn",
+            "kkt",
             r#"{"model":{"display_name":"Sonnet 5.5"}}"#,
             7,
         )
         .unwrap();
-        let u = read(d.path(), "kn").unwrap();
+        let u = read(d.path(), "kkt").unwrap();
         assert_eq!(u.model.as_deref(), Some("Sonnet 5.5"));
         assert_eq!(
             (u.context_pct, u.five_hour, u.seven_day),
@@ -170,10 +170,10 @@ mod tests {
     fn bad_input_records_nothing() {
         let d = tempfile::tempdir().unwrap();
         assert!(record(d.path(), "../x", &payload(), 1).is_err());
-        assert!(record(d.path(), "kn", "nope", 1).is_err());
-        assert_eq!(read(d.path(), "kn"), None);
-        record(d.path(), "kn", &payload(), 1).unwrap();
-        remove(d.path(), "kn");
-        assert_eq!(read(d.path(), "kn"), None);
+        assert!(record(d.path(), "kkt", "nope", 1).is_err());
+        assert_eq!(read(d.path(), "kkt"), None);
+        record(d.path(), "kkt", &payload(), 1).unwrap();
+        remove(d.path(), "kkt");
+        assert_eq!(read(d.path(), "kkt"), None);
     }
 }

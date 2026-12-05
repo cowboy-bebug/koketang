@@ -1415,7 +1415,7 @@ mod tests {
     fn picker_app() -> App {
         let mut a = app();
         a.repos = vec![
-            "/h/x/kanidon".into(),
+            "/h/x/koketang".into(),
             "/h/code/app".into(),
             "/r/consultation".into(),
         ];
@@ -1434,7 +1434,7 @@ mod tests {
         let mut a = picker_app();
         assert_eq!(a.on_key(ch('A')), [Effect::ScanRepos]);
         assert_eq!(add_input(&a), "");
-        assert_eq!(a.picker_matches(""), ["~/code/app", "~/x/kanidon"]);
+        assert_eq!(a.picker_matches(""), ["~/code/app", "~/x/koketang"]);
     }
 
     #[test]
@@ -1444,7 +1444,7 @@ mod tests {
         a.on_key(key(KeyCode::Down));
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/x/kanidon".into())]
+            [Effect::AddProject("/h/x/koketang".into())]
         );
         let mut a = picker_app();
         a.on_key(ch('A'));
@@ -1456,10 +1456,10 @@ mod tests {
         );
         let mut a = picker_app();
         a.on_key(ch('A'));
-        type_text(&mut a, "kani");
+        type_text(&mut a, "koke");
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/x/kanidon".into())]
+            [Effect::AddProject("/h/x/koketang".into())]
         );
     }
 
@@ -1470,7 +1470,7 @@ mod tests {
         a.on_key(ctrl('j'));
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/x/kanidon".into())]
+            [Effect::AddProject("/h/x/koketang".into())]
         );
         let mut a = picker_app();
         a.on_key(ch('A'));
@@ -1487,9 +1487,9 @@ mod tests {
     fn add_project_tab_copies_highlight() {
         let mut a = picker_app();
         a.on_key(ch('A'));
-        type_text(&mut a, "kani");
+        type_text(&mut a, "koke");
         a.on_key(key(KeyCode::Tab));
-        assert_eq!(add_input(&a), "~/x/kanidon");
+        assert_eq!(add_input(&a), "~/x/koketang");
     }
 
     #[test]
@@ -1523,12 +1523,12 @@ mod tests {
     #[test]
     fn add_project_tab_completes() {
         let d = tempfile::tempdir().unwrap();
-        std::fs::create_dir(d.path().join("kanidon")).unwrap();
+        std::fs::create_dir(d.path().join("koketang")).unwrap();
         let mut a = App::new(State::default(), d.path().into(), d.path().into());
         a.on_key(ch('A'));
-        type_text(&mut a, "~/kan");
+        type_text(&mut a, "~/kok");
         a.on_key(key(KeyCode::Tab));
-        assert_eq!(add_input(&a), "~/kanidon/");
+        assert_eq!(add_input(&a), "~/koketang/");
     }
 
     #[test]

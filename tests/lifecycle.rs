@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::{git, repo_with_remote};
-use kanidon::config::{Config, ProjectConfig};
-use kanidon::lifecycle::{self, Ctx};
-use kanidon::paths::Paths;
-use kanidon::state::{Group, Session, State};
-use kanidon::status::{self, Activity, Status};
-use kanidon::tmux::Tmux;
+use koketang::config::{Config, ProjectConfig};
+use koketang::lifecycle::{self, Ctx};
+use koketang::paths::Paths;
+use koketang::state::{Group, Session, State};
+use koketang::status::{self, Activity, Status};
+use koketang::tmux::Tmux;
 use uuid::Uuid;
 
 struct Env {
@@ -42,7 +42,7 @@ fn env(copy: &[&str], setup: Option<&str>) -> Env {
     std::fs::write(
         &wrapper,
         format!(
-            "#!/bin/sh\nKN_FAKE_LOG='{}' exec '{}' \"$@\"\n",
+            "#!/bin/sh\nKKT_FAKE_LOG='{}' exec '{}' \"$@\"\n",
             log.display(),
             fixture.display()
         ),
@@ -67,7 +67,7 @@ fn env(copy: &[&str], setup: Option<&str>) -> Env {
         }],
     };
     let tmux = Tmux {
-        socket: format!("kn-test-{}", &Uuid::new_v4().simple().to_string()[..12]),
+        socket: format!("kkt-test-{}", &Uuid::new_v4().simple().to_string()[..12]),
         conf: paths.tmux_conf.clone(),
     };
     tmux.write_conf().unwrap();
@@ -172,7 +172,7 @@ fn failed_setup_leaves_shell() {
         .ctx
         .tmux
         .capture(&name)
-        .map(|c| c.contains("kanidon: setup failed"))
+        .map(|c| c.contains("koketang: setup failed"))
         .unwrap_or(false)));
     std::thread::sleep(Duration::from_secs(1));
     assert!(live(&e, &created.session));
@@ -306,7 +306,7 @@ fn kill_keeps_unpushed_branch() {
     assert!(done.keep_branch);
     assert!(!wt.exists());
     assert!(!live(&e, &s));
-    assert!(kanidon::git::branch_exists(&e.repo.work, "unpushed"));
+    assert!(koketang::git::branch_exists(&e.repo.work, "unpushed"));
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn kill_deletes_clean_branch() {
     let plan = lifecycle::kill(&e.ctx, &s).unwrap();
     assert!(!plan.keep_branch);
     assert!(plan.uncommitted.is_empty());
-    assert!(!kanidon::git::branch_exists(&e.repo.work, "clean"));
+    assert!(!koketang::git::branch_exists(&e.repo.work, "clean"));
 }
 
 #[test]

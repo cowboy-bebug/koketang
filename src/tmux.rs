@@ -7,7 +7,7 @@ pub const TMUX_CONF: &str = "set -g status on
 set -g status-position bottom
 set -g status-style \"bg=yellow,fg=black\"
 set -g status-left-length 120
-set -g status-left \" kanidon │ #[bold]#{@kn_label}#[nobold]#{?#{==:#{window_index},1}, · shell,} \"
+set -g status-left \" koketang │ #[bold]#{@kkt_label}#[nobold]#{?#{==:#{window_index},1}, · shell,} \"
 set -g status-right \"shift-↑ scroll · ctrl-q detach \"
 set -g window-status-format \"\"
 set -g window-status-current-format \"\"
@@ -194,7 +194,7 @@ impl Tmux {
             "set-option",
             "-t",
             &format!("={name}:"),
-            "@kn_label",
+            "@kkt_label",
             label,
             ";",
         ]);
@@ -234,27 +234,27 @@ mod tests {
     #[test]
     fn socket_name_defaults_and_overrides() {
         let none = |_: &str| false;
-        assert_eq!(socket_name(None, none), "kanidon");
-        assert_eq!(socket_name(Some("".into()), none), "kanidon");
-        assert_eq!(socket_name(Some("kn-sample".into()), none), "kn-sample");
+        assert_eq!(socket_name(None, none), "koketang");
+        assert_eq!(socket_name(Some("".into()), none), "koketang");
+        assert_eq!(socket_name(Some("kkt-sample".into()), none), "kkt-sample");
     }
 
     #[test]
     fn sessions_on_the_old_socket_keep_it_in_use() {
-        let old = |s: &str| s == "kaninabe";
+        let old = |s: &str| s == "kanidon";
         let both = |_: &str| true;
-        assert_eq!(socket_name(None, old), "kaninabe");
-        assert_eq!(socket_name(None, both), "kanidon");
-        assert_eq!(socket_name(Some("kn-sample".into()), old), "kn-sample");
+        assert_eq!(socket_name(None, old), "kanidon");
+        assert_eq!(socket_name(None, both), "koketang");
+        assert_eq!(socket_name(Some("kkt-sample".into()), old), "kkt-sample");
     }
 
     #[test]
     fn only_missing_server_means_no_sessions() {
         assert!(means_no_server(
-            "no server running on /private/tmp/tmux-502/kanidon\n"
+            "no server running on /private/tmp/tmux-502/koketang\n"
         ));
         assert!(means_no_server(
-            "error connecting to /private/tmp/tmux-502/kanidon (No such file or directory)\n"
+            "error connecting to /private/tmp/tmux-502/koketang (No such file or directory)\n"
         ));
         assert!(!means_no_server(
             "protocol version mismatch (client 8, server 7)\n"

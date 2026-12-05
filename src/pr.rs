@@ -81,11 +81,11 @@ mod tests {
     #[test]
     fn forges() {
         assert_eq!(
-            forge_for("git@github.com:cowboy-bebug/kanidon.git"),
+            forge_for("git@github.com:cowboy-bebug/koketang.git"),
             Some(Forge::GitHub)
         );
         assert_eq!(
-            forge_for("https://github.com/cowboy-bebug/kanidon"),
+            forge_for("https://github.com/cowboy-bebug/koketang"),
             Some(Forge::GitHub)
         );
         assert_eq!(

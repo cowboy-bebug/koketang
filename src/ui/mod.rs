@@ -249,7 +249,7 @@ fn right_aligned(left: Vec<Span<'static>>, right: Vec<Span<'static>>, width: u16
 }
 
 fn top_line(app: &App, width: u16) -> Line<'static> {
-    let mut left = vec![Span::styled(" kanidon", logo())];
+    let mut left = vec![Span::styled(" koketang", logo())];
     if let Some(f) = &app.filter
         && !app.filter_editing
     {
