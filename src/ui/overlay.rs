@@ -334,8 +334,8 @@ fn draw_new_in_project(
                 Color::Magenta,
             ),
         ]),
-        Line::styled(format!(" {what}"), dim()),
-        Line::styled(format!(" {how}"), dim()),
+        Line::raw(format!(" {what}")),
+        Line::raw(format!(" {how}")),
         Line::raw(""),
         key_hints(&[("enter", "create"), ("tab", "switch"), ("esc", "cancel")]),
     ];

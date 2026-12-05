@@ -571,6 +571,19 @@ fn popup_tint_mixes_the_background_toward_the_text() {
 }
 
 #[test]
+fn dim_tone_sits_between_background_and_text() {
+    use ratatui::style::Color;
+    assert_eq!(
+        crate::ui::dim_tone((250, 250, 250), (30, 30, 30)),
+        Color::Rgb(118, 118, 118)
+    );
+    assert_eq!(
+        crate::ui::dim_tone((20, 20, 20), (220, 220, 220)),
+        Color::Rgb(140, 140, 140)
+    );
+}
+
+#[test]
 fn popups_fill_with_the_tint_when_known() {
     use ratatui::style::Color;
     let mut app = fixture();

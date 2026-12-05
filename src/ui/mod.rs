@@ -7,6 +7,7 @@ mod overview;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -30,8 +31,10 @@ pub const FLASH_SECS: i64 = 5;
 
 pub const WAITING: Color = Color::Yellow;
 
+static DIM: OnceLock<Color> = OnceLock::new();
+
 pub fn dim() -> Style {
-    Style::new().fg(Color::DarkGray)
+    Style::new().fg(*DIM.get().unwrap_or(&Color::DarkGray))
 }
 
 pub fn bold() -> Style {
@@ -83,10 +86,23 @@ pub fn limit_style(pct: u8) -> Style {
 }
 
 const POPUP_TINT: f32 = 0.14;
+const DIM_MIX: f32 = 0.6;
+
+fn blend(bg: (u8, u8, u8), fg: (u8, u8, u8), t: f32) -> Color {
+    let mix = |b: u8, f: u8| (f32::from(b) + (f32::from(f) - f32::from(b)) * t).round() as u8;
+    Color::Rgb(mix(bg.0, fg.0), mix(bg.1, fg.1), mix(bg.2, fg.2))
+}
 
 pub fn popup_tint(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Color {
-    let mix = |b: u8, f: u8| (f32::from(b) + (f32::from(f) - f32::from(b)) * POPUP_TINT) as u8;
-    Color::Rgb(mix(bg.0, fg.0), mix(bg.1, fg.1), mix(bg.2, fg.2))
+    blend(bg, fg, POPUP_TINT)
+}
+
+pub fn dim_tone(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Color {
+    blend(bg, fg, DIM_MIX)
+}
+
+pub fn set_dim(bg: (u8, u8, u8), fg: (u8, u8, u8)) {
+    let _ = DIM.set(dim_tone(bg, fg));
 }
 
 pub fn pr() -> Style {
