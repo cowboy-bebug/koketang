@@ -58,6 +58,13 @@ pub fn branch() -> Style {
     Style::new().fg(Color::Cyan)
 }
 
+pub const IN_PLACE: &str = "*";
+pub const IN_PLACE_NAME: &str = "in place";
+
+pub fn in_place() -> Style {
+    Style::new().fg(Color::Magenta)
+}
+
 pub fn titled(name: &str, count: Option<&str>) -> Line<'static> {
     let mut spans = vec![Span::styled(format!(" {name} "), title())];
     if let Some(c) = count {

@@ -174,12 +174,15 @@ fn diff(app: &App, s: &Session) -> Option<(u32, u32)> {
     app.stats.get(&s.id).copied().filter(|&d| d != (0, 0))
 }
 
+pub const IN_PLACE_LABEL: &str = "* in place";
+
 pub fn text(app: &App, labels: &HashMap<PathBuf, String>, s: &Session, col: Col) -> String {
     let usage = app.usage.get(&s.id);
     match col {
         Col::Status => String::new(),
         Col::Name => s.name.clone(),
         Col::Repo => rows::group_label(&s.group, labels),
+        Col::Branch if s.in_place() => IN_PLACE_LABEL.into(),
         Col::Branch => s.branch.clone().unwrap_or_default(),
         Col::Diff => diff(app, s)
             .map(|(a, d)| format!("+{a} −{d}"))
@@ -229,6 +232,7 @@ fn key(app: &App, labels: &HashMap<PathBuf, String>, s: &Session, col: Col) -> O
         ))),
         Col::Name => text(s.name.clone()),
         Col::Repo => text(rows::group_label(&s.group, labels)),
+        Col::Branch if s.in_place() => text(IN_PLACE_LABEL.into()),
         Col::Branch => s.branch.clone().and_then(text),
         Col::Diff => diff(app, s).map(|(a, d)| Key::Num(f64::from(a + d))),
         Col::Pr => app.prs.get(&s.id).map(|p| {

@@ -9,8 +9,9 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::Paragraph;
 
 use super::{
-    GUTTER, Tab, WAITING, branch, context_style, cursor_line, diff_spans, dim, key, list_width,
-    model, name, pad, pad_left, panel, pr, session_glyph, subject, tab_spans, title, titled,
+    GUTTER, IN_PLACE, IN_PLACE_NAME, Tab, WAITING, branch, context_style, cursor_line, diff_spans,
+    dim, in_place, key, list_width, model, name, pad, pad_left, panel, pr, session_glyph, subject,
+    tab_spans, title, titled,
 };
 use crate::app::{App, Selection};
 use crate::cost;
@@ -150,6 +151,14 @@ fn session_facts(
             "branch",
             vec![Span::styled(truncate(b, room), branch())],
         ));
+    } else if s.in_place() {
+        lines.push(fact(
+            "branch",
+            vec![Span::styled(
+                format!("{IN_PLACE} {IN_PLACE_NAME}, in the project folder"),
+                in_place(),
+            )],
+        ));
     }
     let diff = diff_spans(app.stats.get(&s.id));
     if !diff.is_empty() {
@@ -247,8 +256,11 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
                 .get(id)
                 .map(|c| cost::format(*c))
                 .unwrap_or_default();
+            let mark = if s.in_place() { IN_PLACE } else { " " };
             Line::from(vec![
-                Span::raw("   "),
+                Span::raw(" "),
+                Span::styled(mark, in_place()),
+                Span::raw(" "),
                 Span::styled(glyph, gstyle),
                 Span::raw(" "),
                 Span::styled(pad(&s.name, name_w), name()),

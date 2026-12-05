@@ -541,7 +541,11 @@ impl Runtime {
             Effect::Attach(id) => self.attach(terminal, id, Window::Claude)?,
             Effect::Shell(id) => self.attach(terminal, id, Window::Shell)?,
             Effect::Diff(id) => self.diff(terminal, id)?,
-            Effect::Create { group, name } => {
+            Effect::Create {
+                group,
+                name,
+                in_place,
+            } => {
                 let id = Uuid::new_v4();
                 self.app.state.sessions.push(Session {
                     id,
@@ -559,6 +563,9 @@ impl Runtime {
                 spawn(&self.tx, move || {
                     let r = match &group {
                         Group::Global => lifecycle::create_global_session(&ctx, id, &name),
+                        Group::Project(repo) if in_place => {
+                            lifecycle::create_in_place_session(&ctx, id, repo, &name)
+                        }
                         Group::Project(repo) => {
                             lifecycle::create_project_session(&ctx, id, repo, &name)
                         }

@@ -82,6 +82,26 @@ pub fn create_project_session(ctx: &Ctx, id: Uuid, repo: &Path, name: &str) -> R
     Ok(Created { session, warnings })
 }
 
+pub fn create_in_place_session(ctx: &Ctx, id: Uuid, repo: &Path, name: &str) -> Result<Created> {
+    let settings = ctx.config.settings_for(repo, &ctx.home);
+    let base = git::resolve_base(repo, settings.base.as_deref())?;
+    let session = Session {
+        id,
+        name: name.to_string(),
+        group: Group::Project(repo.to_path_buf()),
+        branch: None,
+        base: Some(base.rev),
+        worktree: Some(repo.to_path_buf()),
+        created_at: format::now(),
+        paused: false,
+    };
+    launch(ctx, &session, None)?;
+    Ok(Created {
+        session,
+        warnings: base.warning.into_iter().collect(),
+    })
+}
+
 pub fn create_global_session(ctx: &Ctx, id: Uuid, name: &str) -> Result<Created> {
     std::fs::create_dir_all(&ctx.paths.global_dir)?;
     let session = Session {

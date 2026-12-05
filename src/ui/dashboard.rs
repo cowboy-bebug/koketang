@@ -8,8 +8,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::{
-    WAITING, bold, branch, context_style, cursor_line, dim, model, name, pad, pad_left, panel, pr,
-    repo, session_glyph,
+    WAITING, bold, branch, context_style, cursor_line, dim, in_place, model, name, pad, pad_left,
+    panel, pr, repo, session_glyph,
 };
 use crate::app::App;
 use crate::dash::{self, Col};
@@ -213,6 +213,7 @@ fn session_line(app: &App, s: &Session, c: &Cells, shown: &[Col], last_w: usize)
             Col::Ctx => c.ctx_style,
             Col::Diff => Style::new(),
             Col::Cost => dim(),
+            Col::Branch if s.in_place() => in_place(),
             Col::Branch => branch(),
             Col::Age | Col::Lived | Col::Killed => Style::new(),
         };

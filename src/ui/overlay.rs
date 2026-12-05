@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{WAITING, bold, dim, key, key_hints, pad};
+use super::{IN_PLACE, IN_PLACE_NAME, WAITING, bold, dim, key, key_hints, pad};
 use crate::app::{App, Dialog, PICKER_ROWS};
 use crate::input::LineInput;
 use crate::keys::{self, Action};
@@ -162,8 +162,8 @@ fn draw_help(f: &mut Frame, size: Rect) -> Option<Rect> {
 }
 
 fn pill(title: &str, accent: Color) -> Span<'static> {
-    let style = if accent == Color::Red {
-        bold().fg(Color::Red)
+    let style = if matches!(accent, Color::Red | Color::Magenta) {
+        bold().fg(accent)
     } else {
         super::heading()
     };
@@ -179,18 +179,22 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
     };
     let area = match dialog {
         Dialog::Help => draw_help(f, size),
-        Dialog::NewSession { group, input } => {
-            let title = match group {
-                Group::Global => " new global session ".to_string(),
-                g => format!(" new session in {} ", group_label(g, labels)),
-            };
-            input_box(
-                f,
-                size,
-                &title,
-                input,
-                &[("enter", "create"), ("esc", "cancel")],
-            )
+        Dialog::NewSession {
+            group,
+            input,
+            in_place,
+        } => {
+            if matches!(group, Group::Global) {
+                input_box(
+                    f,
+                    size,
+                    " new global session ",
+                    input,
+                    &[("enter", "create"), ("esc", "cancel")],
+                )
+            } else {
+                draw_new_in_project(f, size, &group_label(group, labels), input, *in_place)
+            }
         }
         Dialog::Rename { input, .. } => input_box(
             f,
@@ -281,6 +285,67 @@ fn input_box(
         lines,
         Some((0, col)),
         Color::Cyan,
+        BorderType::Plain,
+    )
+}
+
+fn draw_new_in_project(
+    f: &mut Frame,
+    size: Rect,
+    project: &str,
+    input: &LineInput,
+    in_place: bool,
+) -> Option<Rect> {
+    let accent = if in_place {
+        Color::Magenta
+    } else {
+        Color::Cyan
+    };
+    let room = INPUT_WIDTH.min((size.width as usize).saturating_sub(4));
+    let (shown, col) = input.visible(room);
+    let tab = |label: &str, on: bool, color: Color| {
+        let style = if on {
+            bold().fg(color).add_modifier(Modifier::REVERSED)
+        } else {
+            dim()
+        };
+        Span::styled(format!(" {label} "), style)
+    };
+    let (what, how) = if in_place {
+        (
+            "Works directly in the project folder.",
+            "Uses whatever branch is checked out there.",
+        )
+    } else {
+        (
+            "Gets its own branch and folder.",
+            "Safe to run alongside other sessions.",
+        )
+    };
+    let lines = vec![
+        Line::raw(shown),
+        Line::raw(""),
+        Line::from(vec![
+            tab("worktree", !in_place, Color::Cyan),
+            Span::raw("  "),
+            tab(
+                &format!("{IN_PLACE} {IN_PLACE_NAME}"),
+                in_place,
+                Color::Magenta,
+            ),
+        ]),
+        Line::styled(format!(" {what}"), dim()),
+        Line::styled(format!(" {how}"), dim()),
+        Line::raw(""),
+        key_hints(&[("enter", "create"), ("tab", "switch"), ("esc", "cancel")]),
+    ];
+    boxed(
+        f,
+        size,
+        &format!(" new session in {project} "),
+        lines,
+        Some((0, col)),
+        accent,
         BorderType::Plain,
     )
 }

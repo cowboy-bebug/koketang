@@ -309,6 +309,23 @@ fn missing_worktree_shows_gone() {
 }
 
 #[test]
+fn in_place_sessions_are_marked_on_home_and_dashboard() {
+    let mut app = fixture();
+    app.state.sessions[4].branch = None;
+    app.state.sessions[4].worktree = Some("/".into());
+    let lines = render(&app, 120, 30);
+    let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
+    assert!(row.contains(" * ● vet radar dive"), "{row}");
+    let other = lines.iter().find(|l| l.contains("vet partner")).unwrap();
+    assert!(!other.contains('*'), "{other}");
+    app.screen = Screen::Sessions;
+    app.sync_selection();
+    let lines = render(&app, 160, 30);
+    let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
+    assert!(row.contains("* in place"), "{row}");
+}
+
+#[test]
 fn creating_session_shows_ellipsis() {
     let mut app = fixture();
     let id = app.state.sessions[4].id;
@@ -395,10 +412,20 @@ fn dialogs_render() {
     app.dialog = Some(Dialog::NewSession {
         group: proj("/r/consultation"),
         input: LineInput::new("new idea"),
+        in_place: false,
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("new session in consultation"), "{s}");
     assert!(s.contains("new idea"), "{s}");
+    assert!(s.contains(" worktree    * in place "), "{s}");
+    assert!(s.contains("Gets its own branch and folder."), "{s}");
+    app.dialog = Some(Dialog::NewSession {
+        group: proj("/r/consultation"),
+        input: LineInput::new("new idea"),
+        in_place: true,
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("Works directly in the project folder."), "{s}");
 }
 
 fn kill_dialog(app: &mut App) {
@@ -515,6 +542,7 @@ fn popup_titles_are_pills_like_the_tabs() {
     app.dialog = Some(Dialog::NewSession {
         group: Group::Global,
         input: LineInput::new("x"),
+        in_place: false,
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("┌ new global session ──"), "{s}");
@@ -970,6 +998,7 @@ fn tiny_terminal_does_not_panic() {
         Some(Dialog::NewSession {
             group: Group::Global,
             input: LineInput::new("蟹🦀"),
+            in_place: false,
         }),
         Some(Dialog::ConfirmKill {
             id,

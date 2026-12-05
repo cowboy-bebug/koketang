@@ -154,6 +154,37 @@ fn create_project_session_end_to_end() {
 }
 
 #[test]
+fn in_place_session_runs_in_repo_and_kill_leaves_it_alone() {
+    let e = env(&[".env.local"], Some("touch setup-ran"));
+    std::fs::write(e.repo.work.join(".env.local"), "SECRET=1\n").unwrap();
+    std::fs::write(e.repo.work.join("wip.txt"), "wip\n").unwrap();
+    let head = git(&e.repo.work, &["rev-parse", "--abbrev-ref", "HEAD"]);
+    let created =
+        lifecycle::create_in_place_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "on main")
+            .unwrap();
+    let s = &created.session;
+    assert_eq!(s.worktree.as_deref(), Some(e.repo.work.as_path()));
+    assert_eq!(s.branch, None);
+    assert_eq!(s.base.as_deref(), Some("origin/main"));
+    let lines = log_lines(&e, 2);
+    assert_eq!(lines[1], e.repo.work.to_string_lossy());
+    assert!(live(&e, s));
+
+    let plan = lifecycle::kill(&e.ctx, s).unwrap();
+    assert!(plan.uncommitted.is_empty());
+    assert!(!live(&e, s));
+    assert!(!e.repo.work.join("setup-ran").exists());
+    assert_eq!(
+        std::fs::read_to_string(e.repo.work.join("wip.txt")).unwrap(),
+        "wip\n"
+    );
+    assert_eq!(
+        git(&e.repo.work, &["rev-parse", "--abbrev-ref", "HEAD"]),
+        head
+    );
+}
+
+#[test]
 fn second_session_with_same_name_gets_suffix() {
     let e = env(&[], None);
     let a = lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "dup").unwrap();

@@ -37,6 +37,10 @@ impl Session {
     pub fn tmux_name(&self) -> String {
         format!("kkt-{}", crate::slug::short_id(&self.id))
     }
+
+    pub fn in_place(&self) -> bool {
+        matches!(self.group, Group::Project(_)) && self.branch.is_none() && self.worktree.is_some()
+    }
 }
 
 impl State {

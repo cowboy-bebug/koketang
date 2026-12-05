@@ -51,11 +51,27 @@ pub enum Selection {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Dialog {
-    NewSession { group: Group, input: LineInput },
-    AddProject { input: LineInput, selected: usize },
-    Rename { id: Uuid, input: LineInput },
-    ConfirmKill { id: Uuid, plan: KillPlan },
-    DeleteRecord { id: Uuid, input: LineInput },
+    NewSession {
+        group: Group,
+        input: LineInput,
+        in_place: bool,
+    },
+    AddProject {
+        input: LineInput,
+        selected: usize,
+    },
+    Rename {
+        id: Uuid,
+        input: LineInput,
+    },
+    ConfirmKill {
+        id: Uuid,
+        plan: KillPlan,
+    },
+    DeleteRecord {
+        id: Uuid,
+        input: LineInput,
+    },
     Help,
 }
 
@@ -64,7 +80,11 @@ pub enum Effect {
     Attach(Uuid),
     Shell(Uuid),
     Diff(Uuid),
-    Create { group: Group, name: String },
+    Create {
+        group: Group,
+        name: String,
+        in_place: bool,
+    },
     AddProject(PathBuf),
     ScanRepos,
     LoadGit(Uuid),
@@ -827,16 +847,32 @@ impl App {
                 self.dialog = Some(Dialog::DeleteRecord { id, input });
                 vec![]
             }
-            Dialog::NewSession { group, mut input } => {
-                if key.code == KeyCode::Enter {
-                    let name = input.text.trim().to_string();
-                    if !name.is_empty() {
-                        return vec![Effect::Create { group, name }];
+            Dialog::NewSession {
+                group,
+                mut input,
+                mut in_place,
+            } => {
+                match key.code {
+                    KeyCode::Enter => {
+                        let name = input.text.trim().to_string();
+                        if !name.is_empty() {
+                            return vec![Effect::Create {
+                                group,
+                                name,
+                                in_place,
+                            }];
+                        }
                     }
-                } else {
-                    input.handle(key);
+                    KeyCode::Tab if matches!(group, Group::Project(_)) => in_place = !in_place,
+                    _ => {
+                        input.handle(key);
+                    }
                 }
-                self.dialog = Some(Dialog::NewSession { group, input });
+                self.dialog = Some(Dialog::NewSession {
+                    group,
+                    input,
+                    in_place,
+                });
                 vec![]
             }
             Dialog::Rename { id, mut input } => {
@@ -1105,6 +1141,7 @@ impl App {
                     self.dialog = Some(Dialog::NewSession {
                         group,
                         input: LineInput::default(),
+                        in_place: false,
                     });
                 }
                 Action::AddProject => {
@@ -1406,10 +1443,41 @@ mod tests {
             a.on_key(key(KeyCode::Enter)),
             [Effect::Create {
                 group: proj("/r/consultation"),
-                name: "q fix".into()
+                name: "q fix".into(),
+                in_place: false,
             }]
         );
         assert!(a.dialog.is_none());
+    }
+
+    #[test]
+    fn tab_toggles_in_place_for_project_sessions_only() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        a.on_key(ch('n'));
+        type_text(&mut a, "main work");
+        a.on_key(key(KeyCode::Tab));
+        assert_eq!(
+            a.on_key(key(KeyCode::Enter)),
+            [Effect::Create {
+                group: proj("/r/consultation"),
+                name: "main work".into(),
+                in_place: true,
+            }]
+        );
+        a.dialog = Some(Dialog::NewSession {
+            group: Group::Global,
+            input: LineInput::new("g"),
+            in_place: false,
+        });
+        a.on_key(key(KeyCode::Tab));
+        assert!(matches!(
+            a.dialog,
+            Some(Dialog::NewSession {
+                in_place: false,
+                ..
+            })
+        ));
     }
 
     fn picker_app() -> App {
