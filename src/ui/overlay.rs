@@ -10,6 +10,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::{IN_PLACE, IN_PLACE_NAME, WAITING, bold, dim, key, key_hints, pad};
 use crate::app::{App, Dialog, PICKER_ROWS};
+use crate::format::truncate;
 use crate::input::LineInput;
 use crate::keys::{self, Action};
 use crate::picker;
@@ -193,7 +194,21 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
                     &[("enter", "create"), ("esc", "cancel")],
                 )
             } else {
-                draw_new_in_project(f, size, &group_label(group, labels), input, *in_place)
+                let sharing: Vec<&str> = app
+                    .state
+                    .sessions
+                    .iter()
+                    .filter(|s| s.in_place() && s.group == *group)
+                    .map(|s| s.name.as_str())
+                    .collect();
+                draw_new_in_project(
+                    f,
+                    size,
+                    &group_label(group, labels),
+                    input,
+                    *in_place,
+                    &sharing,
+                )
             }
         }
         Dialog::Rename { input, .. } => input_box(
@@ -295,6 +310,7 @@ fn draw_new_in_project(
     project: &str,
     input: &LineInput,
     in_place: bool,
+    sharing: &[&str],
 ) -> Option<Rect> {
     let accent = if in_place {
         Color::Magenta
@@ -311,16 +327,30 @@ fn draw_new_in_project(
         };
         Span::styled(format!(" {label} "), style)
     };
-    let (what, how) = if in_place {
+    let (what, how, kill) = if in_place {
         (
             "Works directly in the project folder.",
             "Uses whatever branch is checked out there.",
+            "Killing it leaves the folder as is.",
         )
     } else {
         (
             "Gets its own branch and folder.",
             "Safe to run alongside other sessions.",
+            "Killing it removes the folder.",
         )
+    };
+    let last = match sharing {
+        _ if !in_place => Line::raw(format!(" {kill}")),
+        [] => Line::raw(format!(" {kill}")),
+        [name] => Line::styled(
+            format!(" {} is already working here.", truncate(name, 32)),
+            Style::new().fg(WAITING),
+        ),
+        many => Line::styled(
+            format!(" {} sessions are already working here.", many.len()),
+            Style::new().fg(WAITING),
+        ),
     };
     let lines = vec![
         Line::raw(shown),
@@ -336,6 +366,7 @@ fn draw_new_in_project(
         ]),
         Line::raw(format!(" {what}")),
         Line::raw(format!(" {how}")),
+        last,
         Line::raw(""),
         key_hints(&[("enter", "create"), ("tab", "switch"), ("esc", "cancel")]),
     ];

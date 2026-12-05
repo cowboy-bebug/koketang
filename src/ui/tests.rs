@@ -426,6 +426,36 @@ fn dialogs_render() {
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("Works directly in the project folder."), "{s}");
+    assert!(s.contains("Killing it leaves the folder as is."), "{s}");
+    assert!(!s.contains("already working here"), "{s}");
+}
+
+#[test]
+fn in_place_popup_warns_about_sessions_sharing_the_folder() {
+    let mut app = fixture();
+    let dialog = |in_place| {
+        Some(Dialog::NewSession {
+            group: proj("/r/consultation"),
+            input: LineInput::new("new idea"),
+            in_place,
+        })
+    };
+    for i in [3, 4] {
+        app.state.sessions[i].branch = None;
+        app.state.sessions[i].worktree = Some("/".into());
+    }
+    app.dialog = dialog(false);
+    let worktree = render(&app, 120, 30);
+    assert!(!screen(&worktree).contains("already working here"));
+    app.dialog = dialog(true);
+    let in_place = render(&app, 120, 30);
+    let s = screen(&in_place);
+    assert!(s.contains("2 sessions are already working here."), "{s}");
+    let bottom = |lines: &[String]| lines.iter().rposition(|l| l.contains("esc cancel"));
+    assert_eq!(bottom(&worktree), bottom(&in_place));
+    app.state.sessions[3].branch = Some("el/proc-flags".into());
+    let s = screen(&render(&app, 120, 30));
+    assert!(s.contains("vet radar dive is already working here."), "{s}");
 }
 
 fn kill_dialog(app: &mut App) {
