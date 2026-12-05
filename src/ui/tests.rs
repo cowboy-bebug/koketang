@@ -630,7 +630,10 @@ fn popups_fill_with_the_tint_when_known() {
         t.backend().buffer()[(x, y as u16 + 1)].bg
     };
     assert_eq!(padding(&app), Color::Reset);
-    app.popup_bg = Some(Color::Rgb(232, 232, 232));
+    app.palette = Some(crate::ui::Palette {
+        popup: Color::Rgb(232, 232, 232),
+        ..crate::ui::Palette::new((250, 250, 250), (30, 30, 30))
+    });
     assert_eq!(padding(&app), Color::Rgb(232, 232, 232));
     assert_eq!(inside(&app), Some(Color::Rgb(232, 232, 232)));
     assert_ne!(
@@ -640,11 +643,86 @@ fn popups_fill_with_the_tint_when_known() {
 }
 
 #[test]
-fn dialogs_leave_the_screen_behind_them_alone() {
+fn dialogs_fade_the_screen_behind_them() {
+    use ratatui::style::{Color, Modifier};
     let mut app = fixture();
     let plain = style_of(&app, 120, 30, "sessions [7]");
+    assert!(plain.add_modifier.contains(Modifier::BOLD));
     kill_dialog(&mut app);
-    assert_eq!(style_of(&app, 120, 30, "sessions [7]"), plain);
+    let behind = style_of(&app, 120, 30, "sessions [7]");
+    assert_eq!(behind.fg, Some(Color::DarkGray));
+    assert_eq!(behind.bg, Some(Color::Reset));
+    assert!(behind.add_modifier.is_empty());
+    assert_ne!(
+        style_of(&app, 120, 30, "Stops Claude").fg,
+        Some(Color::DarkGray)
+    );
+    let palette = crate::ui::Palette::new((250, 250, 250), (30, 30, 30));
+    app.palette = Some(palette);
+    let behind = style_of(&app, 120, 30, "sessions [7]");
+    assert_eq!(behind.fg, Some(palette.backdrop));
+}
+
+#[test]
+fn dialogs_cast_a_shadow_when_the_palette_is_known() {
+    use ratatui::style::Color;
+    let shade = Color::Rgb(180, 180, 180);
+    let mut app = fixture();
+    kill_dialog(&mut app);
+    let (buf, popup) = popup_of(&app, "┌ kill ");
+    assert_ne!(buf[(popup.right(), popup.y + 1)].bg, shade);
+    app.palette = Some(crate::ui::Palette {
+        shadow: shade,
+        ..crate::ui::Palette::new((250, 250, 250), (30, 30, 30))
+    });
+    let (buf, popup) = popup_of(&app, "┌ kill ");
+    let (right, below) = (popup.right(), popup.bottom());
+    assert_ne!(buf[(right, popup.y)].bg, shade, "starts a row down");
+    assert_eq!(buf[(right + 1, popup.y + 1)].bg, shade, "right edge");
+    assert_ne!(buf[(popup.x, below)].bg, shade, "starts two columns in");
+    assert_eq!(buf[(popup.x + 2, below)].bg, shade, "bottom edge");
+}
+
+fn popup_of(app: &App, title: &str) -> (ratatui::buffer::Buffer, ratatui::layout::Rect) {
+    let (w, h) = (120, 30);
+    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+    let labels = app.labels();
+    t.draw(|f| draw(f, app, &labels)).unwrap();
+    let buf = t.backend().buffer().clone();
+    let row = |y: u16| (0..w).map(|x| buf[(x, y)].symbol()).collect::<String>();
+    let top = (0..h).find(|&y| row(y).contains(title)).unwrap();
+    let line = row(top);
+    let left = line[..line.find(title).unwrap()].chars().count() as u16;
+    let right = (left..w).find(|&x| buf[(x, top)].symbol() == "┐").unwrap();
+    let bottom = (top..h).find(|&y| buf[(left, y)].symbol() == "└").unwrap();
+    let rect = ratatui::layout::Rect::new(left, top, right - left + 1, bottom - top + 1);
+    (buf, rect)
+}
+
+#[test]
+fn backdrop_fades_further_than_dim_text() {
+    use ratatui::style::Color;
+    assert_eq!(
+        crate::ui::backdrop_tone((250, 250, 250), (30, 30, 30)),
+        Color::Rgb(173, 173, 173)
+    );
+    assert_eq!(
+        crate::ui::backdrop_tone((20, 20, 20), (220, 220, 220)),
+        Color::Rgb(90, 90, 90)
+    );
+}
+
+#[test]
+fn shadow_tone_darkens_in_both_themes() {
+    use ratatui::style::Color;
+    assert_eq!(
+        crate::ui::shadow_tone((250, 250, 250), (30, 30, 30)),
+        Color::Rgb(162, 162, 162)
+    );
+    assert_eq!(
+        crate::ui::shadow_tone((20, 20, 20), (220, 220, 220)),
+        Color::Rgb(10, 10, 10)
+    );
 }
 
 #[test]

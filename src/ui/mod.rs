@@ -87,6 +87,9 @@ pub fn limit_style(pct: u8) -> Style {
 
 const POPUP_TINT: f32 = 0.14;
 const DIM_MIX: f32 = 0.6;
+const BACKDROP_MIX: f32 = 0.35;
+const SHADOW_ON_LIGHT: f32 = 0.4;
+const SHADOW_ON_DARK: f32 = 0.5;
 
 fn blend(bg: (u8, u8, u8), fg: (u8, u8, u8), t: f32) -> Color {
     let mix = |b: u8, f: u8| (f32::from(b) + (f32::from(f) - f32::from(b)) * t).round() as u8;
@@ -99,6 +102,36 @@ pub fn popup_tint(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Color {
 
 pub fn dim_tone(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Color {
     blend(bg, fg, DIM_MIX)
+}
+
+pub fn backdrop_tone(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Color {
+    blend(bg, fg, BACKDROP_MIX)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    pub popup: Color,
+    pub shadow: Color,
+    pub backdrop: Color,
+}
+
+impl Palette {
+    pub fn new(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Palette {
+        Palette {
+            popup: popup_tint(bg, fg),
+            shadow: shadow_tone(bg, fg),
+            backdrop: backdrop_tone(bg, fg),
+        }
+    }
+}
+
+pub fn shadow_tone(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Color {
+    let light = u16::from(bg.0) + u16::from(bg.1) + u16::from(bg.2) > 3 * 128;
+    if light {
+        blend(bg, fg, SHADOW_ON_LIGHT)
+    } else {
+        blend(bg, (0, 0, 0), SHADOW_ON_DARK)
+    }
 }
 
 pub fn set_dim(bg: (u8, u8, u8), fg: (u8, u8, u8)) {

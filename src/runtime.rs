@@ -347,7 +347,7 @@ fn suspend(terminal: &mut DefaultTerminal, mut cmd: Command) -> Result<()> {
     suspend_then(terminal, &mut cmd, false)
 }
 
-fn query_palette() -> Option<ratatui::style::Color> {
+fn query_palette() -> Option<ui::Palette> {
     let mut options = terminal_colorsaurus::QueryOptions::default();
     options.timeout = Duration::from_millis(300);
     let palette = terminal_colorsaurus::color_palette(options).ok()?;
@@ -356,7 +356,7 @@ fn query_palette() -> Option<ratatui::style::Color> {
         palette.foreground.scale_to_8bit(),
     );
     ui::set_dim(bg, fg);
-    Some(ui::popup_tint(bg, fg))
+    Some(ui::Palette::new(bg, fg))
 }
 
 fn wheel_arrows(on: bool) -> &'static str {
@@ -893,7 +893,7 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
         std::thread::spawn(move || poller(ctx, targets, tx));
     }
     scan_repos(&tx, ctx.home.clone());
-    app.popup_bg = query_palette();
+    app.palette = query_palette();
     app.history = crate::history::load(&ctx.paths.history_file);
     let mut terminal = ratatui::init();
     set_wheel_arrows(false);

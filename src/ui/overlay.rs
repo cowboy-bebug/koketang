@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -178,6 +179,10 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
     let Some(dialog) = &app.dialog else {
         return;
     };
+    let backdrop = app
+        .palette
+        .map_or(dim().fg.unwrap_or(Color::DarkGray), |p| p.backdrop);
+    fade(f.buffer_mut(), size, backdrop);
     let area = match dialog {
         Dialog::Help => draw_help(f, size),
         Dialog::NewSession {
@@ -276,8 +281,31 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
             draw_delete(f, size, &k.name, input)
         }
     };
-    if let (Some(area), Some(bg)) = (area, app.popup_bg) {
-        f.buffer_mut().set_style(area, Style::new().bg(bg));
+    let Some(area) = area else {
+        return;
+    };
+    if let Some(p) = app.palette {
+        f.buffer_mut().set_style(area, Style::new().bg(p.popup));
+        shadow(f.buffer_mut(), area, size, p.shadow);
+    }
+}
+
+fn fade(buf: &mut Buffer, area: Rect, fg: Color) {
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            let cell = &mut buf[(x, y)];
+            cell.fg = fg;
+            cell.bg = Color::Reset;
+            cell.modifier = Modifier::empty();
+        }
+    }
+}
+
+fn shadow(buf: &mut Buffer, popup: Rect, size: Rect, bg: Color) {
+    let right = Rect::new(popup.right(), popup.y + 1, 2, popup.height);
+    let below = Rect::new(popup.x + 2, popup.bottom(), popup.width, 1);
+    for r in [right, below] {
+        buf.set_style(r.intersection(size), Style::new().bg(bg));
     }
 }
 
