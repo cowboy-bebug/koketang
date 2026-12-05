@@ -1332,7 +1332,7 @@ fn help_lists_every_key_binding() {
     app.dialog = Some(Dialog::Help);
     let s = screen(&render(&app, 120, 40));
     for b in crate::keys::BINDINGS {
-        let row = format!("{:<10}{}", b.key, b.help);
+        let row = format!("{}  {}", b.key, b.help);
         assert!(s.contains(&row), "{row}\n{s}");
     }
 }
@@ -1347,7 +1347,8 @@ fn help_has_sections() {
         assert!(s.contains(section), "{s}");
     }
     assert!(!s.contains("Status"), "{s}");
-    assert!(s.contains("M-jk M-↑↓ move"), "{s}");
+    assert!(s.contains("M-jk M-↑↓  move"), "{s}");
+    assert!(s.contains("press any key to close"), "{s}");
     assert!(s.contains("switch tabs, or 1 2 3"), "{s}");
     assert!(
         lines
@@ -1364,8 +1365,8 @@ fn help_has_sections() {
         "ctrl-q",
         "Git view",
         "Killed",
-        "x         delete forever",
-        "shift-tab switch tabs, or 1 2 3",
+        "x  delete forever",
+        "shift-tab  switch tabs, or 1 2 3",
         "ctrl-c",
     ] {
         assert!(small_s.contains(line), "{small_s}");
@@ -1540,11 +1541,7 @@ fn help_section_labels_stand_out() {
     for label in ["Navigate", "Projects", "General"] {
         let st = style_of(&app, 120, 40, label);
         assert_eq!(st.fg, Some(Color::Cyan), "{label}");
-        assert!(
-            st.add_modifier
-                .contains(Modifier::BOLD | Modifier::UNDERLINED),
-            "{label}"
-        );
+        assert!(st.add_modifier.contains(Modifier::BOLD), "{label}");
     }
 }
 

@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{IN_PLACE, IN_PLACE_NAME, WAITING, bold, dim, key, key_hints, pad};
+use super::{IN_PLACE, IN_PLACE_NAME, WAITING, bold, dim, key, key_hints, pad, pad_left};
 use crate::app::{App, Dialog, PICKER_ROWS};
 use crate::format::truncate;
 use crate::input::LineInput;
@@ -98,23 +98,30 @@ fn right() -> [Section; 4] {
     ]
 }
 
-const KEY_W: usize = 10;
-const DESC_W: usize = 26;
+const KEY_GAP: usize = 2;
+const MAX_COLUMN_GAP: usize = 6;
+const MIN_COLUMN_GAP: usize = 2;
 
-fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {
+fn help_column(sections: &[Section]) -> Vec<Line<'static>> {
+    let rows = || sections.iter().flat_map(|(_, r)| r);
+    let key_w = rows().map(|(k, _)| k.width()).max().unwrap_or(0);
+    let desc_w = rows().map(|(_, d)| d.width()).max().unwrap_or(0);
+    let col_w = key_w + KEY_GAP + desc_w;
     let mut lines = Vec::new();
-    for (i, (title, keys)) in sections.iter().enumerate() {
+    for (i, (title, rows)) in sections.iter().enumerate() {
         if i > 0 {
             lines.push(Line::default());
         }
-        lines.push(Line::from(Span::styled(
-            title.to_string(),
-            super::title().add_modifier(Modifier::UNDERLINED),
-        )));
-        for (k, d) in keys.iter() {
+        let rule = "─".repeat(col_w.saturating_sub(title.width() + 1));
+        lines.push(Line::from(vec![
+            Span::styled(title.to_string(), super::title()),
+            Span::styled(format!(" {rule}"), dim()),
+        ]));
+        for (k, d) in rows {
             lines.push(Line::from(vec![
-                Span::styled(pad(k, KEY_W), key()),
-                Span::raw(pad(d, DESC_W)),
+                Span::styled(pad_left(k, key_w), key()),
+                Span::raw(" ".repeat(KEY_GAP)),
+                Span::raw(d.to_string()),
             ]));
         }
     }
@@ -122,27 +129,36 @@ fn section_lines(sections: &[Section]) -> Vec<Line<'static>> {
 }
 
 fn draw_help(f: &mut Frame, size: Rect) -> Option<Rect> {
-    let col_w = KEY_W + DESC_W;
-    let left = section_lines(&left());
-    let right = section_lines(&right());
-    let two = size.width as usize >= col_w * 2 + 3 + 4;
-    let lines: Vec<Line<'static>> = if two {
-        (0..left.len().max(right.len()))
+    let left = help_column(&left());
+    let right = help_column(&right());
+    let width = |lines: &[Line]| lines.iter().map(Line::width).max().unwrap_or(0);
+    let (left_w, right_w) = (width(&left), width(&right));
+    let spare = (size.width as usize).saturating_sub(2 + left_w + right_w);
+    let (mut lines, hpad) = if spare >= MIN_COLUMN_GAP + 2 {
+        let hpad = if spare >= MAX_COLUMN_GAP + 4 { 2 } else { 1 };
+        let gap = (spare - 2 * hpad).min(MAX_COLUMN_GAP);
+        let rows = (0..left.len().max(right.len()))
             .map(|i| {
                 let mut spans = left.get(i).cloned().unwrap_or_default().spans;
                 let w: usize = spans.iter().map(|s| s.width()).sum();
-                spans.push(Span::raw(" ".repeat(col_w + 3 - w)));
+                spans.push(Span::raw(" ".repeat(left_w + gap - w)));
                 spans.extend(right.get(i).cloned().unwrap_or_default().spans);
                 Line::from(spans)
             })
-            .collect()
+            .collect::<Vec<_>>();
+        (rows, hpad)
     } else {
-        left.into_iter()
-            .chain([Line::default()])
-            .chain(right)
-            .collect()
+        let rows = left.into_iter().chain([Line::default()]).chain(right);
+        (rows.collect(), 1)
     };
-    let w = (lines.iter().map(Line::width).max().unwrap_or(0) as u16 + 4).min(size.width);
+    let content_w = width(&lines);
+    if lines.len() + 2 + 4 <= size.height as usize {
+        let hint = "press any key to close";
+        let indent = content_w.saturating_sub(hint.width()) / 2;
+        lines.push(Line::default());
+        lines.push(Line::styled(format!("{}{hint}", " ".repeat(indent)), dim()));
+    }
+    let w = ((content_w + 2 + 2 * hpad) as u16).min(size.width);
     let h = (lines.len() as u16 + 4).min(size.height);
     if w < 3 || h < 3 {
         return None;
@@ -157,7 +173,7 @@ fn draw_help(f: &mut Frame, size: Rect) -> Option<Rect> {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::new().fg(Color::Cyan))
-        .padding(Padding::uniform(1))
+        .padding(Padding::new(hpad as u16, hpad as u16, 1, 1))
         .title(pill("help", Color::Cyan));
     f.render_widget(Paragraph::new(lines).block(block), area);
     Some(area)
