@@ -1347,7 +1347,7 @@ fn help_has_sections() {
         assert!(s.contains(section), "{s}");
     }
     assert!(!s.contains("Status"), "{s}");
-    assert!(s.contains("M-jk M-↑↓  move"), "{s}");
+    assert!(s.contains("alt-j k  move up or down"), "{s}");
     assert!(s.contains("press any key to close"), "{s}");
     assert!(s.contains("switch tabs, or 1 2 3"), "{s}");
     assert!(
@@ -1550,7 +1550,7 @@ fn help_mentions_scrolling() {
     let mut app = fixture();
     app.dialog = Some(Dialog::Help);
     let s = screen(&render(&app, 120, 40));
-    assert!(s.contains("shift ↑ ↓"), "{s}");
+    assert!(s.contains("shift-↑ ↓"), "{s}");
 }
 
 fn usage(model: Option<&str>, ctx: Option<u8>, at: i64) -> crate::usage::Usage {

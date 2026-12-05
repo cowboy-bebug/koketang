@@ -34,7 +34,7 @@ fn left() -> [Section; 2] {
         (
             "Navigate",
             rows(&[
-                ("j k ↑ ↓", "move (k at top: tabs)"),
+                ("j k ↑ ↓", "move, k at top for tabs"),
                 ("enter l", "attach"),
                 ("tab", "fold project, or git view"),
                 ("gg G", "jump to top or bottom"),
@@ -55,7 +55,7 @@ fn left() -> [Section; 2] {
             table(
                 keys::Section::Sessions,
                 &[
-                    ("M-jk M-↑↓", "move up or down"),
+                    ("alt-j k", "move up or down"),
                     ("ctrl-q", "detach, or back to last"),
                 ],
             ),
@@ -67,7 +67,7 @@ fn right() -> [Section; 4] {
     [
         (
             "Projects",
-            table(keys::Section::Projects, &[("M-jk M-↑↓", "move a project")]),
+            table(keys::Section::Projects, &[("alt-j k", "move a project")]),
         ),
         (
             "Git view",
@@ -90,7 +90,7 @@ fn right() -> [Section; 4] {
             table(
                 keys::Section::General,
                 &[
-                    ("shift ↑ ↓", "scroll (inside a session)"),
+                    ("shift-↑ ↓", "scroll (inside a session)"),
                     ("ctrl-c", "quit right away"),
                 ],
             ),
