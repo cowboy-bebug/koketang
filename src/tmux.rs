@@ -121,6 +121,20 @@ impl Tmux {
             .collect())
     }
 
+    pub fn rename_old_sessions(&self) -> Result<()> {
+        for name in self.live_sessions()? {
+            if let Some(id) = name.strip_prefix("kn-") {
+                self.run(&[
+                    "rename-session",
+                    "-t",
+                    &format!("={name}"),
+                    &format!("kkt-{id}"),
+                ])?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn kill_session(&self, name: &str) -> Result<()> {
         if !self.live_sessions()?.iter().any(|s| s == name) {
             return Ok(());

@@ -134,6 +134,9 @@ fn start() -> Result<ExitCode> {
     }
     write_hook_settings(&paths.claude_settings, &std::env::current_exe()?)?;
 
+    if let Err(e) = tmux.rename_old_sessions() {
+        log::warn!("renaming old tmux sessions: {e:#}");
+    }
     let live = tmux.live_sessions()?;
     if lifecycle::reconcile(&mut state, &live, &Default::default()) {
         state.save(&paths.state_file)?;

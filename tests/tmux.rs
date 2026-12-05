@@ -119,6 +119,18 @@ fn exact_name_matching() {
 }
 
 #[test]
+fn sessions_with_the_old_prefix_are_renamed() {
+    let g = setup();
+    g.tmux.rename_old_sessions().unwrap();
+    g.tmux.new_session("kn-aaaa", &g.cwd, "sleep 30").unwrap();
+    g.tmux.new_session("other", &g.cwd, "sleep 30").unwrap();
+    g.tmux.rename_old_sessions().unwrap();
+    let mut live = g.tmux.live_sessions().unwrap();
+    live.sort();
+    assert_eq!(live, ["kkt-aaaa", "other"]);
+}
+
+#[test]
 fn no_server_means_no_sessions() {
     let g = setup();
     assert!(g.tmux.live_sessions().unwrap().is_empty());
