@@ -125,7 +125,7 @@ fn start() -> Result<ExitCode> {
         .map(Into::into)
         .context("HOME is not set")?;
     let tmux = Tmux {
-        socket: tmux::socket_name(paths::var("SOCKET"), tmux::server_running),
+        socket: tmux::socket_name(paths::var("SOCKET")),
         conf: paths.tmux_conf.clone(),
     };
     tmux.write_conf()?;
@@ -134,9 +134,6 @@ fn start() -> Result<ExitCode> {
     }
     write_hook_settings(&paths.claude_settings, &std::env::current_exe()?)?;
 
-    if let Err(e) = tmux.rename_old_sessions() {
-        log::warn!("renaming old tmux sessions: {e:#}");
-    }
     let live = tmux.live_sessions()?;
     if lifecycle::reconcile(&mut state, &live, &Default::default()) {
         state.save(&paths.state_file)?;

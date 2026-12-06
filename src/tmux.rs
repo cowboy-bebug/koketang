@@ -121,20 +121,6 @@ impl Tmux {
             .collect())
     }
 
-    pub fn rename_old_sessions(&self) -> Result<()> {
-        for name in self.live_sessions()? {
-            if let Some(id) = name.strip_prefix("kn-") {
-                self.run(&[
-                    "rename-session",
-                    "-t",
-                    &format!("={name}"),
-                    &format!("kkt-{id}"),
-                ])?;
-            }
-        }
-        Ok(())
-    }
-
     pub fn kill_session(&self, name: &str) -> Result<()> {
         if !self.live_sessions()?.iter().any(|s| s == name) {
             return Ok(());
@@ -218,22 +204,9 @@ impl Tmux {
     }
 }
 
-pub fn socket_name(env: Option<String>, running: impl Fn(&str) -> bool) -> String {
-    use crate::paths::{NAME, OLD_NAME};
-    if let Some(s) = env.filter(|s| !s.is_empty()) {
-        return s;
-    }
-    if !running(NAME) && running(OLD_NAME) {
-        return OLD_NAME.into();
-    }
-    NAME.into()
-}
-
-pub fn server_running(socket: &str) -> bool {
-    Command::new("tmux")
-        .args(["-L", socket, "list-sessions"])
-        .output()
-        .is_ok_and(|o| o.status.success())
+pub fn socket_name(env: Option<String>) -> String {
+    env.filter(|s| !s.is_empty())
+        .unwrap_or_else(|| crate::paths::NAME.into())
 }
 
 pub fn means_no_server(stderr: &str) -> bool {
@@ -247,19 +220,9 @@ mod tests {
 
     #[test]
     fn socket_name_defaults_and_overrides() {
-        let none = |_: &str| false;
-        assert_eq!(socket_name(None, none), "koketang");
-        assert_eq!(socket_name(Some("".into()), none), "koketang");
-        assert_eq!(socket_name(Some("kkt-sample".into()), none), "kkt-sample");
-    }
-
-    #[test]
-    fn sessions_on_the_old_socket_keep_it_in_use() {
-        let old = |s: &str| s == "kanidon";
-        let both = |_: &str| true;
-        assert_eq!(socket_name(None, old), "kanidon");
-        assert_eq!(socket_name(None, both), "koketang");
-        assert_eq!(socket_name(Some("kkt-sample".into()), old), "kkt-sample");
+        assert_eq!(socket_name(None), "koketang");
+        assert_eq!(socket_name(Some("".into())), "koketang");
+        assert_eq!(socket_name(Some("kkt-sample".into())), "kkt-sample");
     }
 
     #[test]
