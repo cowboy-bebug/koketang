@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 
@@ -103,22 +104,32 @@ impl Tmux {
     }
 
     pub fn live_sessions(&self) -> Result<Vec<String>> {
-        let out = self
-            .command()
-            .args(["list-sessions", "-F", "#{session_name}"])
-            .output()
-            .context("running tmux")?;
-        if !out.status.success() {
+        let mut tries = 0;
+        loop {
+            let out = self
+                .command()
+                .args(["list-sessions", "-F", "#{session_name}"])
+                .output()
+                .context("running tmux")?;
+            if out.status.success() {
+                return Ok(String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .map(String::from)
+                    .collect());
+            }
             let stderr = String::from_utf8_lossy(&out.stderr);
             if means_no_server(&stderr) {
                 return Ok(Vec::new());
             }
+            // Killing the last session makes the server exit, and a query that
+            // lands mid-shutdown gets this; asking again sees no server.
+            if stderr.contains("server exited unexpectedly") && tries < 5 {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
             bail!("tmux list-sessions failed: {}", stderr.trim());
         }
-        Ok(String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .map(String::from)
-            .collect())
     }
 
     pub fn kill_session(&self, name: &str) -> Result<()> {
