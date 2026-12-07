@@ -2,6 +2,15 @@
 name = "koketang"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.89"
+description = "TUI for running and tracking Claude Code sessions in tmux"
+license = "MIT"
+repository = "https://github.com/cowboy-bebug/koketang"
+homepage = "https://github.com/cowboy-bebug/koketang"
+readme = "README.md"
+keywords = ["claude", "tmux", "tui", "git-worktree", "agents"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = ["/docs", "/.superpowers", "/tests"]
 
 [dependencies]
 ansi-to-tui = "8"
