@@ -677,7 +677,7 @@ fn eighths(frac: f64, width: usize) -> String {
     let full = units / 8;
     let part = [' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉'][units % 8];
     let mut s = "█".repeat(full);
-    if full < width && units % 8 > 0 {
+    if full < width && !units.is_multiple_of(8) {
         s.push(part);
     }
     pad(&s, width)

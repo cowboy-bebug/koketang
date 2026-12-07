@@ -63,7 +63,7 @@ fn frame(app: &App) -> Vec<Vec<u8>> {
     let (rise, snap) = if intro {
         (RISE[f as usize], f == 7 || f == 9)
     } else {
-        let snap = app.animations && busy(app, Glyph::Waiting) && (f / 4) % 2 == 0;
+        let snap = app.animations && busy(app, Glyph::Waiting) && (f / 4).is_multiple_of(2);
         (0, snap)
     };
     for (r, row) in CRAB.iter().enumerate() {
