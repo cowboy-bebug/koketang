@@ -10,7 +10,7 @@ homepage = "https://github.com/cowboy-bebug/koketang"
 readme = "README.md"
 keywords = ["claude", "tmux", "tui", "git-worktree", "agents"]
 categories = ["command-line-utilities", "development-tools"]
-exclude = ["/docs", "/.superpowers", "/tests"]
+exclude = ["/tests"]
 
 [dependencies]
 ansi-to-tui = "8"
