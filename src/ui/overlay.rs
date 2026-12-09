@@ -43,7 +43,7 @@ fn left() -> [Section; 2] {
             .chain(table(
                 keys::Section::Navigate,
                 &[
-                    ("shift-tab", "switch tabs, or 1 2 3"),
+                    ("shift-tab", "fold or unfold all"),
                     ("h l enter", "sort, on a table header"),
                     ("esc", "close dialog, clear filter"),
                 ],

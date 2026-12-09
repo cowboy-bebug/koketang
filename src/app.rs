@@ -740,6 +740,26 @@ impl App {
         self.header = None;
     }
 
+    fn toggle_all(&mut self) {
+        let open: Vec<Group> = self
+            .visible_rows()
+            .into_iter()
+            .filter_map(|r| match r {
+                Row::Heading {
+                    group,
+                    collapsed: false,
+                    ..
+                } => Some(group),
+                _ => None,
+            })
+            .collect();
+        if open.is_empty() {
+            self.collapsed.clear();
+        } else {
+            self.collapsed.extend(open);
+        }
+    }
+
     fn shift_view(&mut self, by: usize) {
         let i = VIEWS.iter().position(|(v, _)| *v == self.view).unwrap_or(0);
         self.view = VIEWS[(i + by) % VIEWS.len()].0;
@@ -806,16 +826,6 @@ impl App {
         }
         if ctrl && key.code == KeyCode::Char('q') {
             return self.go_back();
-        }
-        if key.code == KeyCode::BackTab {
-            self.git = None;
-            self.git_detail = None;
-            self.convo = None;
-            self.pending_g = false;
-            return self.after(|a| {
-                a.unfocus();
-                a.shift_tab(1);
-            });
         }
         if self.git.is_some() {
             return self.git_key(key, ctrl);
@@ -1241,6 +1251,12 @@ impl App {
                     out.push(Effect::Attach(s.id));
                     self.last_attached = Some(Effect::Attach(s.id));
                 }
+            }
+            KeyCode::BackTab if home && (session.is_some() || heading.is_some()) => {
+                if let Some(s) = &session {
+                    self.selection = Some(Selection::Heading(s.group.clone()));
+                }
+                self.toggle_all();
             }
             KeyCode::Tab if self.on_killed() => {
                 if let Some(id) = self.selected_killed().filter(|_| on_rows) {
@@ -2500,34 +2516,52 @@ mod tests {
     }
 
     #[test]
-    fn shift_tab_switches_the_top_tab_from_anywhere() {
+    fn shift_tab_does_not_switch_tabs() {
         let (mut a, _, _) = history_app();
-        a.on_key(key(KeyCode::Tab));
-        assert!(a.convo.is_some());
-        a.on_key(key(KeyCode::BackTab));
-        assert_eq!(a.screen, Screen::Home);
-        assert!(a.convo.is_none());
-        select(&mut a, "squad clone");
-        a.on_key(key(KeyCode::Tab));
-        assert!(a.git.is_some());
-        a.on_key(key(KeyCode::BackTab));
-        assert_eq!(a.screen, Screen::Dashboard);
-        assert!(a.git.is_none());
         a.on_key(key(KeyCode::BackTab));
         assert_eq!(a.screen, Screen::Sessions);
+        a.on_key(ch('2'));
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.screen, Screen::Dashboard);
+        a.on_key(ch('1'));
         a.on_key(ch('k'));
         a.on_key(ch('k'));
-        assert!(a.subtabs_focused);
+        a.on_key(ch('k'));
+        a.on_key(ch('k'));
+        assert!(a.tabs_focused);
         a.on_key(key(KeyCode::BackTab));
         assert_eq!(a.screen, Screen::Home);
-        assert!(!a.subtabs_focused && !a.tabs_focused && a.header.is_none());
-        a.on_key(ch('/'));
+        assert!(a.collapsed.is_empty());
+    }
+
+    #[test]
+    fn shift_tab_on_a_session_collapses_every_group() {
+        let mut a = app();
+        select(&mut a, "squad clone");
         a.on_key(key(KeyCode::BackTab));
-        assert_eq!(a.screen, Screen::Home);
-        a.on_key(key(KeyCode::Esc));
-        a.on_key(ch('?'));
+        for g in [Group::Global, proj("/r/consultation"), proj("/r/empty")] {
+            assert!(a.collapsed.contains(&g), "{g:?}");
+        }
+        assert_eq!(
+            a.selection,
+            Some(Selection::Heading(proj("/r/consultation")))
+        );
+    }
+
+    #[test]
+    fn shift_tab_on_a_heading_expands_all_once_all_are_collapsed() {
+        let mut a = app();
+        select(&mut a, "squad clone");
         a.on_key(key(KeyCode::BackTab));
-        assert_eq!(a.screen, Screen::Home);
+        a.on_key(key(KeyCode::BackTab));
+        assert!(a.collapsed.is_empty());
+        assert_eq!(
+            a.selection,
+            Some(Selection::Heading(proj("/r/consultation")))
+        );
+        a.on_key(key(KeyCode::Tab));
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.collapsed.len(), 3);
     }
 
     #[test]

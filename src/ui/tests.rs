@@ -408,7 +408,7 @@ fn dialogs_render() {
     app.dialog = Some(Dialog::Help);
     let s = screen(&render(&app, 120, 40));
     assert!(s.contains("ctrl-q"), "{s}");
-    assert!(s.contains("switch tabs, or 1 2 3"), "{s}");
+    assert!(s.contains("fold or unfold all"), "{s}");
     app.dialog = Some(Dialog::NewSession {
         group: proj("/r/consultation"),
         input: LineInput::new("new idea"),
@@ -1349,7 +1349,7 @@ fn help_has_sections() {
     assert!(!s.contains("Status"), "{s}");
     assert!(s.contains("alt-j k  move up or down"), "{s}");
     assert!(s.contains("press any key to close"), "{s}");
-    assert!(s.contains("switch tabs, or 1 2 3"), "{s}");
+    assert!(s.contains("fold or unfold all"), "{s}");
     assert!(
         lines
             .iter()
@@ -1366,7 +1366,7 @@ fn help_has_sections() {
         "Git view",
         "Killed",
         "x  delete forever",
-        "shift-tab  switch tabs, or 1 2 3",
+        "shift-tab  fold or unfold all",
         "ctrl-c",
     ] {
         assert!(small_s.contains(line), "{small_s}");
