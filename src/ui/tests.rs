@@ -2054,6 +2054,30 @@ fn groups_are_separated_by_a_blank_line() {
 }
 
 #[test]
+fn collapsed_and_empty_projects_stack_without_gaps() {
+    let mut app = fixture();
+    app.collapsed.insert(proj("/r/consultation"));
+    let lines = render(&app, 120, 40);
+    let list = |l: &String| l.chars().skip(1).take(34).collect::<String>();
+    let at = lines
+        .iter()
+        .position(|l| list(l).contains("▸ consultation"))
+        .unwrap();
+    assert!(list(&lines[at + 1]).contains("▾ "), "{}", lines[at + 1]);
+    let bottom = lines
+        .iter()
+        .skip(at)
+        .position(|l| l.starts_with('└'))
+        .map(|i| i + at)
+        .unwrap();
+    assert!(
+        !list(&lines[bottom - 1]).trim().is_empty(),
+        "list box should end right after the last row: {}",
+        lines[bottom - 1]
+    );
+}
+
+#[test]
 fn selection_stays_visible_with_group_gaps() {
     let mut app = fixture();
     let last = app

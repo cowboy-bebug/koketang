@@ -46,11 +46,7 @@ pub fn draw(
     }
     .min(body.width);
     let rows = app.visible_rows();
-    let gaps = rows
-        .iter()
-        .skip(1)
-        .filter(|r| matches!(r, Row::Heading { .. }))
-        .count();
+    let gaps = (0..rows.len()).filter(|&i| gap_before(&rows, i)).count();
     let wanted = (rows.len() + gaps) as u16 + 2;
     let list_h = if empty || wanted + DETAILS_MIN > body.height {
         body.height
@@ -212,7 +208,7 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
     let mut lines: Vec<Line> = Vec::new();
     let mut selected_line = 0;
     for (i, row) in rows.iter().enumerate() {
-        if i > 0 && matches!(row, Row::Heading { .. }) {
+        if gap_before(&rows, i) {
             lines.push(Line::default());
         }
         let line = row_line(app, row, width);
@@ -228,6 +224,12 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
     let offset = (selected_line + 1).saturating_sub(height);
     let lines: Vec<Line> = lines.into_iter().skip(offset).take(height).collect();
     f.render_widget(Paragraph::new(lines), area);
+}
+
+fn gap_before(rows: &[Row], i: usize) -> bool {
+    matches!(rows.get(i), Some(Row::Heading { .. }))
+        && i.checked_sub(1)
+            .is_some_and(|p| !matches!(rows[p], Row::Heading { .. }))
 }
 
 fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
