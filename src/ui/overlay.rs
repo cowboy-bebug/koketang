@@ -501,13 +501,10 @@ fn draw_picker(
         lines.push(Line::styled(pad(&note, room), dim()));
     }
     for (i, m) in matches.iter().enumerate() {
-        let (shown, skipped) = keep_end(m, room.saturating_sub(2));
+        let (shown, skipped) = keep_end(&m.path, room.saturating_sub(2));
         let text = pad(&format!("  {shown}"), room);
-        if i == selected {
-            lines.push(super::cursor_line(Line::raw(text)));
-            continue;
-        }
-        let hits = picker::score(input.text.trim(), m)
+        let base = if m.added { dim() } else { Style::new() };
+        let hits = picker::score(input.text.trim(), &m.path)
             .map(|(_, p)| p)
             .unwrap_or_default();
         let original = |j: usize| match (j.checked_sub(2), skipped) {
@@ -520,10 +517,15 @@ fn draw_picker(
             .enumerate()
             .map(|(j, c)| {
                 let hit = original(j).is_some_and(|k| hits.contains(&k));
-                Span::styled(c.to_string(), if hit { key() } else { Style::new() })
+                Span::styled(c.to_string(), if hit { key() } else { base })
             })
             .collect::<Vec<_>>();
-        lines.push(Line::from(spans));
+        let line = Line::from(spans);
+        lines.push(if i == selected {
+            super::cursor_line(line)
+        } else {
+            line
+        });
     }
     for _ in matches.len().max(1)..PICKER_ROWS {
         lines.push(Line::default());

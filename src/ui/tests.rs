@@ -1392,6 +1392,33 @@ fn picker_lists_matches() {
 }
 
 #[test]
+fn picker_dims_added_projects() {
+    let mut app = fixture();
+    app.repos = vec!["/h/x/koketang".into(), "/r/org".into()];
+    app.dialog = Some(Dialog::AddProject {
+        input: LineInput::default(),
+        selected: 0,
+    });
+    assert_eq!(style_of(&app, 120, 30, "/r/org").fg, crate::ui::dim().fg);
+    assert_ne!(
+        style_of(&app, 120, 30, "~/x/koketang").fg,
+        crate::ui::dim().fg
+    );
+}
+
+#[test]
+fn picker_highlights_matches_on_the_selected_row() {
+    let mut app = fixture();
+    app.repos = vec!["/h/x/zebra".into()];
+    app.dialog = Some(Dialog::AddProject {
+        input: LineInput::new("zeb"),
+        selected: 0,
+    });
+    assert!(marked(&app, 120, 30, "~/x/zebra"));
+    assert_eq!(style_of(&app, 120, 30, "zebra").fg, crate::ui::key().fg);
+}
+
+#[test]
 fn picker_keeps_the_end_of_long_paths() {
     let mut app = fixture();
     let deep = format!("/h/{}koketang-tail", "very-long-folder/".repeat(6));

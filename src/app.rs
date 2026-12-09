@@ -101,6 +101,11 @@ pub enum Effect {
     Quit,
 }
 
+pub struct PickerMatch {
+    pub path: String,
+    pub added: bool,
+}
+
 pub struct App {
     pub state: State,
     pub statuses: HashMap<Uuid, Status>,
@@ -750,22 +755,26 @@ impl App {
         }
     }
 
-    pub fn picker_matches(&self, query: &str) -> Vec<String> {
+    pub fn picker_matches(&self, query: &str) -> Vec<PickerMatch> {
         let here = self
             .repos
             .iter()
             .filter(|r| self.cwd.starts_with(r))
             .max_by_key(|r| r.as_os_str().len());
-        let candidates: Vec<String> = here
+        let mut repos: Vec<(&PathBuf, bool)> = here
             .into_iter()
             .chain(self.repos.iter().filter(|r| Some(*r) != here))
-            .filter(|r| !self.state.projects.iter().any(|p| &p.path == *r))
-            .map(|r| self.tilde(r))
+            .map(|r| (r, self.state.projects.iter().any(|p| &p.path == r)))
             .collect();
+        repos.sort_by_key(|(_, added)| *added);
+        let candidates: Vec<String> = repos.iter().map(|(r, _)| self.tilde(r)).collect();
         picker::rank(query.trim(), &candidates)
             .into_iter()
             .take(PICKER_ROWS)
-            .map(|i| candidates[i].clone())
+            .map(|i| PickerMatch {
+                path: candidates[i].clone(),
+                added: repos[i].1,
+            })
             .collect()
     }
 
@@ -902,7 +911,7 @@ impl App {
                         let text = matches
                             .get(selected)
                             .filter(|_| !existing)
-                            .cloned()
+                            .map(|m| m.path.clone())
                             .unwrap_or_else(|| typed.to_string());
                         if !text.is_empty() {
                             return vec![Effect::AddProject(expand_tilde(&text, &self.home))];
@@ -916,7 +925,7 @@ impl App {
                     }
                     KeyCode::Tab => {
                         input = match matches.get(selected).filter(|_| !path_like) {
-                            Some(m) => LineInput::new(m.clone()),
+                            Some(m) => LineInput::new(m.path.clone()),
                             None => LineInput::new(complete_path(&input.text, &self.home)),
                         };
                         selected = 0;
@@ -1502,7 +1511,29 @@ mod tests {
         let mut a = picker_app();
         assert_eq!(a.on_key(ch('A')), [Effect::ScanRepos]);
         assert_eq!(add_input(&a), "");
-        assert_eq!(a.picker_matches(""), ["~/code/app", "~/x/koketang"]);
+        let paths: Vec<_> = a.picker_matches("").into_iter().map(|m| m.path).collect();
+        assert_eq!(paths, ["~/code/app", "~/x/koketang", "/r/consultation"]);
+    }
+
+    #[test]
+    fn picker_marks_added_projects() {
+        let a = picker_app();
+        let m = a.picker_matches("consul");
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].path, "/r/consultation");
+        assert!(m[0].added);
+        assert!(!a.picker_matches("koke")[0].added);
+    }
+
+    #[test]
+    fn enter_on_an_added_project_jumps_to_it() {
+        let mut a = picker_app();
+        a.on_key(ch('A'));
+        type_text(&mut a, "consul");
+        assert_eq!(
+            a.on_key(key(KeyCode::Enter)),
+            [Effect::AddProject("/r/consultation".into())]
+        );
     }
 
     #[test]
