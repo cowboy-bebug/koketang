@@ -84,17 +84,32 @@ pub fn next_due(now_ms: u64, last: &Timers) -> Vec<Job> {
         .collect()
 }
 
+#[derive(Default)]
+struct Snapshot {
+    statuses: Option<HashMap<Uuid, Status>>,
+    costs: Option<HashMap<Uuid, f64>>,
+    spent: Option<f64>,
+    usage: Option<HashMap<Uuid, usage::Usage>>,
+    live: Option<Vec<String>>,
+    preview: Option<(Uuid, String)>,
+}
+
+impl Snapshot {
+    fn is_empty(&self) -> bool {
+        self.statuses.is_none()
+            && self.costs.is_none()
+            && self.spent.is_none()
+            && self.usage.is_none()
+            && self.live.is_none()
+            && self.preview.is_none()
+    }
+}
+
 pub enum Msg {
-    Statuses(HashMap<Uuid, Status>),
-    Costs(HashMap<Uuid, f64>),
-    Spent(f64),
     Transcript(Uuid, Result<Vec<crate::transcript::Entry>, String>),
-    Usage(HashMap<Uuid, usage::Usage>),
     Repos(Vec<PathBuf>),
     Git(Uuid, Result<git::GitStatus, String>),
     GitDetail(Uuid, git::Item, String),
-    Live(Vec<String>),
-    Preview(Uuid, String),
     Stats(Uuid, (u32, u32)),
     Pr(Uuid, Option<String>),
     Created(Uuid, Result<Created, String>),
@@ -155,7 +170,12 @@ fn poll_sessions(state: &State, creating: &HashSet<Uuid>) -> Vec<PollSession> {
         .collect()
 }
 
-fn poller(ctx: Arc<Ctx>, targets: Arc<Mutex<PollTargets>>, tx: Sender<Msg>) {
+fn poller(
+    ctx: Arc<Ctx>,
+    targets: Arc<Mutex<PollTargets>>,
+    snapshot: Arc<Mutex<Snapshot>>,
+    tx: Sender<Msg>,
+) {
     let start = Instant::now();
     let mut timers = Timers::default();
     let mut last_capture: Option<(Uuid, String)> = None;
@@ -178,49 +198,32 @@ fn poller(ctx: Arc<Ctx>, targets: Arc<Mutex<PollTargets>>, tx: Sender<Msg>) {
             timers.set(job, now_ms);
             match job {
                 Job::Statuses => {
-                    let map = sessions
+                    let dir = &ctx.paths.status_dir;
+                    let statuses = sessions
                         .iter()
-                        .filter_map(|s| {
-                            Some((
-                                s.id,
-                                status::read(&ctx.paths.status_dir, &s.id.to_string())?,
-                            ))
-                        })
+                        .filter_map(|s| Some((s.id, status::read(dir, &s.id.to_string())?)))
                         .collect();
-                    if tx.send(Msg::Statuses(map)).is_err() {
-                        return;
-                    }
                     let costs = sessions
                         .iter()
-                        .filter_map(|s| {
-                            Some((s.id, cost::total(&ctx.paths.status_dir, &s.id.to_string())?))
-                        })
+                        .filter_map(|s| Some((s.id, cost::total(dir, &s.id.to_string())?)))
                         .collect();
-                    if tx.send(Msg::Costs(costs)).is_err() {
-                        return;
-                    }
-                    if tx
-                        .send(Msg::Spent(cost::spent(&ctx.paths.status_dir)))
-                        .is_err()
-                    {
-                        return;
-                    }
+                    let spent = cost::spent(dir);
                     let usage = sessions
                         .iter()
-                        .filter_map(|s| {
-                            Some((s.id, usage::read(&ctx.paths.status_dir, &s.id.to_string())?))
-                        })
+                        .filter_map(|s| Some((s.id, usage::read(dir, &s.id.to_string())?)))
                         .collect();
-                    if tx.send(Msg::Usage(usage)).is_err() {
-                        return;
-                    }
-                    match ctx.tmux.live_sessions() {
-                        Ok(live) => {
-                            if tx.send(Msg::Live(live)).is_err() {
-                                return;
-                            }
-                        }
-                        Err(e) => log::warn!("listing tmux sessions: {e:#}"),
+                    let live = ctx
+                        .tmux
+                        .live_sessions()
+                        .inspect_err(|e| log::warn!("listing tmux sessions: {e:#}"))
+                        .ok();
+                    let mut snap = snapshot.lock().unwrap();
+                    snap.statuses = Some(statuses);
+                    snap.costs = Some(costs);
+                    snap.spent = Some(spent);
+                    snap.usage = Some(usage);
+                    if live.is_some() {
+                        snap.live = live;
                     }
                 }
                 Job::Capture => {
@@ -244,9 +247,7 @@ fn poller(ctx: Arc<Ctx>, targets: Arc<Mutex<PollTargets>>, tx: Sender<Msg>) {
                     };
                     if last_capture.as_ref() != Some(&(s.id, text.clone())) {
                         last_capture = Some((s.id, text.clone()));
-                        if tx.send(Msg::Preview(s.id, text)).is_err() {
-                            return;
-                        }
+                        snapshot.lock().unwrap().preview = Some((s.id, text));
                     }
                 }
                 Job::Stats => {
@@ -401,6 +402,7 @@ struct Runtime {
     tx: Sender<Msg>,
     app: App,
     targets: Arc<Mutex<PollTargets>>,
+    snapshot: Arc<Mutex<Snapshot>>,
     pending: Option<(Uuid, Window)>,
     placeholders: HashSet<Uuid>,
     quit: bool,
@@ -666,16 +668,39 @@ impl Runtime {
         Ok(())
     }
 
+    fn apply_snapshot(&mut self) -> bool {
+        let snap = std::mem::take(&mut *self.snapshot.lock().unwrap());
+        if snap.is_empty() {
+            return false;
+        }
+        if let Some(map) = snap.statuses {
+            self.app.statuses = map;
+        }
+        if let Some(map) = snap.costs {
+            self.app.costs = map;
+        }
+        if let Some(usd) = snap.spent {
+            self.app.spent = usd;
+        }
+        if let Some(map) = snap.usage {
+            self.app.usage = map;
+        }
+        if let Some(live) = snap.live
+            && lifecycle::reconcile(&mut self.app.state, &live, &self.app.creating)
+        {
+            self.save();
+        }
+        if let Some((id, text)) = snap.preview {
+            self.app.previews.insert(id, text);
+        }
+        true
+    }
     fn message(&mut self, terminal: &mut DefaultTerminal, msg: Msg) -> Result<()> {
         match msg {
-            Msg::Statuses(map) => self.app.statuses = map,
-            Msg::Costs(map) => self.app.costs = map,
-            Msg::Spent(usd) => self.app.spent = usd,
             Msg::Overview(snap) => self.app.overview = Some(snap),
             Msg::Transcript(id, entries) => {
                 self.app.transcripts.insert(id, entries);
             }
-            Msg::Usage(map) => self.app.usage = map,
             Msg::Git(id, Ok(status)) => {
                 self.app.git_status.insert(id, status);
                 for e in self.app.git_loaded(id) {
@@ -697,14 +722,6 @@ impl Runtime {
             Msg::Repos(repos) => {
                 self.app.repos = repos;
                 self.app.scanning = false;
-            }
-            Msg::Live(live) => {
-                if lifecycle::reconcile(&mut self.app.state, &live, &self.app.creating) {
-                    self.save();
-                }
-            }
-            Msg::Preview(id, text) => {
-                self.app.previews.insert(id, text);
             }
             Msg::Stats(id, st) => {
                 self.app.stats.insert(id, st);
@@ -857,7 +874,6 @@ impl Runtime {
                 Err(e) => self.app.flash(e),
             },
         }
-        self.app.sync_selection();
         Ok(())
     }
 
@@ -879,6 +895,7 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
     let ctx = Arc::new(ctx);
     let (tx, rx): (Sender<Msg>, Receiver<Msg>) = mpsc::channel();
     let targets = Arc::new(Mutex::new(PollTargets::default()));
+    let snapshot = Arc::new(Mutex::new(Snapshot::default()));
     let mut app = App::new(state, cwd, ctx.home.clone());
     app.animations = ctx.config.animations;
     app.metrics_on = ctx.config.metrics;
@@ -889,8 +906,9 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
         t.sessions = poll_sessions(&app.state, &app.creating);
     }
     {
-        let (ctx, targets, tx) = (ctx.clone(), targets.clone(), tx.clone());
-        std::thread::spawn(move || poller(ctx, targets, tx));
+        let (ctx, targets, snapshot, tx) =
+            (ctx.clone(), targets.clone(), snapshot.clone(), tx.clone());
+        std::thread::spawn(move || poller(ctx, targets, snapshot, tx));
     }
     scan_repos(&tx, ctx.home.clone());
     app.palette = query_palette();
@@ -902,6 +920,7 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
         tx,
         app,
         targets,
+        snapshot,
         pending: None,
         placeholders: HashSet::new(),
         quit: false,
@@ -945,8 +964,14 @@ fn event_loop(terminal: &mut DefaultTerminal, rt: &mut Runtime, rx: &Receiver<Ms
             last_draw = Instant::now();
             dirty = false;
         }
+        // Before the channel, or a stale live list could pause a just-created session.
+        let mut received = rt.apply_snapshot();
         while let Ok(msg) = rx.try_recv() {
             rt.message(terminal, msg)?;
+            received = true;
+        }
+        if received {
+            rt.app.sync_selection();
             dirty = true;
         }
         let wait = if rt.app.animating() {
