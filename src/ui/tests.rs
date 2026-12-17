@@ -65,11 +65,10 @@ fn fixture() -> App {
     ];
     sessions[6].paused = true;
     let state = State {
+        groups: vec![],
         projects: ["consultation", "consult-ds", "org", "docker-env"]
             .iter()
-            .map(|n| Project {
-                path: PathBuf::from(format!("/r/{n}")),
-            })
+            .map(|n| Project::new(PathBuf::from(format!("/r/{n}"))))
             .collect(),
         sessions,
     };
@@ -1097,6 +1096,7 @@ fn long_input_scrolls_to_cursor() {
     app.dialog = Some(Dialog::AddProject {
         input: LineInput::new(path),
         selected: 0,
+        group: None,
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("deep/the-end"), "{s}");
@@ -1111,6 +1111,7 @@ fn tiny_terminal_does_not_panic() {
         Some(Dialog::AddProject {
             input: LineInput::new("~/code/a/very/long/path/that/keeps/going/and/going"),
             selected: 0,
+            group: None,
         }),
         Some(Dialog::Rename {
             id,
@@ -1256,6 +1257,7 @@ fn preview_area_is_inside_box() {
 
 fn global_only() -> App {
     let state = State {
+        groups: vec![],
         projects: vec![],
         sessions: vec![
             sess("test", Group::Global, None),
@@ -1384,6 +1386,7 @@ fn picker_lists_matches() {
     app.dialog = Some(Dialog::AddProject {
         input: LineInput::new("kan"),
         selected: 0,
+        group: None,
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("~/x/koketang"), "{s}");
@@ -1398,6 +1401,7 @@ fn picker_dims_added_projects() {
     app.dialog = Some(Dialog::AddProject {
         input: LineInput::default(),
         selected: 0,
+        group: None,
     });
     assert_eq!(style_of(&app, 120, 30, "/r/org").fg, crate::ui::dim().fg);
     assert_ne!(
@@ -1413,6 +1417,7 @@ fn picker_highlights_matches_on_the_selected_row() {
     app.dialog = Some(Dialog::AddProject {
         input: LineInput::new("zeb"),
         selected: 0,
+        group: None,
     });
     assert!(marked(&app, 120, 30, "~/x/zebra"));
     assert_eq!(style_of(&app, 120, 30, "zebra").fg, crate::ui::key().fg);
@@ -1426,6 +1431,7 @@ fn picker_keeps_the_end_of_long_paths() {
     app.dialog = Some(Dialog::AddProject {
         input: LineInput::default(),
         selected: 0,
+        group: None,
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("…"), "{s}");
@@ -1929,6 +1935,7 @@ fn picker_says_scanning_until_repos_arrive() {
     app.dialog = Some(Dialog::AddProject {
         input: LineInput::default(),
         selected: 0,
+        group: None,
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("◓ scanning…"), "{s}");
@@ -2552,4 +2559,20 @@ fn the_month_panel_tracks_spend_against_the_budget() {
     assert!(s.contains("on pace for $3,193 by the 31st"), "{s}");
     assert!(!s.contains("over budget"), "{s}");
     assert!(!s.contains("last month"), "{s}");
+}
+
+#[test]
+fn grouped_projects_are_indented_under_their_group() {
+    let mut app = fixture();
+    app.state.add_group("work", None).unwrap();
+    app.state
+        .set_group(std::path::Path::new("/r/consult-ds"), Some("work".into()));
+    let s = screen(&render(&app, 120, 40));
+    assert!(s.contains("▾ work/"), "{s}");
+    assert!(s.contains("   ▾ consult-ds"), "{s}");
+    assert!(s.contains("     ◎ wording follo"), "{s}");
+    app.folded_groups.insert("work".into());
+    let s = screen(&render(&app, 120, 40));
+    assert!(s.contains("▸ work/  1 project"), "{s}");
+    assert!(!s.contains("wording followup"), "{s}");
 }

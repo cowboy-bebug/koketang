@@ -13,6 +13,7 @@ use crate::lifecycle::KillPlan;
 use crate::picker;
 
 pub const PICKER_ROWS: usize = 8;
+pub const NO_GROUP: &str = "no group";
 pub const INTRO_FRAMES: u64 = 10;
 const RESTART_CONFIRM_SECS: i64 = 5;
 const CONVO_JUMP: usize = 10;
@@ -46,6 +47,7 @@ pub const VIEWS: [(View, &str); 2] = [(View::Live, "live"), (View::Killed, "kill
 pub enum Selection {
     Session(Uuid),
     Heading(Group),
+    ProjectGroup(String),
     Killed(Uuid),
 }
 
@@ -59,10 +61,24 @@ pub enum Dialog {
     AddProject {
         input: LineInput,
         selected: usize,
+        group: Option<String>,
     },
     Rename {
         id: Uuid,
         input: LineInput,
+    },
+    NewGroup {
+        after: Option<String>,
+        input: LineInput,
+    },
+    RenameGroup {
+        name: String,
+        input: LineInput,
+    },
+    MoveProject {
+        path: PathBuf,
+        input: LineInput,
+        selected: usize,
     },
     ConfirmKill {
         id: Uuid,
@@ -85,7 +101,7 @@ pub enum Effect {
         name: String,
         in_place: bool,
     },
-    AddProject(PathBuf),
+    AddProject(PathBuf, Option<String>),
     ScanRepos,
     LoadGit(Uuid),
     GitDetail(Uuid, crate::git::Item),
@@ -131,6 +147,7 @@ pub struct App {
     pub frame: u64,
     pub scanning: bool,
     pub collapsed: HashSet<Group>,
+    pub folded_groups: HashSet<String>,
     pub sort: Sort,
     pub killed_sort: Sort,
     pub header: Option<Col>,
@@ -157,6 +174,7 @@ pub struct App {
 fn row_selection(r: &Row) -> Option<Selection> {
     match r {
         Row::Heading { group, .. } => Some(Selection::Heading(group.clone())),
+        Row::ProjectGroup { name, .. } => Some(Selection::ProjectGroup(name.clone())),
         Row::Session(id) => Some(Selection::Session(*id)),
         Row::Killed(id) => Some(Selection::Killed(*id)),
         Row::Placeholder => None,
@@ -194,6 +212,7 @@ impl App {
             frame: 0,
             scanning: false,
             collapsed: HashSet::new(),
+            folded_groups: HashSet::new(),
             sort: Sort::default(),
             killed_sort: Sort::killed(),
             header: None,
@@ -236,9 +255,13 @@ impl App {
     pub fn visible_rows(&self) -> Vec<Row> {
         let labels = self.labels();
         match self.screen {
-            Screen::Home => {
-                rows::home_rows(&self.state, &labels, self.filter_text(), &self.collapsed)
-            }
+            Screen::Home => rows::home_rows(
+                &self.state,
+                &labels,
+                self.filter_text(),
+                &self.collapsed,
+                &self.folded_groups,
+            ),
             Screen::Dashboard => vec![],
             Screen::Sessions if self.view == View::Live => {
                 let mut ids = rows::dashboard_rows(&self.state, &labels, self.filter_text());
@@ -573,6 +596,11 @@ impl App {
                 self.state.move_project(&p, delta);
                 true
             }
+            Some(Selection::ProjectGroup(name)) => {
+                let name = name.clone();
+                self.state.move_group(&name, delta);
+                true
+            }
             _ => false,
         };
         self.sync_selection();
@@ -741,22 +769,55 @@ impl App {
     }
 
     fn toggle_all(&mut self) {
-        let open: Vec<Group> = self
-            .visible_rows()
-            .into_iter()
-            .filter_map(|r| match r {
-                Row::Heading {
-                    group,
-                    collapsed: false,
-                    ..
-                } => Some(group),
-                _ => None,
-            })
+        let mut headings: Vec<Group> = self
+            .state
+            .projects
+            .iter()
+            .map(|p| Group::Project(p.path.clone()))
             .collect();
-        if open.is_empty() {
+        if self.state.sessions_in(&Group::Global).next().is_some() {
+            headings.push(Group::Global);
+        }
+        let groups: Vec<String> = self.state.groups.iter().map(|g| g.name.clone()).collect();
+        let groups_folded =
+            !groups.is_empty() && groups.iter().all(|g| self.folded_groups.contains(g));
+        let projects_folded = headings.iter().all(|h| self.collapsed.contains(h));
+        if groups_folded || (projects_folded && groups.is_empty()) {
             self.collapsed.clear();
+            self.folded_groups.clear();
+        } else if projects_folded {
+            self.folded_groups.extend(groups);
         } else {
-            self.collapsed.extend(open);
+            self.collapsed.extend(headings);
+            self.folded_groups.clear();
+        }
+        self.climb_out_of_folds();
+    }
+
+    pub fn group_of_selection(&self) -> Option<String> {
+        let path = match self.selection.as_ref()? {
+            Selection::ProjectGroup(name) => return Some(name.clone()),
+            Selection::Heading(Group::Project(p)) => p,
+            Selection::Session(id) => match &self.state.session(*id)?.group {
+                Group::Project(p) => p,
+                Group::Global => return None,
+            },
+            _ => return None,
+        };
+        self.state.group_of(path).map(String::from)
+    }
+
+    fn climb_out_of_folds(&mut self) {
+        if let Some(Selection::Session(id)) = self.selection
+            && let Some(s) = self.state.session(id)
+            && self.collapsed.contains(&s.group)
+        {
+            self.selection = Some(Selection::Heading(s.group.clone()));
+        }
+        if let Some(g) = self.group_of_selection()
+            && self.folded_groups.contains(&g)
+        {
+            self.selection = Some(Selection::ProjectGroup(g));
         }
     }
 
@@ -910,6 +971,7 @@ impl App {
             Dialog::AddProject {
                 mut input,
                 mut selected,
+                group,
             } => {
                 let matches = self.picker_matches(&input.text);
                 let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
@@ -924,7 +986,10 @@ impl App {
                             .map(|m| m.path.clone())
                             .unwrap_or_else(|| typed.to_string());
                         if !text.is_empty() {
-                            return vec![Effect::AddProject(expand_tilde(&text, &self.home))];
+                            return vec![Effect::AddProject(
+                                expand_tilde(&text, &self.home),
+                                group,
+                            )];
                         }
                     }
                     KeyCode::Up => selected = selected.saturating_sub(1),
@@ -945,10 +1010,108 @@ impl App {
                         selected = 0;
                     }
                 }
-                self.dialog = Some(Dialog::AddProject { input, selected });
+                self.dialog = Some(Dialog::AddProject {
+                    input,
+                    selected,
+                    group,
+                });
+                vec![]
+            }
+            Dialog::NewGroup { after, mut input } => {
+                if key.code == KeyCode::Enter {
+                    match self.state.add_group(&input.text, after.as_deref()) {
+                        Ok(name) => {
+                            self.selection = Some(Selection::ProjectGroup(name));
+                            self.sync_selection();
+                            return vec![Effect::Save];
+                        }
+                        Err(e) => self.flash(e),
+                    }
+                } else {
+                    input.handle(key);
+                }
+                self.dialog = Some(Dialog::NewGroup { after, input });
+                vec![]
+            }
+            Dialog::RenameGroup { name, mut input } => {
+                if key.code == KeyCode::Enter {
+                    match self.state.rename_group(&name, &input.text) {
+                        Ok(new) => {
+                            if self.folded_groups.remove(&name) {
+                                self.folded_groups.insert(new.clone());
+                            }
+                            self.selection = Some(Selection::ProjectGroup(new));
+                            self.sync_selection();
+                            return vec![Effect::Save];
+                        }
+                        Err(e) => self.flash(e),
+                    }
+                } else {
+                    input.handle(key);
+                }
+                self.dialog = Some(Dialog::RenameGroup { name, input });
+                vec![]
+            }
+            Dialog::MoveProject {
+                path,
+                mut input,
+                mut selected,
+            } => {
+                let choices = self.group_choices(&path, &input.text);
+                let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+                let last = choices.len().saturating_sub(1);
+                match key.code {
+                    KeyCode::Enter => {
+                        if let Some(choice) = choices.get(selected) {
+                            let target = choice.clone();
+                            if let Some(g) = &target {
+                                self.folded_groups.remove(g);
+                            }
+                            self.state.set_group(&path, target);
+                            self.sync_selection();
+                            return vec![Effect::Save];
+                        }
+                    }
+                    KeyCode::Up => selected = selected.saturating_sub(1),
+                    KeyCode::Char('p' | 'k') if ctrl => selected = selected.saturating_sub(1),
+                    KeyCode::Down => selected = (selected + 1).min(last),
+                    KeyCode::Char('n' | 'j') if ctrl => selected = (selected + 1).min(last),
+                    _ => {
+                        input.handle(key);
+                        selected = 0;
+                    }
+                }
+                self.dialog = Some(Dialog::MoveProject {
+                    path,
+                    input,
+                    selected,
+                });
                 vec![]
             }
         }
+    }
+
+    pub fn group_choices(&self, path: &std::path::Path, query: &str) -> Vec<Option<String>> {
+        let current = self.state.group_of(path);
+        let mut choices: Vec<Option<String>> = self
+            .state
+            .groups
+            .iter()
+            .filter(|g| Some(g.name.as_str()) != current)
+            .map(|g| Some(g.name.clone()))
+            .collect();
+        if current.is_some() {
+            choices.push(None);
+        }
+        let labels: Vec<String> = choices
+            .iter()
+            .map(|c| c.as_deref().unwrap_or(NO_GROUP).to_string())
+            .collect();
+        picker::rank(query.trim(), &labels)
+            .into_iter()
+            .take(PICKER_ROWS)
+            .map(|i| choices[i].clone())
+            .collect()
     }
 
     fn filter_key(&mut self, key: KeyEvent) -> Vec<Effect> {
@@ -1104,6 +1267,10 @@ impl App {
             Some(Selection::Heading(g)) if on_rows => Some(g.clone()),
             _ => None,
         };
+        let group_heading = match &self.selection {
+            Some(Selection::ProjectGroup(name)) if on_rows => Some(name.clone()),
+            _ => None,
+        };
         let home = self.screen == Screen::Home;
         let mut out = vec![];
         let busy = session
@@ -1134,6 +1301,19 @@ impl App {
                         });
                     }
                 }
+                Action::RemoveProject if group_heading.is_some() => {
+                    let name = group_heading.clone().unwrap_or_default();
+                    match self.state.remove_group(&name) {
+                        Ok(()) => {
+                            self.folded_groups.remove(&name);
+                            out.push(Effect::Save);
+                        }
+                        Err(_) => self.flash(format!(
+                            "group has projects, move them out with {}",
+                            keys::label(Action::MoveProject)
+                        )),
+                    }
+                }
                 Action::RemoveProject => {
                     let group = heading
                         .clone()
@@ -1150,6 +1330,9 @@ impl App {
                         None => {}
                     }
                 }
+                Action::New if home && group_heading.is_some() => {
+                    self.flash("pick a project in the group to start a session");
+                }
                 Action::New => {
                     let group = match (&heading, &session) {
                         _ if !home => Group::Global,
@@ -1164,9 +1347,15 @@ impl App {
                     });
                 }
                 Action::AddProject => {
+                    let group = if home && on_rows {
+                        self.group_of_selection()
+                    } else {
+                        None
+                    };
                     self.dialog = Some(Dialog::AddProject {
                         input: LineInput::default(),
                         selected: 0,
+                        group,
                     });
                     self.scanning = true;
                     out.push(Effect::ScanRepos);
@@ -1177,6 +1366,50 @@ impl App {
                             id: s.id,
                             input: LineInput::new(s.name.clone()),
                         });
+                    } else if let Some(name) = &group_heading {
+                        self.dialog = Some(Dialog::RenameGroup {
+                            name: name.clone(),
+                            input: LineInput::new(name.clone()),
+                        });
+                    }
+                }
+                Action::NewGroup => {
+                    let after = if home && on_rows {
+                        self.group_of_selection()
+                    } else {
+                        None
+                    };
+                    self.dialog = Some(Dialog::NewGroup {
+                        after,
+                        input: LineInput::default(),
+                    });
+                }
+                Action::MoveProject => {
+                    let project = match (&heading, &session) {
+                        _ if !home => None,
+                        (Some(Group::Project(p)), _) => Some(p.clone()),
+                        (_, Some(s)) => match &s.group {
+                            Group::Project(p) => Some(p.clone()),
+                            Group::Global => None,
+                        },
+                        _ => None,
+                    };
+                    match project {
+                        None if heading.is_some() || session.is_some() => {
+                            self.flash("global sessions aren't a project")
+                        }
+                        None => {}
+                        Some(_) if self.state.groups.is_empty() => self.flash(format!(
+                            "no groups yet, make one with {}",
+                            keys::label(Action::NewGroup)
+                        )),
+                        Some(path) => {
+                            self.dialog = Some(Dialog::MoveProject {
+                                path,
+                                input: LineInput::default(),
+                                selected: 0,
+                            });
+                        }
                     }
                 }
                 Action::Restart => {
@@ -1252,15 +1485,20 @@ impl App {
                     self.last_attached = Some(Effect::Attach(s.id));
                 }
             }
-            KeyCode::BackTab if home && (session.is_some() || heading.is_some()) => {
-                if let Some(s) = &session {
-                    self.selection = Some(Selection::Heading(s.group.clone()));
-                }
+            KeyCode::BackTab
+                if home && (session.is_some() || heading.is_some() || group_heading.is_some()) =>
+            {
                 self.toggle_all();
             }
             KeyCode::Tab if self.on_killed() => {
                 if let Some(id) = self.selected_killed().filter(|_| on_rows) {
                     out.extend(self.show_convo(id));
+                }
+            }
+            KeyCode::Tab if home && group_heading.is_some() => {
+                let name = group_heading.clone().unwrap_or_default();
+                if !self.folded_groups.remove(&name) {
+                    self.folded_groups.insert(name);
                 }
             }
             KeyCode::Tab => match (&heading, &session) {
@@ -1338,14 +1576,8 @@ mod tests {
         let mut g = sess("confluence", Group::Global);
         g.branch = None;
         let state = State {
-            projects: vec![
-                Project {
-                    path: "/r/consultation".into(),
-                },
-                Project {
-                    path: "/r/empty".into(),
-                },
-            ],
+            groups: vec![],
+            projects: vec![Project::new("/r/consultation"), Project::new("/r/empty")],
             sessions: vec![
                 g,
                 sess("vet partner", proj("/r/consultation")),
@@ -1391,9 +1623,8 @@ mod tests {
     #[test]
     fn starts_on_first_heading_without_sessions() {
         let state = State {
-            projects: vec![Project {
-                path: "/r/empty".into(),
-            }],
+            groups: vec![],
+            projects: vec![Project::new("/r/empty")],
             sessions: vec![],
         };
         let a = App::new(state, "/h".into(), "/h".into());
@@ -1548,7 +1779,7 @@ mod tests {
         type_text(&mut a, "consul");
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/r/consultation".into())]
+            [Effect::AddProject("/r/consultation".into(), None)]
         );
     }
 
@@ -1559,7 +1790,7 @@ mod tests {
         a.on_key(key(KeyCode::Down));
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/x/koketang".into())]
+            [Effect::AddProject("/h/x/koketang".into(), None)]
         );
         let mut a = picker_app();
         a.on_key(ch('A'));
@@ -1567,14 +1798,14 @@ mod tests {
         a.on_key(ctrl('p'));
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/code/app".into())]
+            [Effect::AddProject("/h/code/app".into(), None)]
         );
         let mut a = picker_app();
         a.on_key(ch('A'));
         type_text(&mut a, "koke");
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/x/koketang".into())]
+            [Effect::AddProject("/h/x/koketang".into(), None)]
         );
     }
 
@@ -1585,7 +1816,7 @@ mod tests {
         a.on_key(ctrl('j'));
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/x/koketang".into())]
+            [Effect::AddProject("/h/x/koketang".into(), None)]
         );
         let mut a = picker_app();
         a.on_key(ch('A'));
@@ -1594,7 +1825,7 @@ mod tests {
         assert_eq!(add_input(&a), "");
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/code/app".into())]
+            [Effect::AddProject("/h/code/app".into(), None)]
         );
     }
 
@@ -1614,7 +1845,7 @@ mod tests {
         type_text(&mut a, "~/new/thing");
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject("/h/new/thing".into())]
+            [Effect::AddProject("/h/new/thing".into(), None)]
         );
     }
 
@@ -1631,7 +1862,7 @@ mod tests {
         assert_eq!(add_input(&a), "~/.dotfiles/");
         assert_eq!(
             a.on_key(key(KeyCode::Enter)),
-            [Effect::AddProject(d.path().join(".dotfiles/"))]
+            [Effect::AddProject(d.path().join(".dotfiles/"), None)]
         );
     }
 
@@ -2763,5 +2994,170 @@ mod tests {
         let mut k = ch('q');
         k.kind = KeyEventKind::Release;
         assert!(a.on_key(k).is_empty());
+    }
+
+    fn grouped_app() -> App {
+        let mut a = app();
+        a.state.add_group("work", None).unwrap();
+        a.state
+            .set_group(std::path::Path::new("/r/consultation"), Some("work".into()));
+        a.sync_selection();
+        a
+    }
+
+    fn group_names(a: &App) -> Vec<&str> {
+        a.state.groups.iter().map(|g| g.name.as_str()).collect()
+    }
+
+    #[test]
+    fn capital_n_creates_a_group_after_the_current_one_and_selects_it() {
+        let mut a = grouped_app();
+        a.state.add_group("last", None).unwrap();
+        select(&mut a, "vet partner");
+        a.on_key(ch('N'));
+        assert!(matches!(&a.dialog, Some(Dialog::NewGroup { after: Some(g), .. }) if g == "work"));
+        type_text(&mut a, "personal/");
+        assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::Save]);
+        assert_eq!(group_names(&a), ["work", "personal", "last"]);
+        assert_eq!(
+            a.selection,
+            Some(Selection::ProjectGroup("personal".into()))
+        );
+    }
+
+    #[test]
+    fn a_duplicate_group_name_flashes_and_keeps_the_dialog() {
+        let mut a = grouped_app();
+        a.on_key(ch('N'));
+        type_text(&mut a, "work");
+        assert!(a.on_key(key(KeyCode::Enter)).is_empty());
+        assert!(matches!(a.dialog, Some(Dialog::NewGroup { .. })));
+        assert!(a.message.is_some());
+    }
+
+    #[test]
+    fn m_without_groups_flashes_and_on_global_refuses() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        a.on_key(ch('m'));
+        assert!(a.dialog.is_none());
+        assert!(a.message.as_ref().unwrap().0.contains("make one with N"));
+        let mut a = grouped_app();
+        select(&mut a, "confluence");
+        a.on_key(ch('m'));
+        assert!(a.dialog.is_none());
+        assert!(a.message.is_some());
+    }
+
+    #[test]
+    fn m_moves_a_project_into_a_group_and_back_out() {
+        let mut a = grouped_app();
+        a.folded_groups.insert("work".into());
+        a.selection = Some(Selection::Heading(proj("/r/empty")));
+        a.sync_selection();
+        a.on_key(ch('m'));
+        assert_eq!(
+            a.group_choices(std::path::Path::new("/r/empty"), ""),
+            [Some("work".to_string())]
+        );
+        assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::Save]);
+        assert_eq!(
+            a.state.group_of(std::path::Path::new("/r/empty")),
+            Some("work")
+        );
+        assert!(!a.folded_groups.contains("work"));
+        assert_eq!(a.selection, Some(Selection::Heading(proj("/r/empty"))));
+        a.on_key(ch('m'));
+        assert_eq!(
+            a.group_choices(std::path::Path::new("/r/empty"), ""),
+            [None]
+        );
+        a.on_key(key(KeyCode::Enter));
+        assert_eq!(a.state.group_of(std::path::Path::new("/r/empty")), None);
+    }
+
+    #[test]
+    fn group_heading_tab_folds_and_alt_j_k_reorders() {
+        let mut a = grouped_app();
+        a.state.add_group("other", None).unwrap();
+        a.selection = Some(Selection::ProjectGroup("work".into()));
+        a.sync_selection();
+        a.on_key(key(KeyCode::Tab));
+        assert!(a.folded_groups.contains("work"));
+        a.on_key(key(KeyCode::Tab));
+        assert!(a.folded_groups.is_empty());
+        assert_eq!(
+            a.on_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::ALT)),
+            [Effect::Save]
+        );
+        assert_eq!(group_names(&a), ["other", "work"]);
+    }
+
+    #[test]
+    fn r_and_capital_d_on_a_group_heading() {
+        let mut a = grouped_app();
+        a.state.add_group("spare", None).unwrap();
+        a.selection = Some(Selection::ProjectGroup("work".into()));
+        a.folded_groups.insert("work".into());
+        a.sync_selection();
+        a.on_key(ch('D'));
+        assert!(
+            a.message
+                .as_ref()
+                .unwrap()
+                .0
+                .contains("move them out with m")
+        );
+        a.on_key(ch('r'));
+        for _ in 0..4 {
+            a.on_key(key(KeyCode::Backspace));
+        }
+        type_text(&mut a, "job");
+        assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::Save]);
+        assert_eq!(group_names(&a), ["job", "spare"]);
+        assert!(a.folded_groups.contains("job"));
+        assert_eq!(
+            a.state.group_of(std::path::Path::new("/r/consultation")),
+            Some("job")
+        );
+        a.selection = Some(Selection::ProjectGroup("spare".into()));
+        a.sync_selection();
+        assert_eq!(a.on_key(ch('D')), [Effect::Save]);
+        assert_eq!(group_names(&a), ["job"]);
+    }
+
+    #[test]
+    fn capital_a_inside_a_group_adds_to_it_and_n_on_a_group_heading_flashes() {
+        let mut a = grouped_app();
+        select(&mut a, "squad clone");
+        a.on_key(ch('A'));
+        assert!(
+            matches!(&a.dialog, Some(Dialog::AddProject { group: Some(g), .. }) if g == "work")
+        );
+        a.dialog = None;
+        a.selection = Some(Selection::ProjectGroup("work".into()));
+        a.sync_selection();
+        a.on_key(ch('n'));
+        assert!(a.dialog.is_none());
+        assert!(a.message.is_some());
+    }
+
+    #[test]
+    fn shift_tab_cycles_projects_then_groups_then_open() {
+        let mut a = grouped_app();
+        select(&mut a, "squad clone");
+        a.on_key(key(KeyCode::BackTab));
+        assert_eq!(a.collapsed.len(), 3);
+        assert!(a.folded_groups.is_empty());
+        assert_eq!(
+            a.selection,
+            Some(Selection::Heading(proj("/r/consultation")))
+        );
+        a.on_key(key(KeyCode::BackTab));
+        assert!(a.folded_groups.contains("work"));
+        assert_eq!(a.selection, Some(Selection::ProjectGroup("work".into())));
+        a.on_key(key(KeyCode::BackTab));
+        assert!(a.collapsed.is_empty());
+        assert!(a.folded_groups.is_empty());
     }
 }

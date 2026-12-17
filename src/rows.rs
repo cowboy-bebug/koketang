@@ -8,10 +8,16 @@ use crate::status::{Activity, Status};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Row {
+    ProjectGroup {
+        name: String,
+        collapsed: bool,
+        projects: usize,
+    },
     Heading {
         group: Group,
         label: String,
         collapsed: bool,
+        nested: bool,
     },
     Session(Uuid),
     Killed(Uuid),
@@ -83,13 +89,25 @@ pub fn group_label(group: &Group, labels: &HashMap<PathBuf, String>) -> String {
     }
 }
 
-pub fn matches(s: &Session, labels: &HashMap<PathBuf, String>, filter: &str) -> bool {
+pub fn matches(
+    state: &State,
+    s: &Session,
+    labels: &HashMap<PathBuf, String>,
+    filter: &str,
+) -> bool {
     if filter.is_empty() {
         return true;
     }
     let f = filter.to_lowercase();
+    let in_group = match &s.group {
+        Group::Project(p) => state
+            .group_of(p)
+            .is_some_and(|g| g.to_lowercase().contains(&f)),
+        Group::Global => false,
+    };
     s.name.to_lowercase().contains(&f)
         || group_label(&s.group, labels).to_lowercase().contains(&f)
+        || in_group
         || s.branch
             .as_deref()
             .is_some_and(|b| b.to_lowercase().contains(&f))
@@ -100,24 +118,17 @@ pub fn home_rows(
     labels: &HashMap<PathBuf, String>,
     filter: &str,
     collapsed: &HashSet<Group>,
+    folded: &HashSet<String>,
 ) -> Vec<Row> {
-    if state.projects.is_empty() && state.sessions.is_empty() {
+    if state.projects.is_empty() && state.sessions.is_empty() && state.groups.is_empty() {
         return vec![Row::Placeholder];
     }
     let filtering = !filter.is_empty();
-    let mut groups = vec![Group::Global];
-    groups.extend(
-        state
-            .projects
-            .iter()
-            .map(|p| Group::Project(p.path.clone())),
-    );
-    let mut out = Vec::new();
-    for g in groups {
+    let section = |out: &mut Vec<Row>, g: Group, nested: bool| {
         let shown: Vec<Uuid> = state
             .sessions
             .iter()
-            .filter(|s| s.group == g && matches(s, labels, filter))
+            .filter(|s| s.group == g && matches(state, s, labels, filter))
             .map(|s| s.id)
             .collect();
         let hide = match g {
@@ -125,16 +136,42 @@ pub fn home_rows(
             Group::Project(_) => filtering && shown.is_empty(),
         };
         if hide {
-            continue;
+            return;
         }
         let is_collapsed = !filtering && collapsed.contains(&g);
         out.push(Row::Heading {
             label: group_label(&g, labels),
             group: g,
             collapsed: is_collapsed,
+            nested,
         });
         if !is_collapsed {
             out.extend(shown.into_iter().map(Row::Session));
+        }
+    };
+    let mut out = Vec::new();
+    section(&mut out, Group::Global, false);
+    for p in state.projects_in(None) {
+        section(&mut out, Group::Project(p.path.clone()), false);
+    }
+    for g in &state.groups {
+        let mut inner = Vec::new();
+        let mut projects = 0;
+        for p in state.projects_in(Some(&g.name)) {
+            projects += 1;
+            section(&mut inner, Group::Project(p.path.clone()), true);
+        }
+        if filtering && inner.is_empty() {
+            continue;
+        }
+        let is_folded = !filtering && folded.contains(&g.name);
+        out.push(Row::ProjectGroup {
+            name: g.name.clone(),
+            collapsed: is_folded,
+            projects,
+        });
+        if !is_folded {
+            out.extend(inner);
         }
     }
     out
@@ -159,7 +196,7 @@ pub fn dashboard_rows(state: &State, labels: &HashMap<PathBuf, String>, filter: 
     state
         .sessions
         .iter()
-        .filter(|s| matches(s, labels, filter))
+        .filter(|s| matches(state, s, labels, filter))
         .map(|s| s.id)
         .collect()
 }
@@ -209,14 +246,8 @@ mod tests {
 
     fn fixture() -> State {
         State {
-            projects: vec![
-                Project {
-                    path: "/r/consultation".into(),
-                },
-                Project {
-                    path: "/r/org".into(),
-                },
-            ],
+            groups: vec![],
+            projects: vec![Project::new("/r/consultation"), Project::new("/r/org")],
             sessions: vec![
                 sess(
                     "vet partner",
@@ -232,9 +263,24 @@ mod tests {
     fn shape(rows: &[Row], state: &State) -> Vec<String> {
         rows.iter()
             .map(|r| match r {
+                Row::ProjectGroup {
+                    name,
+                    collapsed,
+                    projects,
+                } => match collapsed {
+                    true => format!("▸{name}/ ({projects})"),
+                    false => format!("{name}/"),
+                },
                 Row::Heading {
-                    label, collapsed, ..
-                } => format!("{}{label}", if *collapsed { "▸" } else { "#" }),
+                    label,
+                    collapsed,
+                    nested,
+                    ..
+                } => format!(
+                    "{}{}{label}",
+                    if *nested { "  " } else { "" },
+                    if *collapsed { "▸" } else { "#" }
+                ),
                 Row::Session(id) => state.session(*id).unwrap().name.clone(),
                 Row::Placeholder => "placeholder".into(),
                 Row::Killed(_) => "killed".into(),
@@ -243,22 +289,113 @@ mod tests {
     }
 
     fn rows(state: &State, filter: &str, collapsed: &HashSet<Group>) -> Vec<String> {
+        folded_rows(state, filter, collapsed, &HashSet::new())
+    }
+
+    fn folded_rows(
+        state: &State,
+        filter: &str,
+        collapsed: &HashSet<Group>,
+        folded: &HashSet<String>,
+    ) -> Vec<String> {
         let labels = project_labels(&state.projects);
-        shape(&home_rows(state, &labels, filter, collapsed), state)
+        shape(&home_rows(state, &labels, filter, collapsed, folded), state)
+    }
+
+    fn grouped() -> State {
+        let mut s = fixture();
+        s.projects.push(Project::new("/r/dotfiles"));
+        s.add_group("work", None).unwrap();
+        s.add_group("personal", None).unwrap();
+        s.set_group(Path::new("/r/consultation"), Some("work".into()));
+        s.set_group(Path::new("/r/org"), Some("personal".into()));
+        s
+    }
+
+    #[test]
+    fn ungrouped_projects_come_before_groups_in_their_order() {
+        assert_eq!(
+            rows(&grouped(), "", &HashSet::new()),
+            [
+                "#global",
+                "confluence",
+                "#dotfiles",
+                "work/",
+                "  #consultation",
+                "vet partner",
+                "squad clone",
+                "personal/",
+                "  #org",
+            ]
+        );
+    }
+
+    #[test]
+    fn folded_group_hides_its_projects_and_counts_them() {
+        let folded: HashSet<String> = ["work".to_string()].into();
+        assert_eq!(
+            folded_rows(&grouped(), "", &HashSet::new(), &folded),
+            [
+                "#global",
+                "confluence",
+                "#dotfiles",
+                "▸work/ (1)",
+                "personal/",
+                "  #org"
+            ]
+        );
+    }
+
+    #[test]
+    fn empty_groups_show_until_filtering() {
+        let mut s = grouped();
+        s.add_group("empty", None).unwrap();
+        assert_eq!(rows(&s, "", &HashSet::new()).last().unwrap(), "empty/");
+        assert_eq!(
+            rows(&s, "squad", &HashSet::new()),
+            ["work/", "  #consultation", "squad clone"]
+        );
+    }
+
+    #[test]
+    fn filter_matches_group_names_and_ignores_folds() {
+        let folded: HashSet<String> = ["work".to_string()].into();
+        assert_eq!(
+            folded_rows(&grouped(), "WOR", &HashSet::new(), &folded),
+            ["work/", "  #consultation", "vet partner", "squad clone"]
+        );
+    }
+
+    #[test]
+    fn a_project_pointing_at_a_missing_group_is_ungrouped() {
+        let mut s = fixture();
+        s.projects[1].group = Some("gone".into());
+        assert_eq!(
+            rows(&s, "", &HashSet::new()),
+            [
+                "#global",
+                "confluence",
+                "#consultation",
+                "vet partner",
+                "squad clone",
+                "#org"
+            ]
+        );
+    }
+
+    #[test]
+    fn groups_alone_are_not_a_placeholder() {
+        let mut s = State::default();
+        s.add_group("personal", None).unwrap();
+        assert_eq!(rows(&s, "", &HashSet::new()), ["personal/"]);
     }
 
     #[test]
     fn labels_disambiguate() {
         let l = project_labels(&[
-            Project {
-                path: "/a/app".into(),
-            },
-            Project {
-                path: "/b/app".into(),
-            },
-            Project {
-                path: "/c/web".into(),
-            },
+            Project::new("/a/app"),
+            Project::new("/b/app"),
+            Project::new("/c/web"),
         ]);
         assert_eq!(l[Path::new("/a/app")], "a/app");
         assert_eq!(l[Path::new("/b/app")], "b/app");

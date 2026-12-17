@@ -10,7 +10,7 @@ use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
 use super::{IN_PLACE, IN_PLACE_NAME, WAITING, bold, dim, key, key_hints, pad, pad_left};
-use crate::app::{App, Dialog, PICKER_ROWS};
+use crate::app::{App, Dialog, NO_GROUP, PICKER_ROWS};
 use crate::format::truncate;
 use crate::input::LineInput;
 use crate::keys::{self, Action};
@@ -65,10 +65,7 @@ fn left() -> [Section; 2] {
 
 fn right() -> [Section; 4] {
     [
-        (
-            "Projects",
-            table(keys::Section::Projects, &[("alt-j k", "move a project")]),
-        ),
+        ("Projects", table(keys::Section::Projects, &[])),
         (
             "Git view",
             rows(&[
@@ -158,8 +155,13 @@ fn draw_help(f: &mut Frame, size: Rect) -> Option<Rect> {
         lines.push(Line::default());
         lines.push(Line::styled(format!("{}{hint}", " ".repeat(indent)), dim()));
     }
+    let vpad = if lines.len() + 4 > size.height as usize {
+        0
+    } else {
+        1
+    };
     let w = ((content_w + 2 + 2 * hpad) as u16).min(size.width);
-    let h = (lines.len() as u16 + 4).min(size.height);
+    let h = (lines.len() as u16 + 2 + 2 * vpad).min(size.height);
     if w < 3 || h < 3 {
         return None;
     }
@@ -173,7 +175,7 @@ fn draw_help(f: &mut Frame, size: Rect) -> Option<Rect> {
     let block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::new().fg(Color::Cyan))
-        .padding(Padding::new(hpad as u16, hpad as u16, 1, 1))
+        .padding(Padding::new(hpad as u16, hpad as u16, vpad, vpad))
         .title(pill("help", Color::Cyan));
     f.render_widget(Paragraph::new(lines).block(block), area);
     Some(area)
@@ -239,7 +241,30 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
             input,
             &[("enter", "rename"), ("esc", "cancel")],
         ),
-        Dialog::AddProject { input, selected } => draw_picker(f, app, size, input, *selected),
+        Dialog::AddProject {
+            input,
+            selected,
+            group,
+        } => draw_picker(f, app, size, input, *selected, group.as_deref()),
+        Dialog::NewGroup { input, .. } => input_box(
+            f,
+            size,
+            " new group ",
+            input,
+            &[("enter", "create"), ("esc", "cancel")],
+        ),
+        Dialog::RenameGroup { input, .. } => input_box(
+            f,
+            size,
+            " rename group ",
+            input,
+            &[("enter", "rename"), ("esc", "cancel")],
+        ),
+        Dialog::MoveProject {
+            path,
+            input,
+            selected,
+        } => draw_group_picker(f, app, labels, size, path, input, *selected),
         Dialog::ConfirmKill { id, plan } => {
             let Some(s) = app.state.session(*id) else {
                 return;
@@ -487,6 +512,7 @@ fn draw_picker(
     size: Rect,
     input: &LineInput,
     selected: usize,
+    group: Option<&str>,
 ) -> Option<Rect> {
     let room = PICKER_WIDTH.min((size.width as usize).saturating_sub(4));
     let (shown, col) = input.visible(room);
@@ -537,10 +563,59 @@ fn draw_picker(
         ("enter", "add"),
         ("esc", "cancel"),
     ]));
+    let title = match group {
+        Some(g) => format!(" add project to {g}/ "),
+        None => " add project ".to_string(),
+    };
     boxed(
         f,
         size,
-        " add project ",
+        &title,
+        lines,
+        Some((0, col)),
+        Color::Cyan,
+        BorderType::Plain,
+    )
+}
+
+fn draw_group_picker(
+    f: &mut Frame,
+    app: &App,
+    labels: &HashMap<PathBuf, String>,
+    size: Rect,
+    path: &std::path::Path,
+    input: &LineInput,
+    selected: usize,
+) -> Option<Rect> {
+    let room = INPUT_WIDTH.min((size.width as usize).saturating_sub(4));
+    let (shown, col) = input.visible(room);
+    let choices = app.group_choices(path, &input.text);
+    let mut lines = vec![Line::raw(pad(&shown, room)), Line::default()];
+    if choices.is_empty() {
+        lines.push(Line::styled(pad("no matching groups", room), dim()));
+    }
+    for (i, c) in choices.iter().enumerate() {
+        let line = match c {
+            Some(g) => Line::raw(pad(&format!("  {g}/"), room)),
+            None => Line::styled(pad(&format!("  {NO_GROUP}"), room), dim()),
+        };
+        lines.push(if i == selected {
+            super::cursor_line(line)
+        } else {
+            line
+        });
+    }
+    lines.push(Line::default());
+    lines.push(key_hints(&[
+        ("C-j C-k", "select"),
+        ("enter", "move"),
+        ("esc", "cancel"),
+    ]));
+    let project = group_label(&Group::Project(path.to_path_buf()), labels);
+    boxed(
+        f,
+        size,
+        &format!(" move {project} to "),
         lines,
         Some((0, col)),
         Color::Cyan,

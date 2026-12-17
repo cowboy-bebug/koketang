@@ -13,6 +13,22 @@ pub enum Group {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Project {
     pub path: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct ProjectGroup {
+    pub name: String,
+}
+
+impl Project {
+    pub fn new(path: impl Into<PathBuf>) -> Project {
+        Project {
+            path: path.into(),
+            group: None,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -29,6 +45,8 @@ pub struct Session {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 pub struct State {
+    #[serde(default)]
+    pub groups: Vec<ProjectGroup>,
     pub projects: Vec<Project>,
     pub sessions: Vec<Session>,
 }
@@ -62,11 +80,11 @@ impl State {
         std::fs::rename(&tmp, path).with_context(|| format!("saving {}", path.display()))
     }
 
-    pub fn add_project(&mut self, path: PathBuf) -> bool {
+    pub fn add_project(&mut self, path: PathBuf, group: Option<String>) -> bool {
         if self.projects.iter().any(|p| p.path == path) {
             return false;
         }
-        self.projects.push(Project { path });
+        self.projects.push(Project { path, group });
         true
     }
 
@@ -83,10 +101,98 @@ impl State {
         let Some(i) = self.projects.iter().position(|p| p.path == path) else {
             return;
         };
-        let j = i as isize + delta.signum();
-        if j >= 0 && (j as usize) < self.projects.len() {
-            self.projects.swap(i, j as usize);
+        let group = self.group_of(path).map(String::from);
+        let same = |p: &Project| self.group_name(p) == group.as_deref();
+        let neighbour = if delta < 0 {
+            self.projects[..i].iter().rposition(same)
+        } else {
+            self.projects[i + 1..]
+                .iter()
+                .position(same)
+                .map(|j| i + 1 + j)
+        };
+        if let Some(j) = neighbour {
+            self.projects.swap(i, j);
         }
+    }
+
+    fn group_name<'a>(&self, p: &'a Project) -> Option<&'a str> {
+        p.group
+            .as_deref()
+            .filter(|g| self.groups.iter().any(|x| x.name == *g))
+    }
+
+    pub fn group_of(&self, path: &Path) -> Option<&str> {
+        let p = self.projects.iter().find(|p| p.path == path)?;
+        self.group_name(p)
+    }
+
+    pub fn projects_in<'a>(&'a self, group: Option<&'a str>) -> impl Iterator<Item = &'a Project> {
+        self.projects
+            .iter()
+            .filter(move |p| self.group_name(p) == group)
+    }
+
+    pub fn add_group(&mut self, name: &str, after: Option<&str>) -> Result<String, &'static str> {
+        let name = self.valid_group_name(name, None)?;
+        let at = after
+            .and_then(|a| self.groups.iter().position(|g| g.name == a))
+            .map_or(self.groups.len(), |i| i + 1);
+        self.groups.insert(at, ProjectGroup { name: name.clone() });
+        Ok(name)
+    }
+
+    pub fn rename_group(&mut self, old: &str, new: &str) -> Result<String, &'static str> {
+        let new = self.valid_group_name(new, Some(old))?;
+        for g in self.groups.iter_mut().filter(|g| g.name == old) {
+            g.name = new.clone();
+        }
+        for p in self
+            .projects
+            .iter_mut()
+            .filter(|p| p.group.as_deref() == Some(old))
+        {
+            p.group = Some(new.clone());
+        }
+        Ok(new)
+    }
+
+    fn valid_group_name(&self, name: &str, keep: Option<&str>) -> Result<String, &'static str> {
+        let name = name.trim().trim_end_matches('/').trim_end();
+        if name.is_empty() {
+            return Err("a group needs a name");
+        }
+        if Some(name) != keep && self.groups.iter().any(|g| g.name == name) {
+            return Err("a group with that name already exists");
+        }
+        Ok(name.to_string())
+    }
+
+    pub fn remove_group(&mut self, name: &str) -> Result<(), &'static str> {
+        if self.projects_in(Some(name)).next().is_some() {
+            return Err("group has projects");
+        }
+        self.groups.retain(|g| g.name != name);
+        Ok(())
+    }
+
+    pub fn move_group(&mut self, name: &str, delta: isize) {
+        let Some(i) = self.groups.iter().position(|g| g.name == name) else {
+            return;
+        };
+        let j = i as isize + delta.signum();
+        if j >= 0 && (j as usize) < self.groups.len() {
+            self.groups.swap(i, j as usize);
+        }
+    }
+
+    pub fn set_group(&mut self, path: &Path, group: Option<String>) {
+        let Some(i) = self.projects.iter().position(|p| p.path == path) else {
+            return;
+        };
+        let mut p = self.projects.remove(i);
+        p.group = group;
+        self.projects.push(p);
     }
 
     pub fn move_session(&mut self, id: Uuid, delta: isize) {
@@ -160,7 +266,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state.json");
         let mut st = State::default();
-        st.add_project("/r/app".into());
+        st.add_project("/r/app".into(), None);
         st.sessions.push(session("a", p("/r/app")));
         st.sessions.push(session("g", Group::Global));
         st.save(&path).unwrap();
@@ -201,7 +307,7 @@ mod tests {
     fn move_project_bounds() {
         let mut st = State::default();
         for d in ["/a", "/b", "/c"] {
-            st.add_project(d.into());
+            st.add_project(d.into(), None);
         }
         let order = |st: &State| {
             st.projects
@@ -218,7 +324,7 @@ mod tests {
     #[test]
     fn remove_project_refuses_when_sessions() {
         let mut st = State::default();
-        st.add_project("/a".into());
+        st.add_project("/a".into(), None);
         st.sessions.push(session("s", p("/a")));
         assert_eq!(
             st.remove_project(Path::new("/a")),
@@ -233,9 +339,108 @@ mod tests {
     #[test]
     fn add_project_dedupes() {
         let mut st = State::default();
-        assert!(st.add_project("/a".into()));
-        assert!(!st.add_project("/a".into()));
+        assert!(st.add_project("/a".into(), None));
+        assert!(!st.add_project("/a".into(), None));
         assert_eq!(st.projects.len(), 1);
+    }
+
+    fn grouped() -> State {
+        let mut st = State::default();
+        for d in ["/a", "/b", "/c", "/d"] {
+            st.add_project(d.into(), None);
+        }
+        st
+    }
+
+    fn order(st: &State) -> Vec<&str> {
+        st.projects
+            .iter()
+            .map(|p| p.path.to_str().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn add_group_validates_and_places_after() {
+        let mut st = State::default();
+        assert_eq!(st.add_group(" work/ ", None), Ok("work".into()));
+        assert_eq!(st.add_group("personal", None), Ok("personal".into()));
+        assert_eq!(st.add_group("mid", Some("work")), Ok("mid".into()));
+        assert_eq!(
+            st.add_group("work", None),
+            Err("a group with that name already exists")
+        );
+        assert_eq!(st.add_group(" / ", None), Err("a group needs a name"));
+        let names: Vec<&str> = st.groups.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(names, ["work", "mid", "personal"]);
+    }
+
+    #[test]
+    fn set_group_appends_to_the_end_of_the_group() {
+        let mut st = grouped();
+        st.add_group("g", None).unwrap();
+        st.set_group(Path::new("/c"), Some("g".into()));
+        st.set_group(Path::new("/a"), Some("g".into()));
+        assert_eq!(order(&st), ["/b", "/d", "/c", "/a"]);
+        let in_g: Vec<_> = st.projects_in(Some("g")).map(|p| p.path.clone()).collect();
+        assert_eq!(in_g, [PathBuf::from("/c"), "/a".into()]);
+        assert_eq!(st.group_of(Path::new("/a")), Some("g"));
+        st.set_group(Path::new("/c"), None);
+        assert_eq!(st.group_of(Path::new("/c")), None);
+    }
+
+    #[test]
+    fn move_project_stays_inside_its_group() {
+        let mut st = grouped();
+        st.add_group("g", None).unwrap();
+        st.set_group(Path::new("/b"), Some("g".into()));
+        st.set_group(Path::new("/d"), Some("g".into()));
+        assert_eq!(order(&st), ["/a", "/c", "/b", "/d"]);
+        st.move_project(Path::new("/d"), -1);
+        assert_eq!(order(&st), ["/a", "/c", "/d", "/b"]);
+        st.move_project(Path::new("/d"), -1);
+        assert_eq!(order(&st), ["/a", "/c", "/d", "/b"]);
+        st.move_project(Path::new("/c"), -1);
+        assert_eq!(order(&st), ["/c", "/a", "/d", "/b"]);
+    }
+
+    #[test]
+    fn rename_group_carries_its_projects() {
+        let mut st = grouped();
+        st.add_group("old", None).unwrap();
+        st.add_group("other", None).unwrap();
+        st.set_group(Path::new("/a"), Some("old".into()));
+        assert_eq!(
+            st.rename_group("old", "other"),
+            Err("a group with that name already exists")
+        );
+        assert_eq!(st.rename_group("old", "old/"), Ok("old".into()));
+        assert_eq!(st.rename_group("old", "new"), Ok("new".into()));
+        assert_eq!(st.group_of(Path::new("/a")), Some("new"));
+        assert_eq!(st.groups[0].name, "new");
+    }
+
+    #[test]
+    fn remove_group_only_when_empty_and_move_group_bounds() {
+        let mut st = grouped();
+        st.add_group("x", None).unwrap();
+        st.add_group("y", None).unwrap();
+        st.set_group(Path::new("/a"), Some("x".into()));
+        assert_eq!(st.remove_group("x"), Err("group has projects"));
+        st.move_group("x", 1);
+        st.move_group("x", 1);
+        let names: Vec<&str> = st.groups.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(names, ["y", "x"]);
+        st.set_group(Path::new("/a"), None);
+        assert_eq!(st.remove_group("x"), Ok(()));
+        assert_eq!(st.groups.len(), 1);
+    }
+
+    #[test]
+    fn old_state_without_groups_loads() {
+        let st: State =
+            serde_json::from_str(r#"{"projects":[{"path":"/a"}],"sessions":[]}"#).unwrap();
+        assert!(st.groups.is_empty());
+        assert_eq!(st.projects[0].group, None);
     }
 
     #[test]

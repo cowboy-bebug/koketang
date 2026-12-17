@@ -10,8 +10,8 @@ use ratatui::widgets::Paragraph;
 
 use super::{
     GUTTER, IN_PLACE, IN_PLACE_NAME, Tab, WAITING, branch, context_style, cursor_line, diff_spans,
-    dim, in_place, key, list_width, model, name, pad, pad_left, panel, pr, session_glyph, subject,
-    tab_spans, title, titled,
+    dim, heading, in_place, key, list_width, model, name, pad, pad_left, panel, pr, session_glyph,
+    subject, tab_spans, title, titled,
 };
 use crate::app::{App, Selection};
 use crate::cost;
@@ -25,6 +25,7 @@ use crate::status::last_line;
 use unicode_width::UnicodeWidthStr;
 
 const AGO_WIDTH: usize = 4;
+const NEST: &str = "  ";
 const COST_WIDTH: usize = 6;
 
 pub fn draw(
@@ -117,6 +118,14 @@ fn draw_details(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, are
             }
             (rows::group_label(g, labels), lines)
         }
+        Some(Selection::ProjectGroup(name)) => {
+            let (projects, sessions) = group_counts(app, name);
+            let lines = vec![
+                fact("projects", vec![Span::raw(projects.to_string())]),
+                fact("sessions", vec![Span::raw(sessions.to_string())]),
+            ];
+            (format!("{name}/"), lines)
+        }
         Some(Selection::Killed(_)) | None => (String::new(), vec![]),
     };
     let block = panel(titled(&title, None));
@@ -129,6 +138,29 @@ fn draw_details(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, are
         inner.height,
     );
     f.render_widget(Paragraph::new(lines), inner);
+}
+
+fn group_counts(app: &App, name: &str) -> (usize, usize) {
+    let projects: Vec<Group> = app
+        .state
+        .projects_in(Some(name))
+        .map(|p| Group::Project(p.path.clone()))
+        .collect();
+    let sessions = app
+        .state
+        .sessions
+        .iter()
+        .filter(|s| projects.contains(&s.group))
+        .count();
+    (projects.len(), sessions)
+}
+
+fn plural(n: usize, one: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {one}s")
+    }
 }
 
 fn session_facts(
@@ -227,27 +259,60 @@ fn draw_list(f: &mut Frame, app: &App, area: Rect) {
 }
 
 fn gap_before(rows: &[Row], i: usize) -> bool {
-    matches!(rows.get(i), Some(Row::Heading { .. }))
-        && i.checked_sub(1)
-            .is_some_and(|p| !matches!(rows[p], Row::Heading { .. }))
+    let Some(prev) = i.checked_sub(1).map(|p| &rows[p]) else {
+        return false;
+    };
+    match rows.get(i) {
+        Some(Row::ProjectGroup { .. }) => true,
+        Some(Row::Heading { .. }) => {
+            !matches!(prev, Row::Heading { .. } | Row::ProjectGroup { .. })
+        }
+        _ => false,
+    }
 }
 
 fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
     match row {
         Row::Killed(_) => Line::default(),
         Row::Placeholder => Line::styled(" n start a session  ·  A add a project", dim()),
-        Row::Heading {
-            label, collapsed, ..
+        Row::ProjectGroup {
+            name,
+            collapsed,
+            projects,
         } => {
             let chevron = if *collapsed { '▸' } else { '▾' };
-            Line::styled(pad(&format!(" {chevron} {label}"), width), title())
+            let head = format!(" {chevron} {name}/");
+            if !*collapsed {
+                return Line::styled(pad(&head, width), heading());
+            }
+            let count = format!("  {}", plural(*projects, "project"));
+            let room = width.saturating_sub(UnicodeWidthStr::width(head.as_str()));
+            Line::from(vec![
+                Span::styled(head, heading()),
+                Span::styled(pad(&count, room), dim()),
+            ])
+        }
+        Row::Heading {
+            label,
+            collapsed,
+            nested,
+            ..
+        } => {
+            let chevron = if *collapsed { '▸' } else { '▾' };
+            let indent = if *nested { NEST } else { "" };
+            Line::styled(pad(&format!(" {indent}{chevron} {label}"), width), title())
         }
         Row::Session(id) => {
             let Some(s) = app.state.session(*id) else {
                 return Line::default();
             };
             let (glyph, gstyle) = session_glyph(app, s);
-            let name_w = width.saturating_sub(5 + 1 + COST_WIDTH + 1 + AGO_WIDTH + 1);
+            let indent = match &s.group {
+                Group::Project(p) if app.state.group_of(p).is_some() => NEST,
+                _ => "",
+            };
+            let name_w =
+                width.saturating_sub(5 + indent.len() + 1 + COST_WIDTH + 1 + AGO_WIDTH + 1);
             let (age, age_style) = if worktree_missing(s) {
                 ("gone".to_string(), Style::new().fg(WAITING))
             } else {
@@ -261,6 +326,7 @@ fn row_line(app: &App, row: &Row, width: usize) -> Line<'static> {
             let mark = if s.in_place() { IN_PLACE } else { " " };
             Line::from(vec![
                 Span::raw(" "),
+                Span::raw(indent),
                 Span::styled(mark, in_place()),
                 Span::raw(" "),
                 Span::styled(glyph, gstyle),
@@ -319,6 +385,42 @@ fn draw_heading_preview(f: &mut Frame, app: &App, group: &Group, content: Rect) 
     f.render_widget(Paragraph::new(lines), content);
 }
 
+fn draw_group_preview(f: &mut Frame, app: &App, name: &str, content: Rect) {
+    let (projects, sessions) = group_counts(app, name);
+    let toggle = if app.folded_groups.contains(name) {
+        "expand"
+    } else {
+        "collapse"
+    };
+    let hints = [
+        ("tab", toggle),
+        ("N", "new group"),
+        ("r", "rename"),
+        ("M-j/k", "move"),
+    ];
+    let mut keys = Vec::new();
+    for (i, (k, d)) in hints.into_iter().enumerate() {
+        if i > 0 {
+            keys.push(Span::styled("  ·  ", dim()));
+        }
+        keys.push(Span::styled(k, key()));
+        keys.push(Span::raw(format!(" {d}")));
+    }
+    let lines = vec![
+        Line::styled(
+            format!(
+                "{} · {}",
+                plural(projects, "project"),
+                plural(sessions, "session")
+            ),
+            dim(),
+        ),
+        Line::default(),
+        Line::from(keys),
+    ];
+    f.render_widget(Paragraph::new(lines), content);
+}
+
 fn draw_preview(
     f: &mut Frame,
     app: &App,
@@ -326,6 +428,12 @@ fn draw_preview(
     outer: Rect,
     content: Rect,
 ) {
+    if let Some(Selection::ProjectGroup(name)) = &app.selection {
+        let title = title_line(vec![vec![Span::styled(format!("{name}/"), heading())]]);
+        f.render_widget(panel(title), outer);
+        draw_group_preview(f, app, name, content);
+        return;
+    }
     if let Some(Selection::Heading(g)) = &app.selection {
         let title = title_line(vec![vec![Span::styled(
             rows::group_label(g, labels),

@@ -357,9 +357,8 @@ mod tests {
     fn app() -> App {
         let org = Group::Project("/r/org".into());
         let state = State {
-            projects: vec![Project {
-                path: "/r/org".into(),
-            }],
+            groups: vec![],
+            projects: vec![Project::new("/r/org")],
             sessions: vec![
                 sess("vet partner", org.clone(), 10),
                 sess("confluence", Group::Global, 30),

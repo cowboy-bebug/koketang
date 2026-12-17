@@ -423,6 +423,7 @@ fn reconcile_marks_paused() {
     let starting = bare("starting", false);
     let back = bare("back", true);
     let mut state = State {
+        groups: vec![],
         projects: vec![],
         sessions: vec![alive.clone(), dead.clone(), starting.clone(), back.clone()],
     };

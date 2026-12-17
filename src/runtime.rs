@@ -117,7 +117,7 @@ pub enum Msg {
     Killed(Uuid, Result<KillPlan, String>),
     Paused(Uuid, Result<(), String>),
     Resumed(Uuid, Result<(), String>),
-    ProjectAdded(Result<PathBuf, String>),
+    ProjectAdded(Result<PathBuf, String>, Option<String>),
     Overview(crate::overview::Snapshot),
 }
 
@@ -609,9 +609,10 @@ impl Runtime {
                     Msg::Transcript(id, crate::transcript::load(&dir, &conversations))
                 });
             }
-            Effect::AddProject(path) => spawn(&self.tx, move || {
+            Effect::AddProject(path, group) => spawn(&self.tx, move || {
                 Msg::ProjectAdded(
                     git::toplevel(&path).map_err(|_| "not a git repository".to_string()),
+                    group,
                 )
             }),
             Effect::PrepareKill(id) => {
@@ -862,12 +863,15 @@ impl Runtime {
                     }
                 }
             }
-            Msg::ProjectAdded(result) => match result {
+            Msg::ProjectAdded(result, group) => match result {
                 Ok(path) => {
-                    if self.app.state.add_project(path.clone()) {
+                    if self.app.state.add_project(path.clone(), group) {
                         self.save();
                     } else {
                         self.app.flash("project already added");
+                    }
+                    if let Some(g) = self.app.state.group_of(&path) {
+                        self.app.folded_groups.remove(g);
                     }
                     self.app.selection = Some(Selection::Heading(Group::Project(path)));
                 }
