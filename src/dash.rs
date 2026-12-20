@@ -174,7 +174,7 @@ fn diff(app: &App, s: &Session) -> Option<(u32, u32)> {
     app.stats.get(&s.id).copied().filter(|&d| d != (0, 0))
 }
 
-pub const IN_PLACE_LABEL: &str = "* in place";
+pub const IN_PLACE_LABEL: &str = "⌂ project folder";
 
 pub fn text(app: &App, labels: &HashMap<PathBuf, String>, s: &Session, col: Col) -> String {
     let usage = app.usage.get(&s.id);

@@ -183,7 +183,7 @@ fn session_facts(
         lines.push(fact(
             "branch",
             vec![Span::styled(
-                format!("{IN_PLACE} {IN_PLACE_NAME}, in the project folder"),
+                format!("{IN_PLACE} {IN_PLACE_NAME}"),
                 in_place(),
             )],
         ));

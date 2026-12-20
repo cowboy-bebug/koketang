@@ -314,14 +314,14 @@ fn in_place_sessions_are_marked_on_home_and_dashboard() {
     app.state.sessions[4].worktree = Some("/".into());
     let lines = render(&app, 120, 30);
     let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
-    assert!(row.contains(" * ● vet radar dive"), "{row}");
+    assert!(row.contains(" ⌂ ● vet radar dive"), "{row}");
     let other = lines.iter().find(|l| l.contains("vet partner")).unwrap();
-    assert!(!other.contains('*'), "{other}");
+    assert!(!other.contains('⌂'), "{other}");
     app.screen = Screen::Sessions;
     app.sync_selection();
     let lines = render(&app, 160, 30);
     let row = lines.iter().find(|l| l.contains("vet radar dive")).unwrap();
-    assert!(row.contains("* in place"), "{row}");
+    assert!(row.contains("⌂ project folder"), "{row}");
 }
 
 #[test]
@@ -416,7 +416,7 @@ fn dialogs_render() {
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("new session in consultation"), "{s}");
     assert!(s.contains("new idea"), "{s}");
-    assert!(s.contains(" worktree    * in place "), "{s}");
+    assert!(s.contains(" worktree    ⌂ project folder "), "{s}");
     assert!(s.contains("Gets its own branch and folder."), "{s}");
     app.dialog = Some(Dialog::NewSession {
         group: proj("/r/consultation"),

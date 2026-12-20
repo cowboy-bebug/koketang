@@ -61,8 +61,8 @@ pub fn branch() -> Style {
     Style::new().fg(Color::Cyan)
 }
 
-pub const IN_PLACE: &str = "*";
-pub const IN_PLACE_NAME: &str = "in place";
+pub const IN_PLACE: &str = "⌂";
+pub const IN_PLACE_NAME: &str = "project folder";
 
 pub fn in_place() -> Style {
     Style::new().fg(Color::Magenta)
