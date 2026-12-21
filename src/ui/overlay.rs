@@ -35,15 +35,15 @@ fn left() -> [Section; 2] {
             "Navigate",
             rows(&[
                 ("j k ↑ ↓", "move, k at top for tabs"),
-                ("enter l", "attach"),
-                ("tab", "fold project, or git view"),
+                ("enter l", "attach, or expand"),
+                ("h", "collapse, or go up"),
+                ("tab", "git, or a project's todos"),
                 ("gg G", "jump to top or bottom"),
             ])
             .into_iter()
             .chain(table(
                 keys::Section::Navigate,
                 &[
-                    ("shift-tab", "fold or unfold all"),
                     ("h l enter", "sort, on a table header"),
                     ("esc", "close dialog, clear filter"),
                 ],

@@ -392,11 +392,11 @@ fn draw_heading_preview(f: &mut Frame, app: &App, group: &Group, content: Rect) 
         format!("{n} sessions")
     };
     let toggle = if app.collapsed.contains(group) {
-        "expand"
+        ("l", "expand")
     } else {
-        "collapse"
+        ("h", "collapse")
     };
-    let mut hints = vec![("tab", toggle), ("n", "new session"), ("t", "todos")];
+    let mut hints = vec![("tab", "todos"), toggle, ("n", "new session")];
     if matches!(group, Group::Project(_)) {
         hints.push(("alt-j k", "move"));
     }
@@ -419,12 +419,12 @@ fn draw_heading_preview(f: &mut Frame, app: &App, group: &Group, content: Rect) 
 fn draw_group_preview(f: &mut Frame, app: &App, name: &str, content: Rect) {
     let (projects, sessions) = group_counts(app, name);
     let toggle = if app.folded_groups.contains(name) {
-        "expand"
+        ("l", "expand")
     } else {
-        "collapse"
+        ("h", "collapse")
     };
     let hints = [
-        ("tab", toggle),
+        toggle,
         ("N", "new group"),
         ("r", "rename"),
         ("alt-j k", "move"),
@@ -460,17 +460,10 @@ fn draw_preview(
     content: Rect,
 ) {
     if let Some(view) = &app.todo_view {
-        let mut spans = match app.selected_session() {
-            Some(_) => tab_spans(
-                &[
-                    Tab::new("preview", false),
-                    Tab::new("git", false),
-                    Tab::new("todos", true),
-                ],
-                false,
-            ),
-            None => tab_spans(&[Tab::new("todos", true)], false),
-        };
+        let mut spans = tab_spans(
+            &[Tab::new("preview", false), Tab::new("todos", true)],
+            false,
+        );
         spans.extend(subject(Span::styled(
             rows::group_label(&view.group, labels),
             title(),
@@ -486,11 +479,12 @@ fn draw_preview(
         return;
     }
     if let Some(Selection::Heading(g)) = &app.selection {
-        let title = title_line(vec![vec![Span::styled(
-            rows::group_label(g, labels),
-            title(),
-        )]]);
-        f.render_widget(panel(title), outer);
+        let mut spans = tab_spans(
+            &[Tab::new("preview", true), Tab::new("todos", false)],
+            false,
+        );
+        spans.extend(subject(Span::styled(rows::group_label(g, labels), title())));
+        f.render_widget(panel(Line::from(spans)), outer);
         draw_heading_preview(f, app, g, content);
         return;
     }

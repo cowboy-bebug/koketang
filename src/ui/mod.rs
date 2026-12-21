@@ -537,7 +537,7 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
             ("d", "done"),
             ("x", "delete"),
             ("alt-n", "add"),
-            ("q", "back"),
+            ("tab", "fold or back"),
         ])
     } else if app.git.is_some() {
         key_hints(&[

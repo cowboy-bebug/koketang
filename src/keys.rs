@@ -12,7 +12,6 @@ pub enum Action {
     NewGroup,
     MoveProject,
     Filter,
-    Todos,
     Help,
     Quit,
 }
@@ -68,7 +67,6 @@ pub const BINDINGS: &[Binding] = &[
         Section::Projects,
         "move to a group",
     ),
-    bind('t', Action::Todos, Section::Sessions, "the project's todos"),
     bind('/', Action::Filter, Section::Navigate, "filter sessions"),
     bind('?', Action::Help, Section::General, "this help"),
     bind(

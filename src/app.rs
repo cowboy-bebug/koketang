@@ -974,7 +974,6 @@ impl App {
         let selected = self.selected_todo().map(|t| t.id);
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => self.todo_view = None,
-            KeyCode::Char(c) if keys::action(c) == Some(Action::Todos) => self.todo_view = None,
             KeyCode::Char('j') | KeyCode::Down => self.todo_cursor(|c, _| c + 1),
             KeyCode::Char('k') | KeyCode::Up => self.todo_cursor(|c, _| c.saturating_sub(1)),
             KeyCode::Char('g') => self.pending_g = true,
@@ -989,7 +988,10 @@ impl App {
                     v.scroll = v.scroll.saturating_sub(3);
                 }
             }
-            KeyCode::Tab => self.fold_todo_section(),
+            KeyCode::Tab => match self.selected_todo_row() {
+                Some(TodoRow::Heading(..)) => self.fold_todo_section(),
+                _ => self.todo_view = None,
+            },
             KeyCode::Enter => return self.run_todo(),
             KeyCode::Char('e') => {
                 if let Some(t) = self.selected_todo() {
@@ -1032,30 +1034,39 @@ impl App {
         self.header = None;
     }
 
-    fn toggle_all(&mut self) {
-        let mut headings: Vec<Group> = self
-            .state
-            .projects
+    fn fold_up(&mut self) {
+        match self.selection.clone() {
+            Some(Selection::Session(id)) => {
+                if let Some(s) = self.state.session(id) {
+                    self.selection = Some(Selection::Heading(s.group.clone()));
+                }
+            }
+            Some(Selection::Heading(g)) if !self.collapsed.contains(&g) => {
+                self.collapsed.insert(g);
+            }
+            Some(Selection::Heading(_)) => {
+                if let Some(name) = self.group_of_selection() {
+                    self.selection = Some(Selection::ProjectGroup(name));
+                }
+            }
+            Some(Selection::ProjectGroup(name)) => {
+                self.folded_groups.insert(name);
+            }
+            Some(Selection::Killed(_)) | None => {}
+        }
+    }
+
+    fn show_todos(&mut self, group: Group) {
+        self.git = None;
+        self.git_detail = None;
+        self.todo_view = Some(TodoView::new(group));
+        let first = self
+            .todo_rows()
             .iter()
-            .map(|p| Group::Project(p.path.clone()))
-            .collect();
-        if self.state.sessions_in(&Group::Global).next().is_some() {
-            headings.push(Group::Global);
+            .position(|r| matches!(r, TodoRow::Item(_)));
+        if let (Some(i), Some(v)) = (first, &mut self.todo_view) {
+            v.cursor = i;
         }
-        let groups: Vec<String> = self.state.groups.iter().map(|g| g.name.clone()).collect();
-        let groups_folded =
-            !groups.is_empty() && groups.iter().all(|g| self.folded_groups.contains(g));
-        let projects_folded = headings.iter().all(|h| self.collapsed.contains(h));
-        if groups_folded || (projects_folded && groups.is_empty()) {
-            self.collapsed.clear();
-            self.folded_groups.clear();
-        } else if projects_folded {
-            self.folded_groups.extend(groups);
-        } else {
-            self.collapsed.extend(headings);
-            self.folded_groups.clear();
-        }
-        self.climb_out_of_folds();
     }
 
     pub fn group_of_selection(&self) -> Option<String> {
@@ -1069,20 +1080,6 @@ impl App {
             _ => return None,
         };
         self.state.group_of(path).map(String::from)
-    }
-
-    fn climb_out_of_folds(&mut self) {
-        if let Some(Selection::Session(id)) = self.selection
-            && let Some(s) = self.state.session(id)
-            && self.collapsed.contains(&s.group)
-        {
-            self.selection = Some(Selection::Heading(s.group.clone()));
-        }
-        if let Some(g) = self.group_of_selection()
-            && self.folded_groups.contains(&g)
-        {
-            self.selection = Some(Selection::ProjectGroup(g));
-        }
     }
 
     fn shift_view(&mut self, by: usize) {
@@ -1769,22 +1766,6 @@ impl App {
                     self.filter = Some(self.filter.take().unwrap_or_default());
                     self.filter_editing = true;
                 }
-                Action::Todos => match self.selected_group() {
-                    None => self.flash("pick a project in the group to see its todos"),
-                    Some(group) => {
-                        self.screen = Screen::Home;
-                        self.git = None;
-                        self.git_detail = None;
-                        self.todo_view = Some(TodoView::new(group));
-                        let first = self
-                            .todo_rows()
-                            .iter()
-                            .position(|r| matches!(r, TodoRow::Item(_)));
-                        if let (Some(i), Some(v)) = (first, &mut self.todo_view) {
-                            v.cursor = i;
-                        }
-                    }
-                },
                 Action::Help => self.dialog = Some(Dialog::Help),
                 Action::Quit => out.push(Effect::Quit),
             }
@@ -1795,6 +1776,14 @@ impl App {
             _ if ctrl => {}
             KeyCode::Char('j') | KeyCode::Down => self.move_cursor(1),
             KeyCode::Char('k') | KeyCode::Up => self.move_cursor(-1),
+            KeyCode::Char('l') if home && (heading.is_some() || group_heading.is_some()) => {
+                if let Some(g) = &heading {
+                    self.collapsed.remove(g);
+                }
+                if let Some(name) = &group_heading {
+                    self.folded_groups.remove(name);
+                }
+            }
             KeyCode::Enter | KeyCode::Char('l') => {
                 if let Some(s) = &session {
                     if s.paused {
@@ -1804,28 +1793,14 @@ impl App {
                     self.last_attached = Some(Effect::Attach(s.id));
                 }
             }
-            KeyCode::BackTab
-                if home && (session.is_some() || heading.is_some() || group_heading.is_some()) =>
-            {
-                self.toggle_all();
-            }
+            KeyCode::Char('h') if home => self.fold_up(),
             KeyCode::Tab if self.on_killed() => {
                 if let Some(id) = self.selected_killed().filter(|_| on_rows) {
                     out.extend(self.show_convo(id));
                 }
             }
-            KeyCode::Tab if home && group_heading.is_some() => {
-                let name = group_heading.clone().unwrap_or_default();
-                if !self.folded_groups.remove(&name) {
-                    self.folded_groups.insert(name);
-                }
-            }
             KeyCode::Tab => match (&heading, &session) {
-                (Some(g), _) if home => {
-                    if !self.collapsed.remove(g) {
-                        self.collapsed.insert(g.clone());
-                    }
-                }
+                (Some(g), _) if home => self.show_todos(g.clone()),
                 (_, Some(s)) if s.group == Group::Global => {
                     self.flash("global sessions have no git")
                 }
@@ -2280,13 +2255,42 @@ mod tests {
     }
 
     #[test]
-    fn tab_on_heading_toggles_collapse() {
+    fn h_and_l_on_a_heading_collapse_and_expand() {
+        let mut a = app();
+        a.selection = Some(Selection::Heading(proj("/r/consultation")));
+        assert!(a.on_key(ch('h')).is_empty());
+        assert!(a.collapsed.contains(&proj("/r/consultation")));
+        assert!(a.on_key(ch('l')).is_empty());
+        assert!(!a.collapsed.contains(&proj("/r/consultation")));
+    }
+
+    #[test]
+    fn h_on_a_session_goes_to_its_project_then_collapses_it() {
+        let mut a = app();
+        select(&mut a, "vet partner");
+        a.on_key(ch('h'));
+        assert_eq!(
+            a.selection,
+            Some(Selection::Heading(proj("/r/consultation")))
+        );
+        assert!(a.collapsed.is_empty());
+        a.on_key(ch('h'));
+        assert!(a.collapsed.contains(&proj("/r/consultation")));
+    }
+
+    #[test]
+    fn tab_on_a_heading_opens_its_todos_and_shift_tab_folds_nothing() {
         let mut a = app();
         a.selection = Some(Selection::Heading(proj("/r/consultation")));
         assert!(a.on_key(key(KeyCode::Tab)).is_empty());
-        assert!(a.collapsed.contains(&proj("/r/consultation")));
-        a.on_key(key(KeyCode::Tab));
-        assert!(!a.collapsed.contains(&proj("/r/consultation")));
+        assert_eq!(
+            a.todo_view.as_ref().map(|v| &v.group),
+            Some(&proj("/r/consultation"))
+        );
+        assert!(a.collapsed.is_empty());
+        a.on_key(key(KeyCode::Esc));
+        a.on_key(key(KeyCode::BackTab));
+        assert!(a.collapsed.is_empty() && a.todo_view.is_none());
     }
 
     #[test]
@@ -3088,36 +3092,6 @@ mod tests {
     }
 
     #[test]
-    fn shift_tab_on_a_session_collapses_every_group() {
-        let mut a = app();
-        select(&mut a, "squad clone");
-        a.on_key(key(KeyCode::BackTab));
-        for g in [Group::Global, proj("/r/consultation"), proj("/r/empty")] {
-            assert!(a.collapsed.contains(&g), "{g:?}");
-        }
-        assert_eq!(
-            a.selection,
-            Some(Selection::Heading(proj("/r/consultation")))
-        );
-    }
-
-    #[test]
-    fn shift_tab_on_a_heading_expands_all_once_all_are_collapsed() {
-        let mut a = app();
-        select(&mut a, "squad clone");
-        a.on_key(key(KeyCode::BackTab));
-        a.on_key(key(KeyCode::BackTab));
-        assert!(a.collapsed.is_empty());
-        assert_eq!(
-            a.selection,
-            Some(Selection::Heading(proj("/r/consultation")))
-        );
-        a.on_key(key(KeyCode::Tab));
-        a.on_key(key(KeyCode::BackTab));
-        assert_eq!(a.collapsed.len(), 3);
-    }
-
-    #[test]
     fn the_dashboard_is_tab_two_and_keeps_the_home_selection() {
         let mut a = app();
         select(&mut a, "squad clone");
@@ -3399,14 +3373,14 @@ mod tests {
     }
 
     #[test]
-    fn group_heading_tab_folds_and_alt_j_k_reorders() {
+    fn group_heading_h_l_fold_and_alt_j_k_reorders() {
         let mut a = grouped_app();
         a.state.add_group("other", None).unwrap();
         a.selection = Some(Selection::ProjectGroup("work".into()));
         a.sync_selection();
-        a.on_key(key(KeyCode::Tab));
+        a.on_key(ch('h'));
         assert!(a.folded_groups.contains("work"));
-        a.on_key(key(KeyCode::Tab));
+        a.on_key(ch('l'));
         assert!(a.folded_groups.is_empty());
         assert_eq!(
             a.on_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::ALT)),
@@ -3465,22 +3439,16 @@ mod tests {
     }
 
     #[test]
-    fn shift_tab_cycles_projects_then_groups_then_open() {
+    fn h_climbs_from_a_session_to_its_project_then_its_group() {
         let mut a = grouped_app();
         select(&mut a, "squad clone");
-        a.on_key(key(KeyCode::BackTab));
-        assert_eq!(a.collapsed.len(), 3);
-        assert!(a.folded_groups.is_empty());
-        assert_eq!(
-            a.selection,
-            Some(Selection::Heading(proj("/r/consultation")))
-        );
-        a.on_key(key(KeyCode::BackTab));
-        assert!(a.folded_groups.contains("work"));
+        a.on_key(ch('h'));
+        a.on_key(ch('h'));
+        assert!(a.collapsed.contains(&proj("/r/consultation")));
+        a.on_key(ch('h'));
         assert_eq!(a.selection, Some(Selection::ProjectGroup("work".into())));
-        a.on_key(key(KeyCode::BackTab));
-        assert!(a.collapsed.is_empty());
-        assert!(a.folded_groups.is_empty());
+        a.on_key(ch('h'));
+        assert!(a.folded_groups.contains("work"));
     }
 
     fn alt(c: char) -> KeyEvent {
@@ -3497,10 +3465,15 @@ mod tests {
         a
     }
 
+    fn todos_tab(a: &mut App) {
+        a.on_key(ch('h'));
+        a.on_key(key(KeyCode::Tab));
+    }
+
     #[test]
-    fn t_opens_the_project_todos_on_the_first_item() {
+    fn tab_on_a_project_opens_its_todos_on_the_first_item() {
         let mut a = with_todos(&["fix poller", "dim picker"]);
-        a.on_key(ch('t'));
+        todos_tab(&mut a);
         let v = a.todo_view.as_ref().unwrap();
         assert_eq!(v.group, proj("/r/consultation"));
         assert_eq!(
@@ -3512,27 +3485,29 @@ mod tests {
             a.selected_todo().map(|t| t.text.as_str()),
             Some("dim picker")
         );
+        a.on_key(key(KeyCode::Tab));
+        assert!(a.todo_view.is_none());
+        todos_tab(&mut a);
         a.on_key(ch('q'));
         assert!(a.todo_view.is_none());
     }
 
     #[test]
-    fn t_on_a_project_group_asks_for_a_project() {
+    fn tab_on_a_project_group_does_nothing() {
         let mut a = with_todos(&[]);
         a.state.groups.push(crate::state::ProjectGroup {
             name: "work".into(),
         });
         a.selection = Some(Selection::ProjectGroup("work".into()));
-        a.on_key(ch('t'));
+        a.on_key(key(KeyCode::Tab));
         assert!(a.todo_view.is_none());
-        assert!(a.message.is_some());
     }
 
     #[test]
     fn enter_on_an_open_todo_starts_a_named_session_that_carries_it() {
         let mut a = with_todos(&["retry list-sessions when the poller races the server\nbody"]);
         let todo = a.todos[0].id;
-        a.on_key(ch('t'));
+        todos_tab(&mut a);
         a.on_key(key(KeyCode::Enter));
         match &a.dialog {
             Some(Dialog::NewSession { input, todo: t, .. }) => {
@@ -3557,7 +3532,7 @@ mod tests {
         let mut a = with_todos(&["a"]);
         let s = id(&a, "squad clone");
         todo::Op::Start(a.todos[0].id, s).apply(&mut a.todos);
-        a.on_key(ch('t'));
+        todos_tab(&mut a);
         assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::Attach(s)]);
     }
 
@@ -3565,7 +3540,7 @@ mod tests {
     fn todo_view_edits_toggles_moves_and_deletes() {
         let mut a = with_todos(&["a", "b"]);
         let first = a.todos[0].id;
-        a.on_key(ch('t'));
+        todos_tab(&mut a);
         a.on_key(ch('e'));
         assert!(matches!(
             &a.dialog,
@@ -3586,7 +3561,7 @@ mod tests {
     fn done_is_folded_until_tab_opens_it() {
         let mut a = with_todos(&["a", "b"]);
         todo::Op::ToggleDone(a.todos[1].id, 1).apply(&mut a.todos);
-        a.on_key(ch('t'));
+        todos_tab(&mut a);
         assert_eq!(a.todo_rows().len(), 3);
         a.on_key(ch('G'));
         a.on_key(key(KeyCode::Tab));

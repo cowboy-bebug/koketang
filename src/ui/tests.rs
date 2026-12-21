@@ -407,7 +407,7 @@ fn dialogs_render() {
     app.dialog = Some(Dialog::Help);
     let s = screen(&render(&app, 120, 40));
     assert!(s.contains("ctrl-q"), "{s}");
-    assert!(s.contains("fold or unfold all"), "{s}");
+    assert!(s.contains("git, or a project's todos"), "{s}");
     app.dialog = Some(Dialog::NewSession {
         group: proj("/r/consultation"),
         input: LineInput::new("new idea"),
@@ -1167,7 +1167,12 @@ fn heading_selected_shows_group_summary() {
         .join("\n");
     assert!(right.contains("consultation"), "{out}");
     assert!(right.contains("4 sessions"), "{out}");
-    assert!(right.contains("tab collapse"), "{out}");
+    assert!(
+        right.contains("preview") && right.contains("todos"),
+        "{out}"
+    );
+    assert!(right.contains("tab todos"), "{out}");
+    assert!(right.contains("h collapse"), "{out}");
     assert!(right.contains("n new session"), "{out}");
 }
 
@@ -1356,7 +1361,7 @@ fn help_has_sections() {
     assert!(!s.contains("Status"), "{s}");
     assert!(s.contains("alt-j k  move up or down"), "{s}");
     assert!(s.contains("press any key to close"), "{s}");
-    assert!(s.contains("fold or unfold all"), "{s}");
+    assert!(s.contains("git, or a project's todos"), "{s}");
     assert!(
         lines
             .iter()
@@ -1373,7 +1378,7 @@ fn help_has_sections() {
         "Git view",
         "Killed",
         "x  delete forever",
-        "shift-tab  fold or unfold all",
+        "tab  git, or a project's todos",
         "ctrl-c",
     ] {
         assert!(small_s.contains(line), "{small_s}");
@@ -2597,8 +2602,9 @@ fn todos_show_as_a_badge_and_in_the_right_pane() {
     ];
     let s = screen(&render(&app, 140, 40));
     assert!(s.contains("consultation") && s.contains("✎ 2"), "{s}");
+    app.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
     app.on_key(crossterm::event::KeyEvent::new(
-        crossterm::event::KeyCode::Char('t'),
+        crossterm::event::KeyCode::Tab,
         crossterm::event::KeyModifiers::NONE,
     ));
     let s = screen(&render(&app, 140, 40));
@@ -2624,8 +2630,9 @@ fn todo_view_takes_the_body_when_there_is_no_preview() {
         None,
         0,
     )];
+    app.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
     app.on_key(crossterm::event::KeyEvent::new(
-        crossterm::event::KeyCode::Char('t'),
+        crossterm::event::KeyCode::Tab,
         crossterm::event::KeyModifiers::NONE,
     ));
     let s = screen(&render(&app, 80, 30));
