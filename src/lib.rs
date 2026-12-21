@@ -1,4 +1,5 @@
 pub mod app;
+pub mod capture;
 pub mod claude;
 pub mod config;
 pub mod cost;
@@ -21,6 +22,7 @@ pub mod slug;
 pub mod state;
 pub mod status;
 pub mod tmux;
+pub mod todo;
 pub mod transcript;
 pub mod ui;
 pub mod usage;

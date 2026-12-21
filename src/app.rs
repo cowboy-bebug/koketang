@@ -11,12 +11,14 @@ use crate::input::{LineInput, complete_path};
 use crate::keys::{self, Action};
 use crate::lifecycle::KillPlan;
 use crate::picker;
+use crate::todo::{self, Stage, Todo};
 
 pub const PICKER_ROWS: usize = 8;
 pub const NO_GROUP: &str = "no group";
 pub const INTRO_FRAMES: u64 = 10;
 const RESTART_CONFIRM_SECS: i64 = 5;
 const CONVO_JUMP: usize = 10;
+const TODO_NAME_MAX: usize = 40;
 use crate::dash::{self, Col, Sort};
 use crate::rows::{self, Row};
 use crate::state::{Group, Session, State};
@@ -52,12 +54,38 @@ pub enum Selection {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub enum TodoTarget {
+    New { group: Group },
+    Edit(Uuid),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TodoView {
+    pub group: Group,
+    pub cursor: usize,
+    pub scroll: u16,
+    pub folded: HashSet<Stage>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TodoRow {
+    Heading(Stage, usize),
+    Item(Uuid),
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Dialog {
     NewSession {
         group: Group,
         input: LineInput,
         in_place: bool,
+        todo: Option<Uuid>,
     },
+    Todo {
+        target: TodoTarget,
+        input: LineInput,
+    },
+    DeleteTodo(Uuid),
     AddProject {
         input: LineInput,
         selected: usize,
@@ -100,7 +128,10 @@ pub enum Effect {
         group: Group,
         name: String,
         in_place: bool,
+        todo: Option<Uuid>,
     },
+    Todo(todo::Op),
+    TodoEditor(TodoTarget, String),
     AddProject(PathBuf, Option<String>),
     ScanRepos,
     LoadGit(Uuid),
@@ -166,6 +197,8 @@ pub struct App {
     pub transcripts: HashMap<Uuid, Result<Vec<crate::transcript::Entry>, String>>,
     pub message: Option<(String, i64)>,
     pub creating: HashSet<Uuid>,
+    pub todos: Vec<Todo>,
+    pub todo_view: Option<TodoView>,
     pub cwd: PathBuf,
     pub home: PathBuf,
     cursor: usize,
@@ -183,6 +216,17 @@ fn row_selection(r: &Row) -> Option<Selection> {
 
 fn same(r: &Row, sel: &Selection) -> bool {
     row_selection(r).as_ref() == Some(sel)
+}
+
+impl TodoView {
+    pub fn new(group: Group) -> TodoView {
+        TodoView {
+            group,
+            cursor: 0,
+            scroll: 0,
+            folded: HashSet::from([Stage::Done]),
+        }
+    }
 }
 
 impl App {
@@ -231,6 +275,8 @@ impl App {
             transcripts: HashMap::new(),
             message: None,
             creating: HashSet::new(),
+            todos: Vec::new(),
+            todo_view: None,
             cwd,
             home,
             cursor: 0,
@@ -753,6 +799,224 @@ impl App {
         cols[(at + delta).clamp(0, cols.len() as isize - 1) as usize]
     }
 
+    pub fn selected_group(&self) -> Option<Group> {
+        match &self.selection {
+            Some(Selection::Heading(g)) => Some(g.clone()),
+            Some(Selection::Session(id)) => self.state.session(*id).map(|s| s.group.clone()),
+            Some(Selection::ProjectGroup(_)) => None,
+            Some(Selection::Killed(_)) | None => Some(Group::Global),
+        }
+    }
+
+    fn capture(&mut self) {
+        let group = match &self.todo_view {
+            Some(v) => v.group.clone(),
+            None => self.selected_group().unwrap_or(Group::Global),
+        };
+        self.dialog = Some(Dialog::Todo {
+            target: TodoTarget::New { group },
+            input: LineInput::default(),
+        });
+    }
+
+    pub fn todos_in<'a>(&'a self, group: &'a Group) -> impl Iterator<Item = &'a Todo> {
+        self.todos.iter().filter(move |t| t.group == *group)
+    }
+
+    pub fn open_todos(&self, group: &Group) -> usize {
+        self.todos_in(group)
+            .filter(|t| t.stage == Stage::Open)
+            .count()
+    }
+
+    pub fn todo(&self, id: Uuid) -> Option<&Todo> {
+        self.todos.iter().find(|t| t.id == id)
+    }
+
+    pub fn started_todo(&self, session: Uuid) -> Option<&Todo> {
+        self.todos
+            .iter()
+            .find(|t| t.stage == Stage::Started && t.session == Some(session))
+    }
+
+    pub fn todo_rows(&self) -> Vec<TodoRow> {
+        let Some(view) = &self.todo_view else {
+            return vec![];
+        };
+        let mut rows = vec![];
+        for stage in todo::STAGES {
+            let items: Vec<Uuid> = self
+                .todos_in(&view.group)
+                .filter(|t| t.stage == stage)
+                .map(|t| t.id)
+                .collect();
+            if items.is_empty() {
+                continue;
+            }
+            rows.push(TodoRow::Heading(stage, items.len()));
+            if !view.folded.contains(&stage) {
+                rows.extend(items.into_iter().map(TodoRow::Item));
+            }
+        }
+        rows
+    }
+
+    pub fn selected_todo_row(&self) -> Option<TodoRow> {
+        let cursor = self.todo_view.as_ref()?.cursor;
+        self.todo_rows().get(cursor).copied()
+    }
+
+    pub fn selected_todo(&self) -> Option<&Todo> {
+        match self.selected_todo_row()? {
+            TodoRow::Item(id) => self.todo(id),
+            TodoRow::Heading(..) => None,
+        }
+    }
+
+    pub fn sync_todo_view(&mut self) {
+        let len = self.todo_rows().len();
+        if let Some(v) = &mut self.todo_view {
+            v.cursor = v.cursor.min(len.saturating_sub(1));
+        }
+    }
+
+    fn todo_cursor(&mut self, to: impl FnOnce(usize, usize) -> usize) {
+        let len = self.todo_rows().len();
+        if let Some(v) = &mut self.todo_view {
+            let next = to(v.cursor, len).min(len.saturating_sub(1));
+            if next != v.cursor {
+                v.cursor = next;
+                v.scroll = 0;
+            }
+        }
+    }
+
+    fn fold_todo_section(&mut self) {
+        let rows = self.todo_rows();
+        let Some(v) = &mut self.todo_view else {
+            return;
+        };
+        let Some(stage) = rows[..(v.cursor + 1).min(rows.len())]
+            .iter()
+            .rev()
+            .find_map(|r| match r {
+                TodoRow::Heading(stage, _) => Some(*stage),
+                TodoRow::Item(_) => None,
+            })
+        else {
+            return;
+        };
+        if !v.folded.remove(&stage) {
+            v.folded.insert(stage);
+        }
+        let rows = self.todo_rows();
+        if let Some(v) = &mut self.todo_view {
+            v.cursor = rows
+                .iter()
+                .position(|r| matches!(r, TodoRow::Heading(s, _) if *s == stage))
+                .unwrap_or(0);
+        }
+    }
+
+    fn run_todo(&mut self) -> Vec<Effect> {
+        let Some(t) = self.selected_todo().cloned() else {
+            self.fold_todo_section();
+            return vec![];
+        };
+        match t.stage {
+            Stage::Open => {
+                self.dialog = Some(Dialog::NewSession {
+                    group: t.group.clone(),
+                    input: LineInput::new(todo::session_name(&t.text, TODO_NAME_MAX)),
+                    in_place: false,
+                    todo: Some(t.id),
+                });
+                vec![]
+            }
+            Stage::Started => {
+                let Some(s) = t.session.and_then(|id| self.state.session(id)) else {
+                    self.flash("its session is gone, d to reopen or mark done");
+                    return vec![];
+                };
+                let mut out = vec![];
+                if s.paused {
+                    out.push(Effect::Resume(s.id));
+                }
+                out.push(Effect::Attach(s.id));
+                self.last_attached = Some(Effect::Attach(s.id));
+                out
+            }
+            Stage::Done => vec![],
+        }
+    }
+
+    fn todo_key(&mut self, key: KeyEvent, ctrl: bool) -> Vec<Effect> {
+        if std::mem::take(&mut self.pending_g) {
+            if key.code == KeyCode::Char('g') {
+                self.todo_cursor(|_, _| 0);
+            }
+            return vec![];
+        }
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            let delta = match key.code {
+                KeyCode::Char('j') | KeyCode::Down => 1,
+                KeyCode::Char('k') | KeyCode::Up => -1,
+                _ => return vec![],
+            };
+            return match self.selected_todo() {
+                Some(t) => vec![Effect::Todo(todo::Op::Move(t.id, delta))],
+                None => vec![],
+            };
+        }
+        if ctrl {
+            return vec![];
+        }
+        let selected = self.selected_todo().map(|t| t.id);
+        match key.code {
+            KeyCode::Char('q') | KeyCode::Esc => self.todo_view = None,
+            KeyCode::Char(c) if keys::action(c) == Some(Action::Todos) => self.todo_view = None,
+            KeyCode::Char('j') | KeyCode::Down => self.todo_cursor(|c, _| c + 1),
+            KeyCode::Char('k') | KeyCode::Up => self.todo_cursor(|c, _| c.saturating_sub(1)),
+            KeyCode::Char('g') => self.pending_g = true,
+            KeyCode::Char('G') => self.todo_cursor(|_, len| len.saturating_sub(1)),
+            KeyCode::Char('J') => {
+                if let Some(v) = &mut self.todo_view {
+                    v.scroll = v.scroll.saturating_add(3);
+                }
+            }
+            KeyCode::Char('K') => {
+                if let Some(v) = &mut self.todo_view {
+                    v.scroll = v.scroll.saturating_sub(3);
+                }
+            }
+            KeyCode::Tab => self.fold_todo_section(),
+            KeyCode::Enter => return self.run_todo(),
+            KeyCode::Char('e') => {
+                if let Some(t) = self.selected_todo() {
+                    self.dialog = Some(Dialog::Todo {
+                        target: TodoTarget::Edit(t.id),
+                        input: LineInput::new(t.text.clone()),
+                    });
+                }
+            }
+            KeyCode::Char('d') => {
+                if let Some(id) = selected {
+                    return vec![Effect::Todo(todo::Op::ToggleDone(id, now()))];
+                }
+            }
+            KeyCode::Char('x') => {
+                if let Some(id) = selected {
+                    self.dialog = Some(Dialog::DeleteTodo(id));
+                }
+            }
+            KeyCode::Char(c) if matches!(keys::action(c), Some(Action::Quit | Action::Help)) => {
+                return self.list_key(key, ctrl);
+            }
+            _ => {}
+        }
+        vec![]
+    }
+
     fn after(&mut self, f: impl FnOnce(&mut Self)) -> Vec<Effect> {
         f(self);
         self.sync_selection();
@@ -888,6 +1152,13 @@ impl App {
         if ctrl && key.code == KeyCode::Char('q') {
             return self.go_back();
         }
+        if key.modifiers.contains(KeyModifiers::ALT) && key.code == KeyCode::Char('n') {
+            self.capture();
+            return vec![];
+        }
+        if self.todo_view.is_some() {
+            return self.todo_key(key, ctrl);
+        }
         if self.git.is_some() {
             return self.git_key(key, ctrl);
         }
@@ -931,6 +1202,7 @@ impl App {
                 group,
                 mut input,
                 mut in_place,
+                todo,
             } => {
                 match key.code {
                     KeyCode::Enter => {
@@ -940,6 +1212,7 @@ impl App {
                                 group,
                                 name,
                                 in_place,
+                                todo,
                             }];
                         }
                     }
@@ -952,9 +1225,38 @@ impl App {
                     group,
                     input,
                     in_place,
+                    todo,
                 });
                 vec![]
             }
+            Dialog::Todo { target, mut input } => {
+                match crate::capture::draft_key(&mut input, key) {
+                    crate::capture::Draft::Save => {
+                        let op = match target {
+                            TodoTarget::New { group } => {
+                                todo::Op::Add(Todo::new(&input.text, group, None, now()))
+                            }
+                            TodoTarget::Edit(id) => todo::Op::Edit(id, input.text),
+                        };
+                        return vec![Effect::Todo(op)];
+                    }
+                    crate::capture::Draft::Cancel => return vec![],
+                    crate::capture::Draft::Editor => {
+                        return vec![Effect::TodoEditor(target, input.text)];
+                    }
+                    crate::capture::Draft::Typing => {}
+                }
+                self.dialog = Some(Dialog::Todo { target, input });
+                vec![]
+            }
+            Dialog::DeleteTodo(id) => match key.code {
+                KeyCode::Char('y') | KeyCode::Enter => vec![Effect::Todo(todo::Op::Delete(id))],
+                KeyCode::Char('n') => vec![],
+                _ => {
+                    self.dialog = Some(Dialog::DeleteTodo(id));
+                    vec![]
+                }
+            },
             Dialog::Rename { id, mut input } => {
                 if key.code == KeyCode::Enter {
                     let name = input.text.trim().to_string();
@@ -1344,6 +1646,7 @@ impl App {
                         group,
                         input: LineInput::default(),
                         in_place: false,
+                        todo: None,
                     });
                 }
                 Action::AddProject => {
@@ -1466,6 +1769,22 @@ impl App {
                     self.filter = Some(self.filter.take().unwrap_or_default());
                     self.filter_editing = true;
                 }
+                Action::Todos => match self.selected_group() {
+                    None => self.flash("pick a project in the group to see its todos"),
+                    Some(group) => {
+                        self.screen = Screen::Home;
+                        self.git = None;
+                        self.git_detail = None;
+                        self.todo_view = Some(TodoView::new(group));
+                        let first = self
+                            .todo_rows()
+                            .iter()
+                            .position(|r| matches!(r, TodoRow::Item(_)));
+                        if let (Some(i), Some(v)) = (first, &mut self.todo_view) {
+                            v.cursor = i;
+                        }
+                    }
+                },
                 Action::Help => self.dialog = Some(Dialog::Help),
                 Action::Quit => out.push(Effect::Quit),
             }
@@ -1701,6 +2020,7 @@ mod tests {
                 group: proj("/r/consultation"),
                 name: "q fix".into(),
                 in_place: false,
+                todo: None,
             }]
         );
         assert!(a.dialog.is_none());
@@ -1719,12 +2039,14 @@ mod tests {
                 group: proj("/r/consultation"),
                 name: "main work".into(),
                 in_place: true,
+                todo: None,
             }]
         );
         a.dialog = Some(Dialog::NewSession {
             group: Group::Global,
             input: LineInput::new("g"),
             in_place: false,
+            todo: None,
         });
         a.on_key(key(KeyCode::Tab));
         assert!(matches!(
@@ -3159,5 +3481,151 @@ mod tests {
         a.on_key(key(KeyCode::BackTab));
         assert!(a.collapsed.is_empty());
         assert!(a.folded_groups.is_empty());
+    }
+
+    fn alt(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::ALT)
+    }
+
+    fn with_todos(texts: &[&str]) -> App {
+        let mut a = app();
+        a.todos = texts
+            .iter()
+            .map(|t| Todo::new(t, proj("/r/consultation"), None, 0))
+            .collect();
+        select(&mut a, "vet partner");
+        a
+    }
+
+    #[test]
+    fn t_opens_the_project_todos_on_the_first_item() {
+        let mut a = with_todos(&["fix poller", "dim picker"]);
+        a.on_key(ch('t'));
+        let v = a.todo_view.as_ref().unwrap();
+        assert_eq!(v.group, proj("/r/consultation"));
+        assert_eq!(
+            a.selected_todo().map(|t| t.text.as_str()),
+            Some("fix poller")
+        );
+        a.on_key(ch('j'));
+        assert_eq!(
+            a.selected_todo().map(|t| t.text.as_str()),
+            Some("dim picker")
+        );
+        a.on_key(ch('q'));
+        assert!(a.todo_view.is_none());
+    }
+
+    #[test]
+    fn t_on_a_project_group_asks_for_a_project() {
+        let mut a = with_todos(&[]);
+        a.state.groups.push(crate::state::ProjectGroup {
+            name: "work".into(),
+        });
+        a.selection = Some(Selection::ProjectGroup("work".into()));
+        a.on_key(ch('t'));
+        assert!(a.todo_view.is_none());
+        assert!(a.message.is_some());
+    }
+
+    #[test]
+    fn enter_on_an_open_todo_starts_a_named_session_that_carries_it() {
+        let mut a = with_todos(&["retry list-sessions when the poller races the server\nbody"]);
+        let todo = a.todos[0].id;
+        a.on_key(ch('t'));
+        a.on_key(key(KeyCode::Enter));
+        match &a.dialog {
+            Some(Dialog::NewSession { input, todo: t, .. }) => {
+                assert_eq!(input.text, "retry list-sessions when the poller");
+                assert_eq!(*t, Some(todo));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            a.on_key(key(KeyCode::Enter)),
+            [Effect::Create {
+                group: proj("/r/consultation"),
+                name: "retry list-sessions when the poller".into(),
+                in_place: false,
+                todo: Some(todo),
+            }]
+        );
+    }
+
+    #[test]
+    fn enter_on_a_started_todo_attaches_its_session() {
+        let mut a = with_todos(&["a"]);
+        let s = id(&a, "squad clone");
+        todo::Op::Start(a.todos[0].id, s).apply(&mut a.todos);
+        a.on_key(ch('t'));
+        assert_eq!(a.on_key(key(KeyCode::Enter)), [Effect::Attach(s)]);
+    }
+
+    #[test]
+    fn todo_view_edits_toggles_moves_and_deletes() {
+        let mut a = with_todos(&["a", "b"]);
+        let first = a.todos[0].id;
+        a.on_key(ch('t'));
+        a.on_key(ch('e'));
+        assert!(matches!(
+            &a.dialog,
+            Some(Dialog::Todo { target: TodoTarget::Edit(i), input }) if *i == first && input.text == "a"
+        ));
+        a.dialog = None;
+        assert!(matches!(
+            a.on_key(ch('d')).as_slice(),
+            [Effect::Todo(todo::Op::ToggleDone(i, _))] if *i == first
+        ));
+        assert_eq!(a.on_key(alt('j')), [Effect::Todo(todo::Op::Move(first, 1))]);
+        a.on_key(ch('x'));
+        assert_eq!(a.dialog, Some(Dialog::DeleteTodo(first)));
+        assert_eq!(a.on_key(ch('y')), [Effect::Todo(todo::Op::Delete(first))]);
+    }
+
+    #[test]
+    fn done_is_folded_until_tab_opens_it() {
+        let mut a = with_todos(&["a", "b"]);
+        todo::Op::ToggleDone(a.todos[1].id, 1).apply(&mut a.todos);
+        a.on_key(ch('t'));
+        assert_eq!(a.todo_rows().len(), 3);
+        a.on_key(ch('G'));
+        a.on_key(key(KeyCode::Tab));
+        assert_eq!(a.todo_rows().len(), 4);
+        assert!(matches!(
+            a.selected_todo_row(),
+            Some(TodoRow::Heading(Stage::Done, 1))
+        ));
+    }
+
+    #[test]
+    fn alt_n_captures_into_the_selected_project_from_anywhere() {
+        let mut a = with_todos(&[]);
+        a.on_key(alt('n'));
+        assert_eq!(
+            a.dialog,
+            Some(Dialog::Todo {
+                target: TodoTarget::New {
+                    group: proj("/r/consultation")
+                },
+                input: LineInput::default(),
+            })
+        );
+        type_text(&mut a, "dim picker");
+        let out = a.on_key(key(KeyCode::Enter));
+        assert!(matches!(
+            out.as_slice(),
+            [Effect::Todo(todo::Op::Add(t))] if t.text == "dim picker" && t.group == proj("/r/consultation")
+        ));
+        select(&mut a, "confluence");
+        a.on_key(alt('n'));
+        assert!(matches!(
+            &a.dialog,
+            Some(Dialog::Todo {
+                target: TodoTarget::New {
+                    group: Group::Global
+                },
+                ..
+            })
+        ));
     }
 }

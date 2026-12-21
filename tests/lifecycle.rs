@@ -70,7 +70,8 @@ fn env(copy: &[&str], setup: Option<&str>) -> Env {
         socket: format!("kkt-test-{}", &Uuid::new_v4().simple().to_string()[..12]),
         conf: paths.tmux_conf.clone(),
     };
-    tmux.write_conf().unwrap();
+    tmux.write_conf(std::path::Path::new("/bin/koketang"))
+        .unwrap();
     let ctx = Ctx {
         paths,
         config,
@@ -121,7 +122,7 @@ fn create_project_session_end_to_end() {
     std::fs::write(e.repo.work.join(".env.local"), "SECRET=1\n").unwrap();
     let id = Uuid::new_v4();
     let created =
-        lifecycle::create_project_session(&e.ctx, id, &e.repo.work, "vet partner").unwrap();
+        lifecycle::create_project_session(&e.ctx, id, &e.repo.work, "vet partner", None).unwrap();
     let s = &created.session;
     let short = &id.simple().to_string()[..8];
     let wt = e
@@ -160,7 +161,7 @@ fn in_place_session_runs_in_repo_and_kill_leaves_it_alone() {
     std::fs::write(e.repo.work.join("wip.txt"), "wip\n").unwrap();
     let head = git(&e.repo.work, &["rev-parse", "--abbrev-ref", "HEAD"]);
     let created =
-        lifecycle::create_in_place_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "on main")
+        lifecycle::create_in_place_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "on main", None)
             .unwrap();
     let s = &created.session;
     assert_eq!(s.worktree.as_deref(), Some(e.repo.work.as_path()));
@@ -187,8 +188,10 @@ fn in_place_session_runs_in_repo_and_kill_leaves_it_alone() {
 #[test]
 fn second_session_with_same_name_gets_suffix() {
     let e = env(&[], None);
-    let a = lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "dup").unwrap();
-    let b = lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "dup").unwrap();
+    let a = lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "dup", None)
+        .unwrap();
+    let b = lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "dup", None)
+        .unwrap();
     assert_eq!(a.session.branch.as_deref(), Some("dup"));
     assert_eq!(b.session.branch.as_deref(), Some("dup-2"));
 }
@@ -197,7 +200,8 @@ fn second_session_with_same_name_gets_suffix() {
 fn failed_setup_leaves_shell() {
     let e = env(&[], Some("false"));
     let created =
-        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "broken").unwrap();
+        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "broken", None)
+            .unwrap();
     let name = created.session.tmux_name();
     assert!(wait_for(|| e
         .ctx
@@ -213,7 +217,7 @@ fn failed_setup_leaves_shell() {
 fn global_session_runs_in_global_dir() {
     let e = env(&[], None);
     let odd = "it's \"odd\" $HOME 🦀";
-    let created = lifecycle::create_global_session(&e.ctx, Uuid::new_v4(), odd).unwrap();
+    let created = lifecycle::create_global_session(&e.ctx, Uuid::new_v4(), odd, None).unwrap();
     let s = &created.session;
     assert_eq!(s.group, Group::Global);
     assert_eq!(s.branch, None);
@@ -231,7 +235,8 @@ fn global_session_runs_in_global_dir() {
 fn pause_then_resume_fresh() {
     let e = env(&[], None);
     let id = Uuid::new_v4();
-    let created = lifecycle::create_project_session(&e.ctx, id, &e.repo.work, "pausable").unwrap();
+    let created =
+        lifecycle::create_project_session(&e.ctx, id, &e.repo.work, "pausable", None).unwrap();
     let s = created.session;
     let wt = s.worktree.clone().unwrap();
     log_lines(&e, 2);
@@ -278,7 +283,7 @@ fn restart_relaunches_the_same_conversation() {
     let e = env(&[], None);
     let id = Uuid::new_v4();
     let created =
-        lifecycle::create_project_session(&e.ctx, id, &e.repo.work, "restartable").unwrap();
+        lifecycle::create_project_session(&e.ctx, id, &e.repo.work, "restartable", None).unwrap();
     let s = created.session;
     log_lines(&e, 2);
     let st = Status {
@@ -310,7 +315,8 @@ fn restart_relaunches_the_same_conversation() {
 fn start_with_missing_worktree_errs() {
     let e = env(&[], None);
     let created =
-        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "gone").unwrap();
+        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "gone", None)
+            .unwrap();
     let s = created.session;
     lifecycle::pause(&e.ctx, &s).unwrap();
     std::fs::remove_dir_all(s.worktree.as_ref().unwrap()).unwrap();
@@ -322,7 +328,7 @@ fn start_with_missing_worktree_errs() {
 fn kill_keeps_unpushed_branch() {
     let e = env(&[], None);
     let created =
-        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "unpushed")
+        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "unpushed", None)
             .unwrap();
     let s = created.session;
     let wt = s.worktree.clone().unwrap();
@@ -344,7 +350,8 @@ fn kill_keeps_unpushed_branch() {
 fn kill_deletes_clean_branch() {
     let e = env(&[], None);
     let created =
-        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "clean").unwrap();
+        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "clean", None)
+            .unwrap();
     let s = created.session;
     let plan = lifecycle::kill(&e.ctx, &s).unwrap();
     assert!(!plan.keep_branch);
@@ -356,7 +363,8 @@ fn kill_deletes_clean_branch() {
 fn kill_after_manual_cleanup() {
     let e = env(&[], None);
     let created =
-        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "manual").unwrap();
+        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "manual", None)
+            .unwrap();
     let s = created.session;
     lifecycle::pause(&e.ctx, &s).unwrap();
     std::fs::remove_dir_all(s.worktree.as_ref().unwrap()).unwrap();
@@ -370,7 +378,8 @@ fn kill_after_manual_cleanup() {
 fn kill_with_missing_repo_drops_session_and_keeps_folder() {
     let e = env(&[], None);
     let created =
-        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "moved").unwrap();
+        lifecycle::create_project_session(&e.ctx, Uuid::new_v4(), &e.repo.work, "moved", None)
+            .unwrap();
     let s = created.session;
     let wt = s.worktree.clone().unwrap();
     std::fs::write(wt.join("precious.txt"), "keep\n").unwrap();
@@ -396,7 +405,7 @@ fn kill_with_missing_repo_drops_session_and_keeps_folder() {
 #[test]
 fn kill_global_session() {
     let e = env(&[], None);
-    let created = lifecycle::create_global_session(&e.ctx, Uuid::new_v4(), "g").unwrap();
+    let created = lifecycle::create_global_session(&e.ctx, Uuid::new_v4(), "g", None).unwrap();
     let plan = lifecycle::kill(&e.ctx, &created.session).unwrap();
     assert!(!plan.keep_branch);
     assert!(!live(&e, &created.session));

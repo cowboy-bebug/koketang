@@ -9,8 +9,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph};
 use unicode_width::UnicodeWidthStr;
 
-use super::{IN_PLACE, IN_PLACE_NAME, WAITING, bold, dim, key, key_hints, pad, pad_left};
-use crate::app::{App, Dialog, NO_GROUP, PICKER_ROWS};
+use super::{IN_PLACE, IN_PLACE_NAME, Palette, WAITING, bold, dim, key, key_hints, pad, pad_left};
+use crate::app::{App, Dialog, NO_GROUP, PICKER_ROWS, TodoTarget};
 use crate::format::truncate;
 use crate::input::LineInput;
 use crate::keys::{self, Action};
@@ -87,6 +87,7 @@ fn right() -> [Section; 4] {
             table(
                 keys::Section::General,
                 &[
+                    ("alt-n", "capture a todo, anywhere"),
                     ("shift-↑ ↓", "scroll (inside a session)"),
                     ("ctrl-c", "quit right away"),
                 ],
@@ -197,16 +198,14 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
     let Some(dialog) = &app.dialog else {
         return;
     };
-    let backdrop = app
-        .palette
-        .map_or(dim().fg.unwrap_or(Color::DarkGray), |p| p.backdrop);
-    fade(f.buffer_mut(), size, backdrop);
+    fade(f.buffer_mut(), size, backdrop(app.palette));
     let area = match dialog {
         Dialog::Help => draw_help(f, size),
         Dialog::NewSession {
             group,
             input,
             in_place,
+            ..
         } => {
             if matches!(group, Group::Global) {
                 input_box(
@@ -233,6 +232,36 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
                     &sharing,
                 )
             }
+        }
+        Dialog::Todo { target, input } => {
+            let title = match target {
+                TodoTarget::New { .. } => "new todo",
+                TodoTarget::Edit(_) => "edit todo",
+            };
+            draw_draft(f, size, title, input)
+        }
+        Dialog::DeleteTodo(id) => {
+            let Some(t) = app.todo(*id) else {
+                return;
+            };
+            let mut hints = key_hints(&[("y", "delete"), ("n", "cancel")]);
+            hints.spans[1].style = bold().fg(Color::Red);
+            let lines = vec![
+                Line::raw(truncate(t.title(), INPUT_WIDTH)),
+                Line::raw(""),
+                Line::styled("Gone for good, d marks it done instead.", dim()),
+                Line::raw(""),
+                hints,
+            ];
+            boxed(
+                f,
+                size,
+                " delete todo? ",
+                lines,
+                None,
+                Color::Red,
+                BorderType::Plain,
+            )
         }
         Dialog::Rename { input, .. } => input_box(
             f,
@@ -322,12 +351,27 @@ pub fn draw(f: &mut Frame, app: &App, labels: &HashMap<PathBuf, String>, size: R
             draw_delete(f, size, &k.name, input)
         }
     };
-    let Some(area) = area else {
-        return;
-    };
-    if let Some(p) = app.palette {
-        f.buffer_mut().set_style(area, Style::new().bg(p.popup));
-        shadow(f.buffer_mut(), area, size, p.shadow);
+    if let Some(area) = area {
+        lift(f.buffer_mut(), area, size, app.palette);
+    }
+}
+
+fn backdrop(palette: Option<Palette>) -> Color {
+    palette.map_or(dim().fg.unwrap_or(Color::DarkGray), |p| p.backdrop)
+}
+
+fn lift(buf: &mut Buffer, area: Rect, size: Rect, palette: Option<Palette>) {
+    if let Some(p) = palette {
+        buf.set_style(area, Style::new().bg(p.popup));
+        shadow(buf, area, size, p.shadow);
+    }
+}
+
+pub fn draft_dialog(f: &mut Frame, title: &str, input: &LineInput, palette: Option<Palette>) {
+    let size = f.area();
+    fade(f.buffer_mut(), size, backdrop(palette));
+    if let Some(area) = draw_draft(f, size, title, input) {
+        lift(f.buffer_mut(), area, size, palette);
     }
 }
 
@@ -371,6 +415,59 @@ fn input_box(
         Color::Cyan,
         BorderType::Plain,
     )
+}
+
+const DRAFT_ROWS: usize = 8;
+const DRAFT_PLACEHOLDER: &str = "what did you notice?";
+
+fn draw_draft(f: &mut Frame, size: Rect, title: &str, input: &LineInput) -> Option<Rect> {
+    let rows = input.wrapped(INPUT_WIDTH).0.len().clamp(1, DRAFT_ROWS) as u16;
+    let hints = key_hints(&super::DRAFT_HINTS).width().max(INPUT_WIDTH);
+    let w = (hints as u16 + 6).min(size.width);
+    let h = (rows + 6).min(size.height);
+    if w < 10 || h < 7 {
+        return None;
+    }
+    let area = Rect::new(
+        size.x + (size.width - w) / 2,
+        size.y + (size.height - h) / 2,
+        w,
+        h,
+    );
+    draft_panel(f, area, title, input);
+    Some(area)
+}
+
+// The cursor is drawn as a reversed cell because some popup backgrounds hide
+// the terminal's own.
+fn draft_panel(f: &mut Frame, area: Rect, title: &str, input: &LineInput) {
+    f.render_widget(Clear, area);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::new().fg(Color::Cyan))
+        .padding(Padding::new(2, 2, 1, 1))
+        .title(pill(
+            &truncate(title, area.width.saturating_sub(4) as usize),
+            Color::Cyan,
+        ));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    if inner.width == 0 || inner.height < 3 {
+        return;
+    }
+    let room = inner.height as usize - 2;
+    let (mut lines, (row, col)) = super::draft_rows(input, inner.width as usize, room);
+    if input.text.is_empty() {
+        lines = vec![Line::styled(DRAFT_PLACEHOLDER, dim())];
+    }
+    lines.resize(room, Line::default());
+    lines.push(Line::default());
+    lines.push(key_hints(&super::DRAFT_HINTS));
+    f.render_widget(Paragraph::new(lines), inner);
+    let at = (inner.x + col as u16, inner.y + row as u16);
+    if inner.contains(at.into()) {
+        f.buffer_mut()[at].modifier.insert(Modifier::REVERSED);
+    }
 }
 
 fn draw_new_in_project(
@@ -558,7 +655,7 @@ fn draw_picker(
     }
     lines.push(Line::default());
     lines.push(key_hints(&[
-        ("C-j C-k", "select"),
+        ("ctrl-j k", "select"),
         ("tab", "copy"),
         ("enter", "add"),
         ("esc", "cancel"),
@@ -607,7 +704,7 @@ fn draw_group_picker(
     }
     lines.push(Line::default());
     lines.push(key_hints(&[
-        ("C-j C-k", "select"),
+        ("ctrl-j k", "select"),
         ("enter", "move"),
         ("esc", "cancel"),
     ]));

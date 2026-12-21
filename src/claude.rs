@@ -32,18 +32,23 @@ pub fn claude_command(
     id: &Uuid,
     name: &str,
     settings: &Path,
+    prompt: Option<&str>,
 ) -> String {
-    let (flag, target) = match launch {
-        Launch::Fresh => ("--session-id", id.to_string()),
-        Launch::Resume(rid) => ("--resume", rid),
+    let (flag, target, prompt) = match launch {
+        Launch::Fresh => ("--session-id", id.to_string(), prompt),
+        Launch::Resume(rid) => ("--resume", rid, None),
     };
-    format!(
+    let mut cmd = format!(
         "{} {flag} {} --name {} --settings {}",
         quote(program),
         quote(&target),
         quote(name),
         quote(&settings.to_string_lossy())
-    )
+    );
+    if let Some(p) = prompt.filter(|p| !p.trim().is_empty()) {
+        cmd.push_str(&format!(" -- {}", quote(p)));
+    }
+    cmd
 }
 
 pub fn pane_command(
@@ -111,6 +116,7 @@ mod tests {
             &id(),
             "it's $HOME",
             Path::new("/s/claude settings.json"),
+            None,
         );
         assert_eq!(
             cmd,
@@ -128,6 +134,7 @@ mod tests {
             &id(),
             "vet partner",
             Path::new("/s/h.json"),
+            Some("ignored on resume"),
         );
         assert_eq!(
             shlex::split(&cmd).unwrap(),
@@ -153,9 +160,33 @@ mod tests {
             "semi; colon",
             "new\nline",
         ] {
-            let cmd = claude_command("claude", Launch::Fresh, &id(), name, Path::new("/s"));
+            let cmd = claude_command("claude", Launch::Fresh, &id(), name, Path::new("/s"), None);
             assert_eq!(shlex::split(&cmd).unwrap()[4], name);
         }
+    }
+
+    #[test]
+    fn fresh_launch_ends_with_the_prompt_after_a_separator() {
+        let prompt = "- fix the $HOME 'quote'\nsecond line";
+        let cmd = claude_command(
+            "claude",
+            Launch::Fresh,
+            &id(),
+            "n",
+            Path::new("/s"),
+            Some(prompt),
+        );
+        let args = shlex::split(&cmd).unwrap();
+        assert_eq!(args[args.len() - 2..], ["--", prompt]);
+        let blank = claude_command(
+            "claude",
+            Launch::Fresh,
+            &id(),
+            "n",
+            Path::new("/s"),
+            Some(" "),
+        );
+        assert!(!blank.contains(" -- "));
     }
 
     #[test]

@@ -16,7 +16,7 @@ use ratatui::DefaultTerminal;
 use ratatui::layout::Rect;
 use uuid::Uuid;
 
-use crate::app::{App, Effect, Screen, Selection};
+use crate::app::{App, Dialog, Effect, Screen, Selection};
 use crate::lifecycle::{self, Created, Ctx, KillPlan};
 use crate::pr::{self, Forge};
 use crate::state::{Group, Session, State};
@@ -28,6 +28,7 @@ const SCAN_BUDGET: Duration = Duration::from_secs(3);
 const FRAME: Duration = Duration::from_millis(125);
 const GIT_REFRESH: Duration = Duration::from_secs(5);
 const GIT_LOG: usize = 30;
+const TODO_RELOAD: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
@@ -405,6 +406,7 @@ struct Runtime {
     snapshot: Arc<Mutex<Snapshot>>,
     pending: Option<(Uuid, Window)>,
     placeholders: HashSet<Uuid>,
+    todos_seen: Option<std::time::SystemTime>,
     quit: bool,
 }
 
@@ -446,6 +448,76 @@ impl Runtime {
             log::error!("saving state: {e:#}");
             self.app.flash(format!("could not save state: {e:#}"));
         }
+    }
+
+    fn todo_op(&mut self, op: crate::todo::Op) {
+        let added = match &op {
+            crate::todo::Op::Add(t) => Some(t.group.clone()),
+            _ => None,
+        };
+        match crate::todo::update(&self.ctx.paths.todos_file, &op) {
+            Ok(list) => {
+                self.app.todos = list;
+                self.todos_seen = crate::todo::modified(&self.ctx.paths.todos_file);
+                self.app.sync_todo_view();
+                if let Some(g) = added
+                    && self.app.todo_view.as_ref().is_none_or(|v| v.group != g)
+                {
+                    let label = rows::group_label(&g, &self.app.labels());
+                    self.app.flash(format!("todo saved to {label}"));
+                }
+            }
+            Err(e) => {
+                log::error!("updating todos: {e:#}");
+                self.app.flash(format!("could not save the todo: {e:#}"));
+            }
+        }
+    }
+
+    fn reload_todos(&mut self) -> bool {
+        let seen = crate::todo::modified(&self.ctx.paths.todos_file);
+        if seen == self.todos_seen {
+            return false;
+        }
+        self.todos_seen = seen;
+        match crate::todo::load(&self.ctx.paths.todos_file) {
+            Ok(list) => {
+                self.app.todos = list;
+                self.app.sync_todo_view();
+                true
+            }
+            Err(e) => {
+                log::warn!("reloading todos: {e:#}");
+                false
+            }
+        }
+    }
+
+    fn edit_todo(
+        &mut self,
+        terminal: &mut DefaultTerminal,
+        target: crate::app::TodoTarget,
+        text: String,
+    ) -> Result<()> {
+        let dir = self.ctx.paths.todos_file.parent().unwrap_or(&self.ctx.home);
+        let file = crate::todo::draft_path(dir);
+        let edited = std::fs::write(&file, &text)
+            .map_err(anyhow::Error::from)
+            .and_then(|()| suspend(terminal, crate::todo::editor_command(&file)))
+            .and_then(|()| crate::todo::read_draft(&file));
+        let text = match edited {
+            Ok(t) => t,
+            Err(e) => {
+                let _ = std::fs::remove_file(&file);
+                self.app.flash(format!("editor failed: {e:#}"));
+                text
+            }
+        };
+        self.app.dialog = Some(Dialog::Todo {
+            target,
+            input: crate::input::LineInput::new(text),
+        });
+        Ok(())
     }
 
     fn session(&self, id: Uuid) -> Option<Session> {
@@ -493,7 +565,13 @@ impl Runtime {
         self.set_attached(true);
         let result = suspend_then(
             terminal,
-            &mut self.ctx.tmux.attach_command(&name, index, &label),
+            &mut self.ctx.tmux.attach_command(
+                &name,
+                index,
+                &label,
+                self.app.open_todos(&s.group),
+                self.app.palette.map(|p| p.encode()).as_deref(),
+            ),
             true,
         );
         self.set_attached(false);
@@ -545,12 +623,21 @@ impl Runtime {
             Effect::Attach(id) => self.attach(terminal, id, Window::Claude)?,
             Effect::Shell(id) => self.attach(terminal, id, Window::Shell)?,
             Effect::Diff(id) => self.diff(terminal, id)?,
+            Effect::Todo(op) => self.todo_op(op),
+            Effect::TodoEditor(target, text) => self.edit_todo(terminal, target, text)?,
             Effect::Create {
                 group,
                 name,
                 in_place,
+                todo,
             } => {
                 let id = Uuid::new_v4();
+                let prompt = todo.and_then(|t| self.app.todo(t)).map(|t| t.text.clone());
+                if let Some(t) = todo
+                    && prompt.is_some()
+                {
+                    self.todo_op(crate::todo::Op::Start(t, id));
+                }
                 self.app.state.sessions.push(Session {
                     id,
                     name: name.clone(),
@@ -565,13 +652,14 @@ impl Runtime {
                 self.placeholders.insert(id);
                 self.app.selection = Some(Selection::Session(id));
                 spawn(&self.tx, move || {
+                    let prompt = prompt.as_deref();
                     let r = match &group {
-                        Group::Global => lifecycle::create_global_session(&ctx, id, &name),
+                        Group::Global => lifecycle::create_global_session(&ctx, id, &name, prompt),
                         Group::Project(repo) if in_place => {
-                            lifecycle::create_in_place_session(&ctx, id, repo, &name)
+                            lifecycle::create_in_place_session(&ctx, id, repo, &name, prompt)
                         }
                         Group::Project(repo) => {
-                            lifecycle::create_project_session(&ctx, id, repo, &name)
+                            lifecycle::create_project_session(&ctx, id, repo, &name, prompt)
                         }
                     };
                     Msg::Created(id, r.map_err(err))
@@ -760,6 +848,7 @@ impl Runtime {
                     Err(e) => {
                         log::error!("creating session: {e}");
                         self.app.forget(id);
+                        self.todo_op(crate::todo::Op::Abort(id));
                         self.app.flash(e);
                     }
                 }
@@ -792,6 +881,7 @@ impl Runtime {
                             self.app.history.push(killed);
                         }
                         self.app.forget(id);
+                        self.todo_op(crate::todo::Op::Finish(id, crate::format::now()));
                         let _ = std::fs::remove_file(
                             self.ctx.paths.status_dir.join(format!("{id}.json")),
                         );
@@ -917,6 +1007,11 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
     scan_repos(&tx, ctx.home.clone());
     app.palette = query_palette();
     app.history = crate::history::load(&ctx.paths.history_file);
+    let todos_seen = crate::todo::modified(&ctx.paths.todos_file);
+    app.todos = crate::todo::load(&ctx.paths.todos_file).unwrap_or_else(|e| {
+        log::warn!("loading todos: {e:#}");
+        Vec::new()
+    });
     let mut terminal = ratatui::init();
     set_wheel_arrows(false);
     let mut rt = Runtime {
@@ -927,6 +1022,7 @@ pub fn run(ctx: Ctx, state: State, cwd: PathBuf) -> Result<()> {
         snapshot,
         pending: None,
         placeholders: HashSet::new(),
+        todos_seen,
         quit: false,
     };
     let result = event_loop(&mut terminal, &mut rt, &rx);
@@ -941,7 +1037,12 @@ fn event_loop(terminal: &mut DefaultTerminal, rt: &mut Runtime, rx: &Receiver<Ms
     let mut last_frame = Instant::now();
     let mut last_git = Instant::now();
     let mut last_overview: Option<Instant> = None;
+    let mut last_todos = Instant::now();
     while !rt.quit {
+        if last_todos.elapsed() >= TODO_RELOAD {
+            last_todos = Instant::now();
+            dirty |= rt.reload_todos();
+        }
         if rt.app.screen != Screen::Dashboard {
             last_overview = None;
         } else if last_overview.is_none_or(|t| t.elapsed() >= OVERVIEW_REFRESH) {

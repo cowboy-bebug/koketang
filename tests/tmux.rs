@@ -26,7 +26,8 @@ fn setup() -> Guard {
         ),
         conf: dir.path().join("tmux.conf"),
     };
-    tmux.write_conf().unwrap();
+    tmux.write_conf(std::path::Path::new("/bin/koketang"))
+        .unwrap();
     let cwd = dir.path().canonicalize().unwrap();
     Guard {
         tmux,
@@ -64,7 +65,14 @@ fn windows(g: &Guard, name: &str) -> usize {
 fn conf_has_exact_lines() {
     let g = setup();
     let text = std::fs::read_to_string(&g.tmux.conf).unwrap();
-    assert_eq!(text, tmux::TMUX_CONF);
+    assert_eq!(
+        text,
+        tmux::conf(
+            std::path::Path::new("/bin/koketang"),
+            g.tmux.conf.parent().unwrap(),
+            &g.tmux.socket
+        )
+    );
     assert!(text.contains("bind -n C-q detach-client\n"));
     assert!(text.contains("set -g prefix None\n"));
     assert!(text.contains("set -g focus-events on\n"));
@@ -176,7 +184,13 @@ fn attach_command_shape() {
         socket: "s".into(),
         conf: PathBuf::from("/c/tmux.conf"),
     };
-    let cmd = t.attach_command("kkt-aaaa", 1, "vet partner · consultation");
+    let cmd = t.attach_command(
+        "kkt-aaaa",
+        1,
+        "vet partner · consultation",
+        3,
+        Some("fafafa 1e1e1e"),
+    );
     assert_eq!(cmd.get_program(), "tmux");
     let args: Vec<_> = cmd
         .get_args()
@@ -190,6 +204,11 @@ fn attach_command_shape() {
             "-f",
             "/c/tmux.conf",
             "set-option",
+            "-g",
+            "@kkt_palette",
+            "fafafa 1e1e1e",
+            ";",
+            "set-option",
             "-w",
             "-t",
             "=kkt-aaaa:0",
@@ -201,6 +220,12 @@ fn attach_command_shape() {
             "=kkt-aaaa:",
             "@kkt_label",
             "vet partner · consultation",
+            ";",
+            "set-option",
+            "-t",
+            "=kkt-aaaa:",
+            "@kkt_todos",
+            "3",
             ";",
             "select-window",
             "-t",

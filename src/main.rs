@@ -128,11 +128,12 @@ fn start() -> Result<ExitCode> {
         socket: tmux::socket_name(paths::var("SOCKET")),
         conf: paths.tmux_conf.clone(),
     };
-    tmux.write_conf()?;
+    let exe = std::env::current_exe()?;
+    tmux.write_conf(&exe)?;
     if let Err(e) = tmux.reload_conf() {
         log::warn!("reloading tmux.conf: {e:#}");
     }
-    write_hook_settings(&paths.claude_settings, &std::env::current_exe()?)?;
+    write_hook_settings(&paths.claude_settings, &exe)?;
 
     let live = tmux.live_sessions()?;
     if lifecycle::reconcile(&mut state, &live, &Default::default()) {
@@ -155,6 +156,18 @@ fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
         Some("hook") => hook(),
         Some("statusline") => statusline(),
+        Some("todo") => {
+            let mut args = std::env::args_os().skip(2);
+            let state = args.next().map(PathBuf::from);
+            let socket = args.next().map(|s| s.to_string_lossy().into_owned());
+            return match koketang::capture::run(state, socket) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("koketang: {e:#}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         _ => {}
     }
     match start() {

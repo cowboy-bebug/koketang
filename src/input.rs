@@ -56,6 +56,47 @@ impl LineInput {
         (shown, w(&chars[start..self.cursor]))
     }
 
+    pub fn insert(&mut self, c: char) {
+        let b = self.byte(self.cursor);
+        self.text.insert(b, c);
+        self.cursor += 1;
+    }
+
+    pub fn wrapped(&self, width: usize) -> (Vec<String>, (usize, usize)) {
+        let width = width.max(1);
+        let mut rows = vec![String::new()];
+        let mut used = 0;
+        let mut at = (0, 0);
+        for (i, c) in self.text.chars().enumerate() {
+            if i == self.cursor {
+                at = (rows.len() - 1, used);
+            }
+            if c == '\n' {
+                rows.push(String::new());
+                used = 0;
+                continue;
+            }
+            let cw = c.width().unwrap_or(0);
+            if used + cw > width {
+                rows.push(String::new());
+                used = 0;
+                if i == self.cursor {
+                    at = (rows.len() - 1, 0);
+                }
+            }
+            rows.last_mut().unwrap().push(c);
+            used += cw;
+        }
+        if self.cursor >= self.len() {
+            if used >= width {
+                rows.push(String::new());
+                used = 0;
+            }
+            at = (rows.len() - 1, used);
+        }
+        (rows, at)
+    }
+
     pub fn handle(&mut self, key: KeyEvent) -> bool {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
@@ -74,11 +115,7 @@ impl LineInput {
             KeyCode::Char('a') if ctrl => self.cursor = 0,
             KeyCode::Char('e') if ctrl => self.cursor = self.len(),
             KeyCode::Char(_) if ctrl => return false,
-            KeyCode::Char(c) => {
-                let b = self.byte(self.cursor);
-                self.text.insert(b, c);
-                self.cursor += 1;
-            }
+            KeyCode::Char(c) => self.insert(c),
             KeyCode::Backspace if self.cursor > 0 => {
                 self.remove_range(self.cursor - 1, self.cursor)
             }
@@ -273,5 +310,32 @@ mod tests {
         let (d, _root) = tree();
         assert_eq!(complete_path("~/alph", d.path()), "~/alpha/");
         assert_eq!(complete_path("~", d.path()), "~/");
+    }
+
+    #[test]
+    fn wrapped_splits_on_newlines_and_width_and_tracks_the_cursor() {
+        let mut i = LineInput::new("ab\ncdefg");
+        assert_eq!(
+            i.wrapped(3),
+            (vec!["ab".into(), "cde".into(), "fg".into()], (2, 2))
+        );
+        i.cursor = 2;
+        assert_eq!(i.wrapped(3).1, (0, 2));
+        i.cursor = 6;
+        assert_eq!(i.wrapped(3).1, (2, 0));
+        let full = LineInput::new("abc");
+        assert_eq!(full.wrapped(3), (vec!["abc".into(), String::new()], (1, 0)));
+        assert_eq!(
+            LineInput::default().wrapped(3),
+            (vec![String::new()], (0, 0))
+        );
+    }
+
+    #[test]
+    fn insert_puts_a_newline_at_the_cursor() {
+        let mut i = LineInput::new("ab");
+        i.cursor = 1;
+        i.insert('\n');
+        assert_eq!((i.text.as_str(), i.cursor), ("a\nb", 2));
     }
 }

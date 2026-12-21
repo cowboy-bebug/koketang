@@ -3,6 +3,7 @@ mod header;
 mod history;
 mod home;
 mod overlay;
+pub use overlay::draft_dialog;
 mod overview;
 
 use std::collections::HashMap;
@@ -110,6 +111,8 @@ pub fn backdrop_tone(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Color {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
+    pub bg: (u8, u8, u8),
+    pub fg: (u8, u8, u8),
     pub popup: Color,
     pub shadow: Color,
     pub backdrop: Color,
@@ -118,10 +121,28 @@ pub struct Palette {
 impl Palette {
     pub fn new(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Palette {
         Palette {
+            bg,
+            fg,
             popup: popup_tint(bg, fg),
             shadow: shadow_tone(bg, fg),
             backdrop: backdrop_tone(bg, fg),
         }
+    }
+}
+
+impl Palette {
+    pub fn encode(&self) -> String {
+        let hex = |(r, g, b): (u8, u8, u8)| format!("{r:02x}{g:02x}{b:02x}");
+        format!("{} {}", hex(self.bg), hex(self.fg))
+    }
+
+    pub fn decode(s: &str) -> Option<Palette> {
+        let rgb = |h: &str| {
+            let n = u32::from_str_radix(h, 16).ok().filter(|_| h.len() == 6)?;
+            Some(((n >> 16) as u8, (n >> 8) as u8, n as u8))
+        };
+        let (bg, fg) = s.trim().split_once(' ')?;
+        Some(Palette::new(rgb(bg)?, rgb(fg)?))
     }
 }
 
@@ -443,6 +464,29 @@ pub fn key_hints(pairs: &[(&str, &str)]) -> Line<'static> {
     Line::from(spans)
 }
 
+pub const DRAFT_HINTS: [(&str, &str); 4] = [
+    ("enter", "save"),
+    ("ctrl-j", "newline"),
+    ("ctrl-g", "editor"),
+    ("esc", "cancel"),
+];
+
+pub fn draft_rows(
+    input: &crate::input::LineInput,
+    width: usize,
+    max: usize,
+) -> (Vec<Line<'static>>, (usize, usize)) {
+    let (rows, (row, col)) = input.wrapped(width);
+    let skip = (row + 1).saturating_sub(max);
+    let lines = rows
+        .into_iter()
+        .skip(skip)
+        .take(max)
+        .map(Line::raw)
+        .collect();
+    (lines, (row - skip, col))
+}
+
 fn footer(f: &mut Frame, app: &App, area: Rect) {
     use crate::keys::{Action, label};
     let [new, rename, filter, help, kill] = [
@@ -457,7 +501,7 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
         Line::from(vec![
             Span::styled(format!("  {filter}"), key()),
             Span::raw(format!("{}   ", app.filter_text())),
-            Span::styled("C-j C-k", key()),
+            Span::styled("ctrl-j k", key()),
             Span::raw(" move  "),
             Span::styled("·", dim()),
             Span::raw("  "),
@@ -485,6 +529,15 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
             ("enter", "sort"),
             ("j", "rows"),
             ("k", "up"),
+        ])
+    } else if app.todo_view.is_some() {
+        key_hints(&[
+            ("enter", "start or attach"),
+            ("e", "edit"),
+            ("d", "done"),
+            ("x", "delete"),
+            ("alt-n", "add"),
+            ("q", "back"),
         ])
     } else if app.git.is_some() {
         key_hints(&[

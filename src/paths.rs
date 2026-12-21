@@ -20,6 +20,7 @@ pub struct Paths {
     pub global_dir: PathBuf,
     pub worktrees_dir: PathBuf,
     pub history_file: PathBuf,
+    pub todos_file: PathBuf,
 }
 
 impl Paths {
@@ -51,6 +52,7 @@ impl Paths {
             global_dir: data.join("global"),
             worktrees_dir: data.join("worktrees"),
             history_file: state.join("history.jsonl"),
+            todos_file: state.join("todos.json"),
         }
     }
 

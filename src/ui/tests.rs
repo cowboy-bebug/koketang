@@ -412,6 +412,7 @@ fn dialogs_render() {
         group: proj("/r/consultation"),
         input: LineInput::new("new idea"),
         in_place: false,
+        todo: None,
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("new session in consultation"), "{s}");
@@ -422,6 +423,7 @@ fn dialogs_render() {
         group: proj("/r/consultation"),
         input: LineInput::new("new idea"),
         in_place: true,
+        todo: None,
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("Works directly in the project folder."), "{s}");
@@ -437,6 +439,7 @@ fn in_place_popup_warns_about_sessions_sharing_the_folder() {
             group: proj("/r/consultation"),
             input: LineInput::new("new idea"),
             in_place,
+            todo: None,
         })
     };
     for i in [3, 4] {
@@ -572,6 +575,7 @@ fn popup_titles_are_pills_like_the_tabs() {
         group: Group::Global,
         input: LineInput::new("x"),
         in_place: false,
+        todo: None,
     });
     let s = screen(&render(&app, 120, 30));
     assert!(s.contains("┌ new global session ──"), "{s}");
@@ -1121,6 +1125,7 @@ fn tiny_terminal_does_not_panic() {
             group: Group::Global,
             input: LineInput::new("蟹🦀"),
             in_place: false,
+            todo: None,
         }),
         Some(Dialog::ConfirmKill {
             id,
@@ -2016,7 +2021,7 @@ fn filter_line_hints_ctrl_j_and_k() {
     app.filter_editing = true;
     let lines = render(&app, 120, 30);
     assert!(lines[29].contains("/vet"), "{}", lines[29]);
-    assert!(lines[29].contains("C-j C-k move"), "{}", lines[29]);
+    assert!(lines[29].contains("ctrl-j k move"), "{}", lines[29]);
 }
 
 #[test]
@@ -2575,4 +2580,94 @@ fn grouped_projects_are_indented_under_their_group() {
     let s = screen(&render(&app, 120, 40));
     assert!(s.contains("▸ work/  1 project"), "{s}");
     assert!(!s.contains("wording followup"), "{s}");
+}
+
+#[test]
+fn todos_show_as_a_badge_and_in_the_right_pane() {
+    let mut app = fixture();
+    let c = Group::Project(PathBuf::from("/r/consultation"));
+    app.todos = vec![
+        crate::todo::Todo::new(
+            "retry the poller\nit races kill-server",
+            c.clone(),
+            Some("vet partner".into()),
+            0,
+        ),
+        crate::todo::Todo::new("dim the picker", c, None, 0),
+    ];
+    let s = screen(&render(&app, 140, 40));
+    assert!(s.contains("consultation") && s.contains("✎ 2"), "{s}");
+    app.on_key(crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Char('t'),
+        crossterm::event::KeyModifiers::NONE,
+    ));
+    let s = screen(&render(&app, 140, 40));
+    for needle in [
+        "todos",
+        "Open (2)",
+        "□ retry the poller",
+        "□ dim the picker",
+        "it races kill-server",
+        "from vet partner",
+        "enter start or attach",
+    ] {
+        assert!(s.contains(needle), "{needle}\n{s}");
+    }
+}
+
+#[test]
+fn todo_view_takes_the_body_when_there_is_no_preview() {
+    let mut app = fixture();
+    app.todos = vec![crate::todo::Todo::new(
+        "dim the picker",
+        Group::Project(PathBuf::from("/r/consultation")),
+        None,
+        0,
+    )];
+    app.on_key(crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Char('t'),
+        crossterm::event::KeyModifiers::NONE,
+    ));
+    let s = screen(&render(&app, 80, 30));
+    assert!(s.contains("□ dim the picker"), "{s}");
+}
+
+#[test]
+fn todo_dialog_shows_every_line_and_the_draft_keys() {
+    let mut app = fixture();
+    app.dialog = Some(Dialog::Todo {
+        target: crate::app::TodoTarget::New {
+            group: Group::Project(PathBuf::from("/r/consultation")),
+        },
+        input: LineInput::new("first line\nsecond line"),
+    });
+    let s = screen(&render(&app, 120, 30));
+    for needle in [
+        "new todo",
+        "first line",
+        "second line",
+        "ctrl-j newline",
+        "ctrl-g editor",
+        "esc cancel",
+    ] {
+        assert!(s.contains(needle), "{needle}\n{s}");
+    }
+    app.dialog = Some(Dialog::Todo {
+        target: crate::app::TodoTarget::Edit(Uuid::new_v4()),
+        input: LineInput::default(),
+    });
+    let s = screen(&render(&app, 120, 30));
+    assert!(
+        s.contains("edit todo") && s.contains("what did you notice?"),
+        "{s}"
+    );
+}
+
+#[test]
+fn palette_round_trips_through_a_tmux_option() {
+    let p = crate::ui::Palette::new((250, 250, 250), (30, 30, 30));
+    assert_eq!(p.encode(), "fafafa 1e1e1e");
+    assert_eq!(crate::ui::Palette::decode("fafafa 1e1e1e\n"), Some(p));
+    assert_eq!(crate::ui::Palette::decode(""), None);
+    assert_eq!(crate::ui::Palette::decode("fafafa 1e1e"), None);
 }

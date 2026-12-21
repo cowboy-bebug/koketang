@@ -8,8 +8,9 @@ pub const TMUX_CONF: &str = "set -g status on
 set -g status-position bottom
 set -g status-style \"bg=yellow,fg=black\"
 set -g status-left-length 120
-set -g status-left \" koketang │ #[bold]#{@kkt_label}#[nobold]#{?#{==:#{window_index},1}, · shell,} \"
-set -g status-right \"shift-↑ scroll · ctrl-q detach \"
+set -g status-right-length 60
+set -g status-left \" koketang │ #[bold]#{@kkt_label}#[nobold]#{?#{==:#{window_index},1}, · shell,}#{?#{@kkt_todos}, · ✎ #{@kkt_todos},} \"
+set -g status-right \"shift-↑ scroll · alt-n todo · ctrl-q detach \"
 set -g window-status-format \"\"
 set -g window-status-current-format \"\"
 set -g prefix None
@@ -62,8 +63,9 @@ impl Tmux {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
-    pub fn write_conf(&self) -> Result<()> {
-        std::fs::write(&self.conf, TMUX_CONF)
+    pub fn write_conf(&self, exe: &Path) -> Result<()> {
+        let state = self.conf.parent().unwrap_or(Path::new("."));
+        std::fs::write(&self.conf, conf(exe, state, &self.socket))
             .with_context(|| format!("writing {}", self.conf.display()))
     }
 
@@ -190,8 +192,18 @@ impl Tmux {
         Ok(())
     }
 
-    pub fn attach_command(&self, name: &str, window: u8, label: &str) -> Command {
+    pub fn attach_command(
+        &self,
+        name: &str,
+        window: u8,
+        label: &str,
+        todos: usize,
+        palette: Option<&str>,
+    ) -> Command {
         let mut c = self.command();
+        if let Some(p) = palette {
+            c.args(["set-option", "-g", "@kkt_palette", p, ";"]);
+        }
         c.args([
             "set-option",
             "-w",
@@ -209,10 +221,33 @@ impl Tmux {
             label,
             ";",
         ]);
+        c.args([
+            "set-option",
+            "-t",
+            &format!("={name}:"),
+            "@kkt_todos",
+            &todos.to_string(),
+            ";",
+        ]);
         c.args(["select-window", "-t", &format!("={name}:{window}"), ";"]);
         c.args(["attach-session", "-t", &format!("={name}")]);
         c
     }
+}
+
+// The popup runs through the user's shell, whose startup files can point XDG
+// at another state dir, and a server started under an older socket name hands
+// its children a stale TMUX, so the capture command is told both.
+// display-popup takes no formats for its size, so run-shell -C expands them
+// first. The popup then covers the window exactly and repaints what it hides.
+pub fn conf(exe: &Path, state: &Path, socket: &str) -> String {
+    let arg = |s: &str| s.replace(['"', '\'', '\\', '$', '`', '#'], "");
+    format!(
+        "{TMUX_CONF}bind -n M-n run-shell -C \"display-popup -EE -B -x 0 -y #{{window_height}} -w #{{window_width}} -h #{{window_height}} -s bg=terminal,fg=terminal '\\\"{}\\\" todo \\\"{}\\\" \\\"{}\\\"'\"\n",
+        arg(&exe.to_string_lossy()),
+        arg(&state.to_string_lossy()),
+        arg(socket)
+    )
 }
 
 pub fn socket_name(env: Option<String>) -> String {
@@ -228,6 +263,20 @@ pub fn means_no_server(stderr: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conf_binds_alt_n_to_the_capture_popup() {
+        let text = conf(
+            Path::new("/opt/my bin/koketang"),
+            Path::new("/s/koketang"),
+            "kkt",
+        );
+        assert!(text.starts_with(TMUX_CONF));
+        assert!(text.ends_with(
+            "bind -n M-n run-shell -C \"display-popup -EE -B -x 0 -y #{window_height} -w #{window_width} -h #{window_height} -s bg=terminal,fg=terminal '\\\"/opt/my bin/koketang\\\" todo \\\"/s/koketang\\\" \\\"kkt\\\"'\"\n"
+        ));
+        assert!(text.contains("alt-n todo"));
+    }
 
     #[test]
     fn socket_name_defaults_and_overrides() {

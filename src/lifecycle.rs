@@ -32,7 +32,13 @@ pub struct KillPlan {
     pub warnings: Vec<String>,
 }
 
-pub fn create_project_session(ctx: &Ctx, id: Uuid, repo: &Path, name: &str) -> Result<Created> {
+pub fn create_project_session(
+    ctx: &Ctx,
+    id: Uuid,
+    repo: &Path,
+    name: &str,
+    prompt: Option<&str>,
+) -> Result<Created> {
     let settings = ctx.config.settings_for(repo, &ctx.home);
     let base = git::resolve_base(repo, settings.base.as_deref())?;
     let branch = slug::branch_name(&settings.branch_prefix, name, |b| {
@@ -74,7 +80,7 @@ pub fn create_project_session(ctx: &Ctx, id: Uuid, repo: &Path, name: &str) -> R
         created_at: format::now(),
         paused: false,
     };
-    if let Err(e) = launch(ctx, &session, settings.setup.as_deref()) {
+    if let Err(e) = launch(ctx, &session, settings.setup.as_deref(), prompt) {
         let _ = git::worktree_remove(repo, &worktree);
         let _ = git::delete_branch(repo, &branch);
         return Err(e);
@@ -82,7 +88,13 @@ pub fn create_project_session(ctx: &Ctx, id: Uuid, repo: &Path, name: &str) -> R
     Ok(Created { session, warnings })
 }
 
-pub fn create_in_place_session(ctx: &Ctx, id: Uuid, repo: &Path, name: &str) -> Result<Created> {
+pub fn create_in_place_session(
+    ctx: &Ctx,
+    id: Uuid,
+    repo: &Path,
+    name: &str,
+    prompt: Option<&str>,
+) -> Result<Created> {
     let settings = ctx.config.settings_for(repo, &ctx.home);
     let base = git::resolve_base(repo, settings.base.as_deref())?;
     let session = Session {
@@ -95,14 +107,19 @@ pub fn create_in_place_session(ctx: &Ctx, id: Uuid, repo: &Path, name: &str) -> 
         created_at: format::now(),
         paused: false,
     };
-    launch(ctx, &session, None)?;
+    launch(ctx, &session, None, prompt)?;
     Ok(Created {
         session,
         warnings: base.warning.into_iter().collect(),
     })
 }
 
-pub fn create_global_session(ctx: &Ctx, id: Uuid, name: &str) -> Result<Created> {
+pub fn create_global_session(
+    ctx: &Ctx,
+    id: Uuid,
+    name: &str,
+    prompt: Option<&str>,
+) -> Result<Created> {
     std::fs::create_dir_all(&ctx.paths.global_dir)?;
     let session = Session {
         id,
@@ -114,7 +131,7 @@ pub fn create_global_session(ctx: &Ctx, id: Uuid, name: &str) -> Result<Created>
         created_at: format::now(),
         paused: false,
     };
-    launch(ctx, &session, None)?;
+    launch(ctx, &session, None, prompt)?;
     Ok(Created {
         session,
         warnings: Vec::new(),
@@ -127,7 +144,7 @@ fn session_dir(ctx: &Ctx, s: &Session) -> PathBuf {
         .unwrap_or_else(|| ctx.paths.global_dir.clone())
 }
 
-fn launch(ctx: &Ctx, s: &Session, setup: Option<&str>) -> Result<()> {
+fn launch(ctx: &Ctx, s: &Session, setup: Option<&str>, prompt: Option<&str>) -> Result<()> {
     let cwd = session_dir(ctx, s);
     if !cwd.is_dir() {
         bail!("{} is missing", cwd.display());
@@ -139,6 +156,7 @@ fn launch(ctx: &Ctx, s: &Session, setup: Option<&str>) -> Result<()> {
         &s.id,
         &s.name,
         &ctx.paths.claude_settings,
+        prompt,
     );
     ctx.tmux.new_session(
         &s.tmux_name(),
@@ -154,12 +172,12 @@ fn launch(ctx: &Ctx, s: &Session, setup: Option<&str>) -> Result<()> {
 }
 
 pub fn start(ctx: &Ctx, s: &Session) -> Result<()> {
-    launch(ctx, s, None)
+    launch(ctx, s, None, None)
 }
 
 pub fn restart(ctx: &Ctx, s: &Session) -> Result<()> {
     let _ = ctx.tmux.kill_session(&s.tmux_name());
-    launch(ctx, s, None)
+    launch(ctx, s, None, None)
 }
 
 pub fn pause(ctx: &Ctx, s: &Session) -> Result<()> {
