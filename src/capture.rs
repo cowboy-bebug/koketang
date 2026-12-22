@@ -154,7 +154,7 @@ fn palette(socket: Option<&str>) -> Option<ui::Palette> {
         .output()
         .ok()?;
     let p = ui::Palette::decode(&String::from_utf8_lossy(&out.stdout))?;
-    ui::set_dim(p.bg, p.fg);
+    ui::set_tones(p.bg, p.fg);
     Some(p)
 }
 

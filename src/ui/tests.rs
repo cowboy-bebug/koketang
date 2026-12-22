@@ -1562,7 +1562,10 @@ fn short_terminal_keeps_a_one_line_top() {
 fn crab_is_red() {
     use ratatui::style::Color;
     let claw = style_of(&fixture(), 160, 30, "▄▀▀▄          ▄▀▀▄");
-    assert_eq!((claw.fg, claw.bg), (Some(Color::Red), Some(Color::Reset)));
+    assert_eq!(
+        (claw.fg, claw.bg),
+        (Some(header::CRAB_RED), Some(Color::Reset))
+    );
     let rim = style_of(&fixture(), 160, 30, "▀████████████████▀");
     assert_eq!(rim.fg, Some(Color::DarkGray));
 }
@@ -1828,7 +1831,7 @@ fn red_cells(app: &App, w: u16) -> usize {
         .flat_map(|y| (0..w).map(move |x| (x, y)))
         .filter(|&(x, y)| {
             let c = &buf[(x, y)];
-            c.fg == ratatui::style::Color::Red || c.bg == ratatui::style::Color::Red
+            c.fg == header::CRAB_RED || c.bg == header::CRAB_RED
         })
         .count()
 }
@@ -2677,4 +2680,18 @@ fn palette_round_trips_through_a_tmux_option() {
     assert_eq!(crate::ui::Palette::decode("fafafa 1e1e1e\n"), Some(p));
     assert_eq!(crate::ui::Palette::decode(""), None);
     assert_eq!(crate::ui::Palette::decode("fafafa 1e1e"), None);
+}
+
+#[test]
+fn the_pot_lightens_on_dark_backgrounds_and_follows_the_theme_when_unknown() {
+    let rgb = Color::Rgb;
+    assert_eq!(
+        header::pot(Some(true)),
+        (rgb(0x5c, 0x5c, 0x5c), rgb(0x3d, 0x3d, 0x3d))
+    );
+    assert_eq!(
+        header::pot(Some(false)),
+        (rgb(0x8a, 0x8a, 0x8a), rgb(0x4c, 0x4c, 0x4c))
+    );
+    assert_eq!(header::pot(None), (Color::DarkGray, Color::DarkGray));
 }

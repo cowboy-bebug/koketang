@@ -29,7 +29,7 @@ const CRAB: [&str; 4] = [
 ];
 const SNAP: &str = ".RR............RR.";
 const POT: [&str; 4] = [
-    "PPPPPPPPPPPPPPPPPP",
+    "LLLLLLLLLLLLLLLLLL",
     ".PPPPPPPPPPPPPPPP.",
     "..PPPPPPPPPPPPPP..",
     "...PPPPPPPPPPPP...",
@@ -38,11 +38,26 @@ const ICON_W: u16 = POT[0].len() as u16;
 const RISE: [usize; INTRO_FRAMES as usize] = [4, 4, 3, 3, 2, 2, 1, 0, 0, 0];
 const BUBBLE_COLS: [usize; 2] = [4, 13];
 
+// The mascot keeps its own colours so it looks the same on every theme; only
+// the pot shifts so it stays visible on dark backgrounds.
+pub(super) const CRAB_RED: Color = Color::Rgb(0xd6, 0x5a, 0x4f);
+const EYES: Color = Color::Rgb(0x1a, 0x1a, 0x1a);
+
+/// The pot's (rim, body) colours.
+pub(super) fn pot(light: Option<bool>) -> (Color, Color) {
+    match light {
+        Some(true) => (Color::Rgb(0x5c, 0x5c, 0x5c), Color::Rgb(0x3d, 0x3d, 0x3d)),
+        Some(false) => (Color::Rgb(0x8a, 0x8a, 0x8a), Color::Rgb(0x4c, 0x4c, 0x4c)),
+        None => (Color::DarkGray, Color::DarkGray),
+    }
+}
+
 fn pixel(c: u8) -> Option<Color> {
     match c {
-        b'R' => Some(Color::Red),
-        b'K' => Some(Color::Black),
-        b'P' => Some(Color::DarkGray),
+        b'R' => Some(CRAB_RED),
+        b'K' => Some(EYES),
+        b'L' => Some(pot(super::light_background()).0),
+        b'P' => Some(pot(super::light_background()).1),
         b'O' => Some(Color::Reset),
         _ => None,
     }

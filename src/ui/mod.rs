@@ -33,6 +33,7 @@ pub const FLASH_SECS: i64 = 5;
 pub const WAITING: Color = Color::Yellow;
 
 static DIM: OnceLock<Color> = OnceLock::new();
+static LIGHT: OnceLock<bool> = OnceLock::new();
 
 pub fn dim() -> Style {
     Style::new().fg(*DIM.get().unwrap_or(&Color::DarkGray))
@@ -146,17 +147,25 @@ impl Palette {
     }
 }
 
+fn is_light(bg: (u8, u8, u8)) -> bool {
+    u16::from(bg.0) + u16::from(bg.1) + u16::from(bg.2) > 3 * 128
+}
+
+pub fn light_background() -> Option<bool> {
+    LIGHT.get().copied()
+}
+
 pub fn shadow_tone(bg: (u8, u8, u8), fg: (u8, u8, u8)) -> Color {
-    let light = u16::from(bg.0) + u16::from(bg.1) + u16::from(bg.2) > 3 * 128;
-    if light {
+    if is_light(bg) {
         blend(bg, fg, SHADOW_ON_LIGHT)
     } else {
         blend(bg, (0, 0, 0), SHADOW_ON_DARK)
     }
 }
 
-pub fn set_dim(bg: (u8, u8, u8), fg: (u8, u8, u8)) {
+pub fn set_tones(bg: (u8, u8, u8), fg: (u8, u8, u8)) {
     let _ = DIM.set(dim_tone(bg, fg));
+    let _ = LIGHT.set(is_light(bg));
 }
 
 pub fn pr() -> Style {

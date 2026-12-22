@@ -357,7 +357,7 @@ fn query_palette() -> Option<ui::Palette> {
         palette.background.scale_to_8bit(),
         palette.foreground.scale_to_8bit(),
     );
-    ui::set_dim(bg, fg);
+    ui::set_tones(bg, fg);
     Some(ui::Palette::new(bg, fg))
 }
 
