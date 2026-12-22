@@ -13,7 +13,7 @@ use super::{
     dim, heading, in_place, key, list_width, model, name, pad, pad_left, panel, pr, session_glyph,
     subject, tab_spans, title, titled,
 };
-use crate::app::{App, Selection, TodoRow};
+use crate::app::{App, Selection, TodoRow, TodoView};
 use crate::cost;
 use crate::format::{ago, now, truncate};
 use crate::git::GitStatus;
@@ -384,44 +384,12 @@ fn title_line(parts: Vec<Vec<Span<'static>>>) -> Line<'static> {
     Line::from(spans)
 }
 
-fn draw_heading_preview(f: &mut Frame, app: &App, group: &Group, content: Rect) {
-    let n = app.state.sessions_in(group).count();
-    let count = if n == 1 {
-        "1 session".to_string()
-    } else {
-        format!("{n} sessions")
-    };
-    let toggle = if app.collapsed.contains(group) {
-        ("l", "expand")
-    } else {
-        ("h", "collapse")
-    };
-    let mut hints = vec![("tab", "todos"), toggle, ("n", "new session")];
-    if matches!(group, Group::Project(_)) {
-        hints.push(("alt-j k", "move"));
-    }
-    let mut keys = Vec::new();
-    for (i, (k, d)) in hints.into_iter().enumerate() {
-        if i > 0 {
-            keys.push(Span::styled("  ·  ", dim()));
-        }
-        keys.push(Span::styled(k, key()));
-        keys.push(Span::raw(format!(" {d}")));
-    }
-    let lines = vec![
-        Line::styled(count, dim()),
-        Line::default(),
-        Line::from(keys),
-    ];
-    f.render_widget(Paragraph::new(lines), content);
-}
-
 fn draw_group_preview(f: &mut Frame, app: &App, name: &str, content: Rect) {
     let (projects, sessions) = group_counts(app, name);
     let toggle = if app.folded_groups.contains(name) {
-        ("l", "expand")
+        ("tab", "expand")
     } else {
-        ("h", "collapse")
+        ("tab", "collapse")
     };
     let hints = [
         toggle,
@@ -460,16 +428,7 @@ fn draw_preview(
     content: Rect,
 ) {
     if let Some(view) = &app.todo_view {
-        let mut spans = tab_spans(
-            &[Tab::new("preview", false), Tab::new("todos", true)],
-            false,
-        );
-        spans.extend(subject(Span::styled(
-            rows::group_label(&view.group, labels),
-            title(),
-        )));
-        f.render_widget(panel(Line::from(spans)), outer);
-        draw_todos(f, app, content);
+        draw_todos_panel(f, app, labels, view, true, outer, content);
         return;
     }
     if let Some(Selection::ProjectGroup(name)) = &app.selection {
@@ -479,13 +438,8 @@ fn draw_preview(
         return;
     }
     if let Some(Selection::Heading(g)) = &app.selection {
-        let mut spans = tab_spans(
-            &[Tab::new("preview", true), Tab::new("todos", false)],
-            false,
-        );
-        spans.extend(subject(Span::styled(rows::group_label(g, labels), title())));
-        f.render_widget(panel(Line::from(spans)), outer);
-        draw_heading_preview(f, app, g, content);
+        let view = TodoView::new(g.clone());
+        draw_todos_panel(f, app, labels, &view, false, outer, content);
         return;
     }
     let Some(s) = app.selected_session() else {
@@ -659,12 +613,8 @@ fn draw_git(f: &mut Frame, app: &App, content: Rect) {
     f.render_widget(Paragraph::new(text).scroll((view.scroll, 0)), detail);
 }
 
-fn todo_row(app: &App, row: &TodoRow, width: usize) -> Line<'static> {
-    let folded = |stage| {
-        app.todo_view
-            .as_ref()
-            .is_some_and(|v| v.folded.contains(&stage))
-    };
+fn todo_row(app: &App, view: &TodoView, row: &TodoRow, width: usize) -> Line<'static> {
+    let folded = |stage| view.folded.contains(&stage);
     match row {
         TodoRow::Heading(stage, n) => {
             let chevron = if folded(*stage) { '▸' } else { '▾' };
@@ -682,17 +632,8 @@ fn todo_row(app: &App, row: &TodoRow, width: usize) -> Line<'static> {
                     None => ("·".to_string(), dim()),
                 },
             };
-            let right = match t.stage {
-                Stage::Started => t
-                    .session
-                    .and_then(|id| app.state.session(id))
-                    .map(|s| format!("→ {}", s.name))
-                    .unwrap_or_else(|| "→ gone".into()),
-                Stage::Done => ago(now() - t.done_at.unwrap_or(t.created_at)),
-                Stage::Open => ago(now() - t.created_at),
-            };
-            let right = truncate(&right, width / 3);
-            let room = width.saturating_sub(4 + 1 + UnicodeWidthStr::width(right.as_str()));
+            let right = todo_right(app, t, width);
+            let room = todo_title_room(&right, width);
             let text_style = if t.stage == Stage::Done {
                 dim()
             } else {
@@ -710,12 +651,34 @@ fn todo_row(app: &App, row: &TodoRow, width: usize) -> Line<'static> {
     }
 }
 
+fn todo_right(app: &App, t: &crate::todo::Todo, width: usize) -> String {
+    let right = match t.stage {
+        Stage::Started => t
+            .session
+            .and_then(|id| app.state.session(id))
+            .map(|s| format!("→ {}", s.name))
+            .unwrap_or_else(|| "→ gone".into()),
+        Stage::Done => ago(now() - t.done_at.unwrap_or(t.created_at)),
+        Stage::Open => ago(now() - t.created_at),
+    };
+    truncate(&right, width / 3)
+}
+
+fn todo_title_room(right: &str, width: usize) -> usize {
+    width.saturating_sub(4 + 1 + UnicodeWidthStr::width(right))
+}
+
 fn todo_detail(app: &App, t: &crate::todo::Todo, width: usize) -> Vec<Line<'static>> {
-    let mut lines: Vec<Line> = wrap(t.title(), width)
-        .into_iter()
-        .map(|l| Line::styled(l, heading()))
-        .collect();
     let body = t.body();
+    let room = todo_title_room(&todo_right(app, t, width), width);
+    let mut lines: Vec<Line> = Vec::new();
+    if !body.is_empty() || UnicodeWidthStr::width(t.title()) > room {
+        lines.extend(
+            wrap(t.title(), width)
+                .into_iter()
+                .map(|l| Line::styled(l, heading())),
+        );
+    }
     if !body.is_empty() {
         lines.push(Line::default());
         for para in body.lines() {
@@ -730,7 +693,9 @@ fn todo_detail(app: &App, t: &crate::todo::Todo, width: usize) -> Vec<Line<'stat
             }
         }
     }
-    lines.push(Line::default());
+    if !lines.is_empty() {
+        lines.push(Line::default());
+    }
     let mut captured = vec![Span::raw(ago(now() - t.created_at))];
     if let Some(from) = &t.from {
         captured.push(Span::styled(" from ", dim()));
@@ -746,11 +711,26 @@ fn todo_detail(app: &App, t: &crate::todo::Todo, width: usize) -> Vec<Line<'stat
     lines
 }
 
-fn draw_todos(f: &mut Frame, app: &App, content: Rect) {
-    let Some(view) = &app.todo_view else {
-        return;
-    };
-    let rows = app.todo_rows();
+fn draw_todos_panel(
+    f: &mut Frame,
+    app: &App,
+    labels: &HashMap<PathBuf, String>,
+    view: &TodoView,
+    focused: bool,
+    outer: Rect,
+    content: Rect,
+) {
+    let mut spans = tab_spans(&[Tab::new("todos", focused)], false);
+    spans.extend(subject(Span::styled(
+        rows::group_label(&view.group, labels),
+        title(),
+    )));
+    f.render_widget(panel(Line::from(spans)), outer);
+    draw_todos(f, app, view, focused, content);
+}
+
+fn draw_todos(f: &mut Frame, app: &App, view: &TodoView, focused: bool, content: Rect) {
+    let rows = app.todo_rows_for(view);
     if rows.is_empty() {
         let lines = vec![
             Line::styled("no todos yet", dim()),
@@ -764,6 +744,15 @@ fn draw_todos(f: &mut Frame, app: &App, content: Rect) {
         return;
     }
     let width = content.width as usize;
+    if !focused {
+        let lines: Vec<Line> = rows
+            .iter()
+            .take(content.height as usize)
+            .map(|r| todo_row(app, view, r, width))
+            .collect();
+        f.render_widget(Paragraph::new(lines), content);
+        return;
+    }
     let max_list = (content.height / 2)
         .max(6)
         .min(content.height.saturating_sub(2));
@@ -775,7 +764,7 @@ fn draw_todos(f: &mut Frame, app: &App, content: Rect) {
         .skip(offset)
         .take(list_h as usize)
         .map(|(i, r)| {
-            let line = todo_row(app, r, width);
+            let line = todo_row(app, view, r, width);
             if i == view.cursor {
                 cursor_line(line)
             } else {

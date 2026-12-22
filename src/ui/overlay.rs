@@ -35,9 +35,10 @@ fn left() -> [Section; 2] {
             "Navigate",
             rows(&[
                 ("j k ↑ ↓", "move, k at top for tabs"),
-                ("enter l", "attach, or expand"),
-                ("h", "collapse, or go up"),
-                ("tab", "git, or a project's todos"),
+                ("enter l", "attach, or open todos"),
+                ("h", "collapse, go up, or back"),
+                ("tab", "fold, or a session's git"),
+                ("shift-tab", "fold or unfold all"),
                 ("gg G", "jump to top or bottom"),
             ])
             .into_iter()
@@ -69,7 +70,7 @@ fn right() -> [Section; 4] {
         (
             "Git view",
             rows(&[
-                ("tab", "fold a section, or close"),
+                ("tab", "fold a section"),
                 ("J K", "scroll the detail"),
                 ("enter", "open in your pager"),
             ]),

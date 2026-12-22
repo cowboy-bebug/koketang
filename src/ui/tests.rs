@@ -407,7 +407,7 @@ fn dialogs_render() {
     app.dialog = Some(Dialog::Help);
     let s = screen(&render(&app, 120, 40));
     assert!(s.contains("ctrl-q"), "{s}");
-    assert!(s.contains("git, or a project's todos"), "{s}");
+    assert!(s.contains("fold, or a session's git"), "{s}");
     app.dialog = Some(Dialog::NewSession {
         group: proj("/r/consultation"),
         input: LineInput::new("new idea"),
@@ -1155,7 +1155,7 @@ fn tiny_terminal_does_not_panic() {
 }
 
 #[test]
-fn heading_selected_shows_group_summary() {
+fn heading_selected_shows_its_todos_without_a_cursor() {
     let mut app = fixture();
     app.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
     app.sync_selection();
@@ -1165,15 +1165,23 @@ fn heading_selected_shows_group_summary() {
         .map(|l| l.chars().skip(37).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(right.contains("consultation"), "{out}");
-    assert!(right.contains("4 sessions"), "{out}");
     assert!(
-        right.contains("preview") && right.contains("todos"),
+        right.contains("todos") && right.contains("consultation"),
         "{out}"
     );
-    assert!(right.contains("tab todos"), "{out}");
-    assert!(right.contains("h collapse"), "{out}");
-    assert!(right.contains("n new session"), "{out}");
+    assert!(!right.contains("preview"), "{out}");
+    assert!(right.contains("no todos yet"), "{out}");
+    for hint in ["l todos", "tab fold", "n new session"] {
+        assert!(out.contains(hint), "{hint}\n{out}");
+    }
+    app.todos = vec![crate::todo::Todo::new(
+        "dim the picker",
+        proj("/r/consultation"),
+        None,
+        0,
+    )];
+    assert!(screen(&render(&app, 120, 30)).contains("□ dim the picker"));
+    assert!(!marked(&app, 120, 30, "dim the picker"));
 }
 
 #[test]
@@ -1361,7 +1369,7 @@ fn help_has_sections() {
     assert!(!s.contains("Status"), "{s}");
     assert!(s.contains("alt-j k  move up or down"), "{s}");
     assert!(s.contains("press any key to close"), "{s}");
-    assert!(s.contains("git, or a project's todos"), "{s}");
+    assert!(s.contains("fold, or a session's git"), "{s}");
     assert!(
         lines
             .iter()
@@ -1378,7 +1386,7 @@ fn help_has_sections() {
         "Git view",
         "Killed",
         "x  delete forever",
-        "tab  git, or a project's todos",
+        "fold, or a session's git",
         "ctrl-c",
     ] {
         assert!(small_s.contains(line), "{small_s}");
@@ -2005,7 +2013,8 @@ fn git_view_renders_in_the_preview_pane() {
         "── origin/main ──",
         "Author: someone",
         "+added line",
-        "tab fold or back",
+        "tab fold",
+        "h back",
     ] {
         assert!(s.contains(want), "{want}\n{s}");
     }
@@ -2607,7 +2616,7 @@ fn todos_show_as_a_badge_and_in_the_right_pane() {
     assert!(s.contains("consultation") && s.contains("✎ 2"), "{s}");
     app.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
     app.on_key(crossterm::event::KeyEvent::new(
-        crossterm::event::KeyCode::Tab,
+        crossterm::event::KeyCode::Char('l'),
         crossterm::event::KeyModifiers::NONE,
     ));
     let s = screen(&render(&app, 140, 40));
@@ -2635,11 +2644,30 @@ fn todo_view_takes_the_body_when_there_is_no_preview() {
     )];
     app.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
     app.on_key(crossterm::event::KeyEvent::new(
-        crossterm::event::KeyCode::Tab,
+        crossterm::event::KeyCode::Char('l'),
         crossterm::event::KeyModifiers::NONE,
     ));
     let s = screen(&render(&app, 80, 30));
     assert!(s.contains("□ dim the picker"), "{s}");
+}
+
+#[test]
+fn todo_detail_repeats_the_title_only_when_the_row_cannot_show_it_all() {
+    let mut app = fixture();
+    let c = Group::Project(PathBuf::from("/r/consultation"));
+    app.todos = vec![crate::todo::Todo::new("dim the picker", c.clone(), None, 0)];
+    app.selection = Some(crate::app::Selection::Heading(proj("/r/consultation")));
+    app.on_key(crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Char('l'),
+        crossterm::event::KeyModifiers::NONE,
+    ));
+    let s = screen(&render(&app, 140, 40));
+    assert_eq!(s.matches("dim the picker").count(), 1, "{s}");
+
+    let long = "retry list-sessions whenever the poller races a kill-server and loses the socket";
+    app.todos = vec![crate::todo::Todo::new(long, c, None, 0)];
+    let s = screen(&render(&app, 100, 40));
+    assert!(s.contains("loses the socket"), "{s}");
 }
 
 #[test]

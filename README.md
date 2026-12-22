@@ -104,8 +104,8 @@ Quitting koketang leaves your sessions running.
 | `j` `k`       | move                                     |
 | `enter`       | attach                                   |
 | `ctrl-q`      | detach                                   |
-| `h` `l`       | collapse or expand                       |
-| `tab`         | git view, or a project's TODOs           |
+| `h` `l`       | collapse or expand, `l` again for TODOs  |
+| `tab`         | fold a project, or a session's git view  |
 | `n`           | new session                              |
 | `x`           | kill                                     |
 | `alt-n`       | capture a TODO, from anywhere            |
@@ -119,9 +119,10 @@ Quitting koketang leaves your sessions running.
 | Key           | Action                                   |
 |---------------|------------------------------------------|
 | `j` `k`       | move, `k` at the top for the tabs        |
-| `enter` `l`   | attach, or expand a project              |
-| `h`           | collapse, or go up to the project        |
-| `tab`         | git view, or a project's TODOs           |
+| `enter` `l`   | attach, expand a project, or its TODOs   |
+| `h`           | collapse, go up, or back from a pane     |
+| `tab`         | fold a project, or a session's git view  |
+| `shift-tab`   | fold or unfold every project             |
 | `gg` `G`      | jump to the top or bottom                |
 | `1` `2` `3`   | home, dashboard, sessions                |
 | `/`           | filter sessions                          |
@@ -160,13 +161,15 @@ Quitting koketang leaves your sessions running.
 | `d`           | mark done, or reopen                     |
 | `x`           | delete                                   |
 | `alt-j` `k`   | move up or down                          |
-| `tab`         | fold a section, or back                  |
+| `tab`         | fold a section                           |
+| `h`           | back to the sessions                     |
 
 **Git view**
 
 | Key           | Action                                   |
 |---------------|------------------------------------------|
-| `tab`         | fold a section, or back                  |
+| `tab`         | fold a section                           |
+| `h`           | back to the sessions                     |
 | `J` `K`       | scroll the detail                        |
 | `enter`       | open in your pager                       |
 

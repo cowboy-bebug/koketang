@@ -546,18 +546,28 @@ fn footer(f: &mut Frame, app: &App, area: Rect) {
             ("d", "done"),
             ("x", "delete"),
             ("alt-n", "add"),
-            ("tab", "fold or back"),
+            ("tab", "fold"),
+            ("h", "back"),
         ])
     } else if app.git.is_some() {
         key_hints(&[
             ("j k", "move"),
-            ("tab", "fold or back"),
+            ("tab", "fold"),
             ("J K", "scroll"),
             ("enter", "open"),
-            ("q", "back"),
+            ("h", "back"),
         ])
     } else {
         match app.screen {
+            Screen::Home if matches!(app.selection, Some(crate::app::Selection::Heading(_))) => {
+                key_hints(&[
+                    ("l", "todos"),
+                    ("tab", "fold"),
+                    (&new, "new session"),
+                    (&filter, "filter"),
+                    (&help, "help"),
+                ])
+            }
             Screen::Home => key_hints(&[
                 ("enter", "attach"),
                 (&new, "new"),
