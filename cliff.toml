@@ -19,7 +19,12 @@ conventional_commits = true
 filter_unconventional = true
 filter_commits = true
 sort_commits = "oldest"
+commit_preprocessors = [
+    { pattern = "move them with m$", replace = "move them with alt-j/k" },
+]
 commit_parsers = [
+    # shift-tab fold-all, replaced by h/l before it was released
+    { sha = "2f86b6a89274a79a24e8645d30438cc6aa96476f", skip = true },
     { message = "^feat", group = "<!-- 0 -->Added" },
     { message = "^fix", group = "<!-- 1 -->Fixed" },
     { message = "^perf", group = "<!-- 2 -->Changed" },
